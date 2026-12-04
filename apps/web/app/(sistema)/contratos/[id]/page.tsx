@@ -202,7 +202,7 @@ export default function FormContrato() {
       {!novo && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="mb-3 font-medium">Parcelas</h2>
-          <table className="w-full text-sm">
+          <table className="tabela-cartoes w-full text-sm">
             <tbody>
               {parcelas.map((p) => (
                 <tr key={p.id} className="border-t">

@@ -134,7 +134,7 @@ export default function ContasAPagar() {
         {pode && !form && <Botao onClick={() => setForm({ ...VAZIO, contaBancariaId: contas.find((c) => c.padrao)?.id ?? '' })}>Nova conta</Botao>}
       </Cabecalho>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { rotulo: 'Vencidas', valor: resumo.vencidas, cor: Number(resumo.vencidas) > 0 ? 'text-red-700' : '' },
           { rotulo: 'Vencem em 7 dias', valor: resumo.semana, cor: '' },
@@ -143,7 +143,7 @@ export default function ContasAPagar() {
         ].map((c) => (
           <div key={c.rotulo} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="text-sm text-slate-500">{c.rotulo}</div>
-            <div className={`mt-1 text-xl font-bold ${c.cor}`}>{formatarMoeda(c.valor)}</div>
+            <div className={`mt-1 text-lg font-bold md:text-xl ${c.cor}`}>{formatarMoeda(c.valor)}</div>
           </div>
         ))}
       </div>
@@ -232,7 +232,7 @@ export default function ContasAPagar() {
         </form>
       )}
 
-      <div className="mb-4 flex flex-wrap items-end gap-3 border-b border-slate-200">
+      <div className="-mx-4 mb-4 flex items-end gap-1 overflow-x-auto border-b border-slate-200 px-4 md:mx-0 md:gap-3 md:px-0">
         {ABAS.map((a) => (
           <button
             key={a.status}
@@ -240,14 +240,14 @@ export default function ContasAPagar() {
               setStatus(a.status);
               setPagina(1);
             }}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${status === a.status ? 'border-marca font-semibold text-marca' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${status === a.status ? 'border-marca font-semibold text-marca' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
           >
             {a.rotulo}
           </button>
         ))}
       </div>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap gap-3">
+        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
           <input
             value={busca}
             onChange={(e) => {
@@ -255,7 +255,7 @@ export default function ContasAPagar() {
               setPagina(1);
             }}
             placeholder="Buscar fornecedor, descrição ou documento"
-            className="w-72 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
+            className="w-full rounded-lg border sm:w-72 border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
           />
           <select
             value={categoria}
@@ -278,7 +278,7 @@ export default function ContasAPagar() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-sm">
+        <table className="tabela-cartoes w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
               <th className="p-3">Fornecedor</th>

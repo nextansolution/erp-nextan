@@ -115,7 +115,7 @@ export function Reajuste({ contratoId, podeAlterar, aoAplicar }: { contratoId: s
       )}
 
       {r.historico.length > 0 && (
-        <table className="w-full text-sm">
+        <table className="tabela-cartoes w-full text-sm">
           <thead className="text-left text-slate-500">
             <tr>
               <th className="py-1 font-medium">Aniversário</th>

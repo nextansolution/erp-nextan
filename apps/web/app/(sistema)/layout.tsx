@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
 
 const MENU = [
@@ -36,7 +37,11 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className={`border-r border-slate-200 bg-white md:block md:min-h-screen md:w-60 md:shrink-0 ${menuAberto ? 'block' : 'hidden'}`}>
+      {/* Celular: o menu abre como gaveta por cima da tela, com fundo escurecido. */}
+      {menuAberto && <div className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setMenuAberto(false)} />}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-slate-200 bg-white shadow-xl transition-transform md:static md:block md:min-h-screen md:w-60 md:shrink-0 md:translate-x-0 md:shadow-none ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
+      >
         <div className="px-6 pb-6 pt-6">
           <Logo className="h-9" />
         </div>
@@ -48,7 +53,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                 key={m.href}
                 href={m.href}
                 onClick={() => setMenuAberto(false)}
-                className={`block rounded-lg px-3 py-2 text-sm ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                className={`block rounded-lg px-3 py-3 text-base md:py-2 md:text-sm ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
               >
                 {m.rotulo}
               </Link>
@@ -56,18 +61,18 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           })}
         </nav>
       </aside>
-      <div className="flex-1">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:px-8">
-          <button className="md:hidden" onClick={() => setMenuAberto(!menuAberto)} aria-label="Menu">
-            ☰
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:static md:px-8">
+          <button className="-ml-2 px-2 py-1 text-xl md:hidden" onClick={() => setMenuAberto(!menuAberto)} aria-label="Menu">
+            {menuAberto ? '✕' : '☰'}
           </button>
-          <span className="text-sm font-medium text-slate-600">{sessao.empresa.nome}</span>
+          <span className="truncate px-2 text-sm font-medium text-slate-600">{sessao.empresa.nome}</span>
           <div className="flex items-center gap-3 text-sm">
             <span className="flex items-center gap-2">
               <span className="fundo-marca flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white">
                 {sessao.usuario.nome.trim().charAt(0).toUpperCase()}
               </span>
-              {sessao.usuario.nome}
+              <span className="hidden sm:inline">{sessao.usuario.nome}</span>
             </span>
             <button onClick={sair} className="text-slate-500 hover:text-marca">
               Sair
@@ -75,6 +80,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           </div>
         </header>
         <main className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
+        <RotularTabelas />
       </div>
     </div>
   );

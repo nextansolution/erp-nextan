@@ -32,7 +32,7 @@ export default function OrdensServico() {
   return (
     <>
       <Cabecalho titulo="Ordens de serviço">{pode && <BotaoLink href="/os/novo">Nova OS</BotaoLink>}</Cabecalho>
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
+      <div className="-mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 md:mx-0 md:px-0">
         {ABAS.map((a) => (
           <button
             key={a.v}
@@ -40,7 +40,7 @@ export default function OrdensServico() {
               setStatus(a.v);
               setPagina(1);
             }}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${status === a.v ? 'border-marca font-semibold text-marca' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${status === a.v ? 'border-marca font-semibold text-marca' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
           >
             {a.r}
           </button>
@@ -56,7 +56,7 @@ export default function OrdensServico() {
         className="mb-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
       />
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-sm">
+        <table className="tabela-cartoes w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
               <th className="p-3">Nº</th>
