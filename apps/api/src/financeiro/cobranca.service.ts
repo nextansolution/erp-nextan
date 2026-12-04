@@ -7,6 +7,7 @@ import { Data, hoje as hojeBr, somarDias, somarMeses } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
 import { cobrancas, contasBancarias, contratos, lancamentos, pessoas, webhookEventos } from '../db/schema';
 import { valorDoContrato } from '../contratos/contratos.service';
+import { ReajusteService } from '../contratos/reajuste.service';
 import { calcularParcela } from './faturamento';
 
 type Autor = { id: string | null; empresaId: string };
@@ -23,6 +24,7 @@ export class CobrancaService {
     private readonly dbs: DbService,
     private readonly bancos: BancosRegistro,
     private readonly auditoria: AuditoriaService,
+    private readonly reajuste: ReajusteService,
   ) {}
 
   /** Cria os lançamentos a receber dos contratos para a competência (idempotente). */
@@ -257,10 +259,21 @@ export class CobrancaService {
   }
 
   /**
-   * Rotina diária de uma empresa: gera parcelas, emite boletos que vencem em breve,
-   * marca inadimplentes e suspende contratos muito atrasados.
+   * Rotina diária de uma empresa: aplica reajustes vencidos, gera parcelas, emite boletos
+   * que vencem em breve, marca inadimplentes e suspende contratos muito atrasados.
    */
   async rotinaDiaria(empresaId: string, hoje: Data = hojeBr()) {
+    let reajustados = 0;
+    for (const { id } of await this.reajuste.pendentes(empresaId, hoje)) {
+      try {
+        await this.reajuste.aplicar(SISTEMA(empresaId), id);
+        reajustados++;
+      } catch (e: any) {
+        // Normalmente o índice do mês ainda não saiu: tenta de novo amanhã.
+        this.log.warn(`Empresa ${empresaId}, reajuste do contrato ${id}: ${e.message}`);
+      }
+    }
+
     const geradas = [...(await this.gerarParcelas(empresaId, hoje)), ...(await this.gerarParcelas(empresaId, somarMeses(hoje, 1)))];
 
     const paraEmitir = await this.dbs.comEmpresa(empresaId, (tx) =>
@@ -325,7 +338,7 @@ export class CobrancaService {
       return n;
     });
 
-    return { geradas: geradas.length, emitidas, falhas, suspensos };
+    return { reajustados, geradas: geradas.length, emitidas, falhas, suspensos };
   }
 
   /** Empresas ativas (via função SECURITY DEFINER; ver migração 0002). */

@@ -123,7 +123,7 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     const r = await como(A).post('/rotinas/cobranca', { hoje: '2026-01-25' });
     expect(r.status).toBe(200);
     // Jan+Fev do contrato 1 e 2, e Jan do anual = 5 parcelas. Vencem até 04/02: contrato 2 (05/01) e anual (10/01).
-    expect(r.body).toEqual({ geradas: 5, emitidas: 2, falhas: 0, suspensos: 0 });
+    expect(r.body).toEqual({ reajustados: 0, geradas: 5, emitidas: 2, falhas: 0, suspensos: 0 });
 
     const l1 = await lancamentosDe(contrato1.id);
     const jan = l1.find((l: any) => l.competencia === '2026-01-01');
@@ -139,7 +139,7 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     expect(l3.contaBancariaId).toBe(contaC6.id); // banco do contrato
 
     const denovo = await como(A).post('/rotinas/cobranca', { hoje: '2026-01-25' });
-    expect(denovo.body).toEqual({ geradas: 0, emitidas: 0, falhas: 0, suspensos: 0 });
+    expect(denovo.body).toEqual({ reajustados: 0, geradas: 0, emitidas: 0, falhas: 0, suspensos: 0 });
   });
 
   it('permite escolher o banco na hora e cancela a cobrança anterior', async () => {

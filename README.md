@@ -44,6 +44,6 @@ pnpm --filter api test        # testes ponta a ponta contra Postgres real
   - [x] Banco simulado para testes
   - [ ] Integração real com a Cora (aguardando credenciais de homologação)
   - [ ] Envio do boleto por e-mail
-  - [ ] Reajuste anual por IPCA/IGP-M
+  - [x] Reajuste anual por IPCA/IGP-M (Banco Central), fixo ou digitado
 - [ ] Fase 3: WhatsApp, régua de cobrança, C6, portal do cliente
 - [ ] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS

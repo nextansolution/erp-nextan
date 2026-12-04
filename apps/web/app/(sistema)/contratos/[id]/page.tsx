@@ -3,7 +3,8 @@
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao, Selo } from '@/components/ui';
-import { api, formatarMoeda } from '@/lib/api';
+import { Reajuste } from '@/components/Reajuste';
+import { api, formatarMoeda, lerSessao } from '@/lib/api';
 
 type Item = { itemId: string | null; descricao: string; quantidade: string; valorUnitario: string };
 const num = (v: string) => Number(String(v).includes(',') ? String(v).replace(/\./g, '').replace(',', '.') : v) || 0;
@@ -37,6 +38,9 @@ export default function FormContrato() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
 
+  const [versao, setVersao] = useState(0);
+  const podeAlterar = ['ADMIN', 'FINANCEIRO'].includes(lerSessao()?.usuario.perfil ?? '');
+
   useEffect(() => {
     api('/pessoas?papel=cliente&porPagina=100').then((r) => setClientes(r.dados));
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
@@ -48,7 +52,7 @@ export default function FormContrato() {
       setItens(c.itens.map((i: any) => ({ itemId: i.itemId, descricao: i.descricao, quantidade: i.quantidade, valorUnitario: i.valorUnitario })));
     });
     api(`/lancamentos?contratoId=${id}&porPagina=24`).then((r) => setParcelas(r.dados));
-  }, [id, novo]);
+  }, [id, novo, versao]);
 
   const total = itens.reduce((s, i) => s + num(i.quantidade) * num(i.valorUnitario), 0);
   const setItem = (n: number, campos: Partial<Item>) => setItens(itens.map((i, k) => (k === n ? { ...i, ...campos } : i)));
@@ -192,6 +196,8 @@ export default function FormContrato() {
           <div className="font-medium">Total por período: {formatarMoeda(total)}</div>
         </div>
       </section>
+
+      {!novo && <Reajuste contratoId={id} podeAlterar={podeAlterar} aoAplicar={() => setVersao((v) => v + 1)} />}
 
       {!novo && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

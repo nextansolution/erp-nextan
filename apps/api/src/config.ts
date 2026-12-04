@@ -8,6 +8,8 @@ export const config = {
   permitirCadastro: (process.env.PERMITIR_CADASTRO ?? 'true') === 'true',
   corsOrigem: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
   brasilApiUrl: process.env.BRASILAPI_URL ?? 'https://brasilapi.com.br/api',
+  /** Séries temporais do Banco Central (IPCA = 433, IGP-M = 189). */
+  bcbUrl: process.env.BCB_URL ?? 'https://api.bcb.gov.br/dados/serie',
 };
 
 if (process.env.NODE_ENV === 'production' && config.jwtSegredo.startsWith('troque')) {
