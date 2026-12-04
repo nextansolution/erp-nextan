@@ -39,3 +39,77 @@ body {
     border-color: var(--color-slate-200);
   }
 }
+
+/*
+ * Celular (abaixo de 768px):
+ * - campos com 16px, para o iPhone não dar zoom ao tocar;
+ * - tabelas com a classe "tabela-cartoes" viram uma lista de cartões, cada célula com o
+ *   nome da coluna ao lado (o rótulo vem do cabeçalho; ver RotularTabelas no layout).
+ */
+@media (max-width: 47.99rem) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  table.tabela-cartoes thead {
+    display: none;
+  }
+  table.tabela-cartoes,
+  table.tabela-cartoes tbody,
+  table.tabela-cartoes tr {
+    display: block;
+    width: 100%;
+  }
+  table.tabela-cartoes tr {
+    border-top: 1px solid var(--color-slate-200);
+    padding: 0.75rem 1rem;
+  }
+  table.tabela-cartoes tbody tr:first-child {
+    border-top: 0;
+  }
+  table.tabela-cartoes td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    width: 100%;
+    max-width: none;
+    padding: 0.2rem 0 !important;
+    text-align: right !important;
+    white-space: normal;
+  }
+  table.tabela-cartoes td[data-rotulo]::before {
+    content: attr(data-rotulo);
+    color: var(--color-slate-500);
+    text-align: left;
+    margin-right: auto;
+  }
+  /* A primeira coluna é o título do cartão. */
+  table.tabela-cartoes td:first-child {
+    justify-content: flex-start;
+    text-align: left !important;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  table.tabela-cartoes td:first-child::before {
+    display: none;
+  }
+  table.tabela-cartoes td:empty {
+    display: none;
+  }
+  table.tabela-cartoes td[colspan] {
+    justify-content: center;
+    text-align: center !important;
+  }
+}
+
+/* Celular: ações dentro dos cartões com área de toque maior. */
+@media (max-width: 47.99rem) {
+  table.tabela-cartoes td a,
+  table.tabela-cartoes td button {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+}
