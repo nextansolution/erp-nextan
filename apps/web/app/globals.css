@@ -1,10 +1,41 @@
 @import 'tailwindcss';
 
+/* Identidade NEXTAN (cores e fonte do site nextan.com.br). */
 @theme {
-  --color-marca: #0f4c81;
-  --color-marca-escura: #0b3a63;
+  --font-sans: var(--fonte-manrope), Inter, Arial, sans-serif;
+
+  --color-marca: #66419b;
+  --color-marca-escura: #4a2d74;
+  --color-marca-clara: #f2ebf9;
+  --color-marca-texto: #29243a;
+
+  /* Cinzas levemente arroxeados, no tom do site. Toda tela que usa "slate" herda. */
+  --color-slate-50: #f8f6fc;
+  --color-slate-100: #f0ebf4;
+  --color-slate-200: #e8e2ef;
+  --color-slate-300: #d9d2e3;
+  --color-slate-400: #a59cb3;
+  --color-slate-500: #786f86;
+  --color-slate-600: #655e75;
+  --color-slate-700: #524a60;
+  --color-slate-800: #3a3348;
+  --color-slate-900: #29243a;
 }
 
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+.fundo-marca {
+  background-image: linear-gradient(145deg, #66419b, #4a2d74);
+}
+
+/* Tailwind 4 usa currentColor como cor padrão de borda; aqui fica o cinza da marca. */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--color-slate-200);
+  }
 }

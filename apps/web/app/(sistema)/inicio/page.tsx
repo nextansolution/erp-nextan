@@ -27,7 +27,7 @@ export default function Inicio() {
       <Cabecalho titulo="Início" />
       <div className="grid gap-4 sm:grid-cols-3">
         {cartoes.map((c) => (
-          <Link key={c.rotulo} href={c.href} className="rounded-xl bg-white p-5 shadow-sm hover:shadow">
+          <Link key={c.rotulo} href={c.href} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow">
             <div className="text-sm text-slate-500">{c.rotulo}</div>
             <div className="mt-1 text-3xl font-semibold">{c.valor}</div>
           </Link>

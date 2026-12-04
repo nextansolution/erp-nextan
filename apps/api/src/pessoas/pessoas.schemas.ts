@@ -46,6 +46,8 @@ const base = z.object({
     .nullable(),
   codigoIbge: digitos(7),
   situacao: z.enum(['ATIVO', 'INATIVO', 'INADIMPLENTE']).optional(),
+  /** Banco preferido para cobrar este cliente. */
+  contaCobrancaId: z.uuid().nullable().optional(),
   observacoes: opcional(5000),
 });
 

@@ -15,8 +15,8 @@ export class AuditoriaService {
   /** Grava quem fez o quê, dentro da mesma transação da alteração. */
   async registrar(
     tx: Tx,
-    usuario: Pick<UsuarioLogado, 'id' | 'empresaId'>,
-    acao: 'CRIAR' | 'ALTERAR' | 'INATIVAR' | 'LOGIN',
+    usuario: { id: string | null; empresaId: string },
+    acao: 'CRIAR' | 'ALTERAR' | 'INATIVAR' | 'LOGIN' | 'BAIXA' | 'EMITIR' | 'CANCELAR' | 'SUSPENDER' | 'REATIVAR',
     entidade: string,
     entidadeId: string | null,
     antes?: unknown,

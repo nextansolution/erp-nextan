@@ -28,6 +28,7 @@ const VAZIO = {
   uf: '',
   codigoIbge: '',
   situacao: 'ATIVO',
+  contaCobrancaId: '',
   observacoes: '',
 };
 type Form = typeof VAZIO;
@@ -43,6 +44,11 @@ function FormPessoa() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [buscando, setBuscando] = useState(false);
+  const [contas, setContas] = useState<any[]>([]);
+
+  useEffect(() => {
+    api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+  }, []);
 
   useEffect(() => {
     if (novo) return;
@@ -94,7 +100,7 @@ function FormPessoa() {
     setErro('');
     setOk('');
     setCampos({});
-    const corpo: any = { ...f, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
+    const corpo: any = { ...f, contaCobrancaId: f.contaCobrancaId || null, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
     try {
       const p = await api(novo ? '/pessoas' : `/pessoas/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
       if (novo) router.replace(`/pessoas/${p.id}`);
@@ -128,7 +134,7 @@ function FormPessoa() {
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-4">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         <Selecao rotulo="Tipo" value={f.tipoPessoa} onChange={(e) => set('tipoPessoa', e.target.value as 'PF' | 'PJ')}>
           <option value="PJ">Pessoa jurídica</option>
           <option value="PF">Pessoa física</option>
@@ -155,19 +161,27 @@ function FormPessoa() {
         {campos.ehCliente && <span className="text-xs text-red-600 md:col-span-4">{campos.ehCliente}</span>}
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-3">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
         <h2 className="font-medium md:col-span-3">Contato</h2>
         <Campo rotulo="E-mail" type="email" {...txt('email')} />
         <Campo rotulo="E-mail para cobrança" type="email" {...txt('emailCobranca')} />
         <Campo rotulo="Telefone" {...txt('telefone')} />
         <Campo rotulo="WhatsApp" {...txt('whatsapp')} />
+        <Selecao rotulo="Banco de cobrança" value={f.contaCobrancaId} onChange={(e) => set('contaCobrancaId', e.target.value)}>
+          <option value="">Padrão da empresa</option>
+          {contas.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nome}
+            </option>
+          ))}
+        </Selecao>
         <div className="md:col-span-2">
           <Caixa rotulo="Cliente autorizou receber cobranças pelo WhatsApp" marcado={f.whatsappOptin} onChange={(v) => set('whatsappOptin', v)} />
           {optinEm && <p className="mt-1 text-xs text-slate-500">Autorizado em {new Date(optinEm).toLocaleString('pt-BR')}</p>}
         </div>
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-6">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-6">
         <h2 className="font-medium md:col-span-6">Endereço</h2>
         <Campo rotulo="CEP" {...txt('cep')} onBlur={buscarCep} />
         <Campo className="md:col-span-4" rotulo="Logradouro" {...txt('logradouro')} />
@@ -178,7 +192,7 @@ function FormPessoa() {
         <Campo rotulo="UF" maxLength={2} {...txt('uf')} />
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-2">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
         <h2 className="font-medium md:col-span-2">Fiscal e observações</h2>
         <Campo rotulo="Inscrição estadual" {...txt('inscricaoEstadual')} />
         <Campo rotulo="Inscrição municipal" {...txt('inscricaoMunicipal')} />

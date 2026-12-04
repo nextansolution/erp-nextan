@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
+import { Logo } from '@/components/Logo';
 import { Aviso, Botao, Campo } from '@/components/ui';
 import { api, salvarSessao, Sessao } from '@/lib/api';
 
@@ -30,9 +31,9 @@ export default function Cadastro() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={enviar} className="w-full max-w-md space-y-4 rounded-xl bg-white p-8 shadow">
-        <h1 className="text-2xl font-semibold text-marca">Cadastrar empresa</h1>
+    <main className="fundo-marca flex min-h-screen items-center justify-center p-4">
+      <form onSubmit={enviar} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-8 shadow-xl">
+        <div className="space-y-4 pb-2"><Logo className="h-10" /><h1 className="text-xl font-bold text-marca-texto">Cadastrar empresa</h1></div>
         <Aviso>{erro}</Aviso>
         <Campo rotulo="Razão social" required value={f.razaoSocial} onChange={mudar('razaoSocial')} erro={campos['empresa.razaoSocial']} />
         <Campo rotulo="CNPJ" required value={f.cnpj} onChange={mudar('cnpj')} erro={campos['empresa.cnpj']} />
