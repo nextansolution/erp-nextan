@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { cifrar } from '../common/cripto';
-import { ZodPipe } from '../common/zod.pipe';
+import { parcial, ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { contasBancarias } from '../db/schema';
 
@@ -24,7 +24,7 @@ const base = z.object({
   jurosMesPercentual: percentual.optional(),
 });
 const criarSchema = base;
-const alterarSchema = base.partial();
+const alterarSchema = parcial(base);
 
 /** O que sai da API: sem credenciais, com a URL do webhook pronta para colar no banco. */
 function publica(c: typeof contasBancarias.$inferSelect) {

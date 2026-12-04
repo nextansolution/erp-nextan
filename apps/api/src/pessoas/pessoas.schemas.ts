@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parcial } from '../common/zod.pipe';
 import { cnpjValido, cpfValido, somenteDigitos } from '../common/documento';
 
 const opcional = (max: number) =>
@@ -64,8 +65,7 @@ const exigirPapel = (d: { ehCliente?: boolean; ehFornecedor?: boolean }, ctx: z.
 export const criarPessoaSchema = base.superRefine(validarDocumento).superRefine(exigirPapel);
 export type CriarPessoa = z.infer<typeof criarPessoaSchema>;
 
-export const alterarPessoaSchema = base
-  .partial()
+export const alterarPessoaSchema = parcial(base)
   .superRefine((d, ctx) => {
     if ((d.documento === undefined) !== (d.tipoPessoa === undefined))
       ctx.addIssue({ code: 'custom', path: ['documento'], message: 'Envie tipoPessoa e documento juntos' });

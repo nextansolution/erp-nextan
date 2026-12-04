@@ -204,4 +204,32 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     const urlTrocada = c6.webhookCaminho.replace(empresaA, '00000000-0000-0000-0000-000000000000');
     expect((await http.post(urlTrocada).send({ id: 'x', evento: 'pago' })).status).toBe(404);
   });
+
+  it('edição parcial não volta campos ao padrão', async () => {
+    // Contrato anual com IPCA: mudar só a descrição mantém periodicidade e índice.
+    const c = await como(A).patch(`/contratos/${contrato3.id}`, { descricao: 'Licença anual (renovada)' });
+    expect(c.status).toBe(200);
+    const depois = (await como(A).get(`/contratos/${contrato3.id}`)).body;
+    expect(depois.descricao).toBe('Licença anual (renovada)');
+    expect(depois.periodicidade).toBe('ANUAL');
+    expect(depois.indiceReajuste).toBe('IPCA');
+    expect(depois.cobrarProporcional).toBe(true);
+
+    // Fornecedor continua fornecedor.
+    const f = (await como(A).post('/pessoas', { tipoPessoa: 'PJ', documento: '11222333000181', nome: 'Fornecedor', ehCliente: false, ehFornecedor: true })).body;
+    expect((await como(A).patch(`/pessoas/${f.id}`, { nome: 'Fornecedor Ltda' })).status).toBe(200);
+    const fd = (await como(A).get(`/pessoas/${f.id}`)).body;
+    expect(fd.ehFornecedor).toBe(true);
+    expect(fd.ehCliente).toBe(false);
+
+    // Item mantém a unidade.
+    const it = (await como(A).post('/itens', { codigo: 'HR', descricao: 'Hora técnica', tipo: 'SERVICO', unidade: 'H', preco: 150 })).body;
+    expect((await como(A).patch(`/itens/${it.id}`, { descricao: 'Hora técnica avulsa' })).status).toBe(200);
+    expect((await como(A).get(`/itens/${it.id}`)).body.unidade).toBe('H');
+
+    // Conta padrão continua padrão ao trocar só o nome.
+    expect((await como(A).patch(`/contas-bancarias/${contaCora.id}`, { nome: 'Cora principal' })).status).toBe(200);
+    const cora = (await como(A).get('/contas-bancarias')).body.find((x: any) => x.id === contaCora.id);
+    expect(cora.padrao).toBe(true);
+  });
 });
