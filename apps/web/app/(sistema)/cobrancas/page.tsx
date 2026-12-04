@@ -17,10 +17,15 @@ export default function Cobrancas() {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const admin = lerSessao()?.usuario.perfil === 'ADMIN';
 
-  const carregar = () => api(`/lancamentos?tipo=RECEBER&status=${status}&pagina=${pagina}`).then(setRes);
+  // Vindo do relatório de inadimplência: mostra só as contas daquele cliente.
+  const [pessoaId, setPessoaId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    carregar();
-  }, [status, pagina]);
+    setPessoaId(new URLSearchParams(window.location.search).get('pessoaId'));
+  }, []);
+  const carregar = () => api(`/lancamentos?tipo=RECEBER&status=${status}&pagina=${pagina}${pessoaId ? `&pessoaId=${pessoaId}` : ''}`).then(setRes);
+  useEffect(() => {
+    if (pessoaId !== undefined) carregar();
+  }, [status, pagina, pessoaId]);
   useEffect(() => {
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
   }, []);
@@ -183,6 +188,21 @@ export default function Cobrancas() {
           </tbody>
         </table>
       </div>
+      {pessoaId && (
+        <p className="mt-3 text-sm text-slate-600">
+          Mostrando só um cliente.{' '}
+          <button
+            className="text-marca underline"
+            onClick={() => {
+              window.history.replaceState(null, '', '/cobrancas');
+              setPessoaId(null);
+              setPagina(1);
+            }}
+          >
+            Ver todos
+          </button>
+        </p>
+      )}
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
     </>
   );
