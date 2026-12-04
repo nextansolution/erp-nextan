@@ -33,6 +33,8 @@ class SaudeController {
     return { ok: true };
   }
 }
+import { IndicesService } from './indices/indices.service';
+import { ReajusteService } from './contratos/reajuste.service';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -50,6 +52,6 @@ class SaudeController {
     LancamentosController,
     RotinasController,
   ],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService],
 })
 export class AppModule {}

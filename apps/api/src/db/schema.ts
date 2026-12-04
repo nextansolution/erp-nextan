@@ -10,6 +10,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -294,3 +295,45 @@ export const webhookEventos = pgTable(
 );
 
 export type Perfil = (typeof perfilEnum.enumValues)[number];
+
+/**
+ * Variação mensal dos índices de reajuste (IPCA, IGP-M), copiada do Banco Central.
+ * Dado público e igual para todas as empresas: por isso não tem empresa_id nem RLS.
+ */
+export const indicesMensais = pgTable(
+  'indices_mensais',
+  {
+    indice: indiceReajusteEnum('indice').notNull(),
+    /** Mês de referência (dia 1). */
+    mes: date('mes').notNull(),
+    /** Variação do mês em %, como publicada (ex.: 0.3900). */
+    percentual: numeric('percentual', { precision: 9, scale: 4 }).notNull(),
+    criadoEm: criadoEm(),
+  },
+  (t) => [primaryKey({ columns: [t.indice, t.mes] })],
+);
+
+/** Histórico de reajustes aplicados aos contratos. */
+export const reajustes = pgTable(
+  'reajustes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    contratoId: uuid('contrato_id')
+      .notNull()
+      .references(() => contratos.id),
+    /** Data de aniversário do reajuste (o antigo proximo_reajuste do contrato). */
+    dataBase: date('data_base').notNull(),
+    /** IPCA, IGPM, FIXO ou MANUAL (percentual digitado). */
+    origem: varchar('origem', { length: 10 }).notNull(),
+    /** Primeiro e último mês do índice acumulado (vazio para FIXO/MANUAL). */
+    periodoInicio: date('periodo_inicio'),
+    periodoFim: date('periodo_fim'),
+    percentual: numeric('percentual', { precision: 9, scale: 4 }).notNull(),
+    valorAnterior: numeric('valor_anterior', { precision: 14, scale: 2 }).notNull(),
+    valorNovo: numeric('valor_novo', { precision: 14, scale: 2 }).notNull(),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('reajustes_contrato_idx').on(t.contratoId)],
+);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
-const decimal = (casas: number) =>
+export const decimal = (casas: number) =>
   z
     .union([z.number(), z.string()])
     .transform((v) => (typeof v === 'number' ? v : Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v)))
