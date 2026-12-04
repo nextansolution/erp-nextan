@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parcial } from '../common/zod.pipe';
 
 const opcional = (max: number) =>
   z
@@ -32,7 +33,7 @@ const base = z.object({
 
 export const criarItemSchema = base;
 export type CriarItem = z.infer<typeof criarItemSchema>;
-export const alterarItemSchema = base.partial();
+export const alterarItemSchema = parcial(base);
 export type AlterarItem = z.infer<typeof alterarItemSchema>;
 
 export const filtroItensSchema = z.object({

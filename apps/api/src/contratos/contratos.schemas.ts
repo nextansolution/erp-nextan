@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parcial } from '../common/zod.pipe';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
 const decimal = (casas: number) =>
@@ -41,9 +42,7 @@ const regras = (d: Partial<z.infer<typeof base>>, ctx: z.RefinementCtx) => {
 
 export const criarContratoSchema = base.superRefine(regras);
 export type CriarContrato = z.infer<typeof criarContratoSchema>;
-export const alterarContratoSchema = base
-  .omit({ clienteId: true })
-  .partial()
+export const alterarContratoSchema = parcial(base.omit({ clienteId: true }))
   .extend({ status: z.enum(['ATIVO', 'SUSPENSO', 'ENCERRADO']).optional() })
   .superRefine(regras);
 export type AlterarContrato = z.infer<typeof alterarContratoSchema>;
