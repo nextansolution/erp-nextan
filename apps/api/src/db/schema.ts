@@ -237,6 +237,15 @@ export const lancamentos = pgTable(
     pagoEm: date('pago_em'),
     categoria: varchar('categoria', { length: 80 }),
     contaBancariaId: uuid('conta_bancaria_id').references(() => contasBancarias.id),
+    /** Nº da nota/boleto do fornecedor. */
+    documento: varchar('documento', { length: 60 }),
+    /** Linha digitável/código de barras do boleto a pagar. */
+    codigoBarras: varchar('codigo_barras', { length: 60 }),
+    observacoes: text('observacoes'),
+    /** Parcelamento: as parcelas de uma mesma compra/despesa compartilham o grupo. */
+    grupoId: uuid('grupo_id'),
+    parcela: integer('parcela'),
+    totalParcelas: integer('total_parcelas'),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },
