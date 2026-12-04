@@ -50,7 +50,7 @@ export default function Usuarios() {
     <>
       <Cabecalho titulo="Usuários" />
       <Aviso>{erro}</Aviso>
-      <div className="my-4 overflow-x-auto rounded-xl bg-white shadow-sm">
+      <div className="my-4 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
@@ -88,7 +88,7 @@ export default function Usuarios() {
           </tbody>
         </table>
       </div>
-      <form onSubmit={criar} className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-5">
+      <form onSubmit={criar} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-5">
         <h2 className="font-medium md:col-span-5">Novo usuário</h2>
         <Campo rotulo="Nome" required value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} erro={campos.nome} />
         <Campo rotulo="E-mail" type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} erro={campos.email} />

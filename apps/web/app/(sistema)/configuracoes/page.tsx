@@ -45,7 +45,7 @@ export default function ContasBancarias() {
       <Aviso>{erro}</Aviso>
       <div className="my-4 space-y-3">
         {contas.map((c) => (
-          <div key={c.id} className="rounded-xl bg-white p-4 shadow-sm">
+          <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-medium">
                 {c.nome} <span className="text-sm text-slate-500">· {NOMES[c.provedor]}</span> {c.padrao && <Selo texto="Padrão" cor="azul" />}{' '}
@@ -71,7 +71,7 @@ export default function ContasBancarias() {
           </div>
         ))}
       </div>
-      <form onSubmit={criar} className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-5">
+      <form onSubmit={criar} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-5">
         <h2 className="font-medium md:col-span-5">Nova conta</h2>
         <Campo rotulo="Nome" required value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} placeholder="Ex.: Cora principal" />
         <Selecao rotulo="Banco" value={nova.provedor} onChange={(e) => setNova({ ...nova, provedor: e.target.value })}>

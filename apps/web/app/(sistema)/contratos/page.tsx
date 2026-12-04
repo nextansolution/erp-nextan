@@ -43,7 +43,7 @@ export default function Contratos() {
           <option value="ENCERRADO">Encerrados</option>
         </Selecao>
       </div>
-      <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>

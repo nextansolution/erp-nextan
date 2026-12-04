@@ -134,7 +134,7 @@ function FormPessoa() {
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-4">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         <Selecao rotulo="Tipo" value={f.tipoPessoa} onChange={(e) => set('tipoPessoa', e.target.value as 'PF' | 'PJ')}>
           <option value="PJ">Pessoa jurídica</option>
           <option value="PF">Pessoa física</option>
@@ -161,7 +161,7 @@ function FormPessoa() {
         {campos.ehCliente && <span className="text-xs text-red-600 md:col-span-4">{campos.ehCliente}</span>}
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-3">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
         <h2 className="font-medium md:col-span-3">Contato</h2>
         <Campo rotulo="E-mail" type="email" {...txt('email')} />
         <Campo rotulo="E-mail para cobrança" type="email" {...txt('emailCobranca')} />
@@ -181,7 +181,7 @@ function FormPessoa() {
         </div>
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-6">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-6">
         <h2 className="font-medium md:col-span-6">Endereço</h2>
         <Campo rotulo="CEP" {...txt('cep')} onBlur={buscarCep} />
         <Campo className="md:col-span-4" rotulo="Logradouro" {...txt('logradouro')} />
@@ -192,7 +192,7 @@ function FormPessoa() {
         <Campo rotulo="UF" maxLength={2} {...txt('uf')} />
       </section>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-2">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
         <h2 className="font-medium md:col-span-2">Fiscal e observações</h2>
         <Campo rotulo="Inscrição estadual" {...txt('inscricaoEstadual')} />
         <Campo rotulo="Inscrição municipal" {...txt('inscricaoMunicipal')} />

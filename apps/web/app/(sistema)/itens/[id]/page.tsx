@@ -59,7 +59,7 @@ export default function FormItem() {
       </Cabecalho>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-4">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         <Selecao rotulo="Tipo" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>
           <option value="SERVICO">Serviço</option>
           <option value="PRODUTO">Produto</option>

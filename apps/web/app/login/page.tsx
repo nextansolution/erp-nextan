@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
+import { Logo } from '@/components/Logo';
 import { Aviso, Botao, Campo } from '@/components/ui';
 import { api, salvarSessao, Sessao } from '@/lib/api';
 
@@ -28,9 +29,9 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={entrar} className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow">
-        <h1 className="text-2xl font-semibold text-marca">ERP NEXTAN</h1>
+    <main className="fundo-marca flex min-h-screen items-center justify-center p-4">
+      <form onSubmit={entrar} className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-8 shadow-xl">
+        <div className="space-y-4 pb-2"><Logo className="h-10" /><h1 className="text-xl font-bold text-marca-texto">Entrar no ERP</h1></div>
         <Aviso>{erro}</Aviso>
         <Campo rotulo="E-mail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
         <Campo rotulo="Senha" type="password" required value={senha} onChange={(e) => setSenha(e.target.value)} />

@@ -98,7 +98,7 @@ export default function FormContrato() {
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
 
-      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-4">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         {novo ? (
           <Selecao rotulo="Cliente" className="md:col-span-2" value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })} required>
             <option value="">Escolha…</option>
@@ -153,7 +153,7 @@ export default function FormContrato() {
         </div>
       </section>
 
-      <section className="rounded-xl bg-white p-6 shadow-sm">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-3 font-medium">Itens cobrados</h2>
         {campos.itens && <Aviso>{campos.itens}</Aviso>}
         <div className="space-y-2">
@@ -194,7 +194,7 @@ export default function FormContrato() {
       </section>
 
       {!novo && (
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="mb-3 font-medium">Parcelas</h2>
           <table className="w-full text-sm">
             <tbody>
