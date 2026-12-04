@@ -244,6 +244,8 @@ export const lancamentos = pgTable(
     observacoes: text('observacoes'),
     /** Parcelamento: as parcelas de uma mesma compra/despesa compartilham o grupo. */
     grupoId: uuid('grupo_id'),
+    /** Id da OS ou do pedido que gerou o lançamento (origem OS/PEDIDO). */
+    origemId: uuid('origem_id'),
     parcela: integer('parcela'),
     totalParcelas: integer('total_parcelas'),
     criadoEm: criadoEm(),
@@ -346,3 +348,47 @@ export const reajustes = pgTable(
   },
   (t) => [index('reajustes_contrato_idx').on(t.contratoId)],
 );
+
+export const statusOsEnum = pgEnum('status_os', ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA']);
+export const prioridadeEnum = pgEnum('prioridade', ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE']);
+
+/** Ordem de serviço: atendimento ao cliente, do chamado ao faturamento. */
+export const ordensServico = pgTable(
+  'ordens_servico',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    numero: integer('numero').notNull(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => pessoas.id),
+    /** Contrato do cliente ao qual o atendimento se refere (opcional). */
+    contratoId: uuid('contrato_id').references(() => contratos.id),
+    status: statusOsEnum('status').notNull().default('ABERTA'),
+    prioridade: prioridadeEnum('prioridade').notNull().default('NORMAL'),
+    /** O que o cliente pediu ou relatou. */
+    solicitacao: text('solicitacao').notNull(),
+    /** O que foi feito (laudo). */
+    solucao: text('solucao'),
+    tecnicoId: uuid('tecnico_id').references(() => usuarios.id),
+    previsao: date('previsao'),
+    concluidaEm: timestamp('concluida_em', { withTimezone: true }),
+    desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
+    observacoes: text('observacoes'),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('os_empresa_numero_uq').on(t.empresaId, t.numero), index('os_cliente_idx').on(t.clienteId), index('os_status_idx').on(t.empresaId, t.status)],
+);
+
+export const osItens = pgTable('os_itens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+  osId: uuid('os_id')
+    .notNull()
+    .references(() => ordensServico.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').references(() => itens.id),
+  descricao: varchar('descricao', { length: 200 }).notNull(),
+  quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
+  valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
+});

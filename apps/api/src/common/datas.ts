@@ -49,3 +49,10 @@ export const anoMes = (d: Data) => partes(d).slice(0, 2) as [number, number];
 
 /** Arredonda dinheiro em 2 casas (meio para cima) e devolve texto para o Postgres. */
 export const dinheiro = (v: number) => (Math.round((v + Number.EPSILON) * 100) / 100).toFixed(2);
+
+/** Divide um total em n parcelas; os centavos que sobram vão para a primeira. */
+export function dividir(total: string, n: number): string[] {
+  const centavos = Math.round(Number(total) * 100);
+  const base = Math.floor(centavos / n);
+  return Array.from({ length: n }, (_, i) => ((base + (i === 0 ? centavos - base * n : 0)) / 100).toFixed(2));
+}

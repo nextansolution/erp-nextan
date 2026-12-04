@@ -1,0 +1,337 @@
+'use client';
+
+import { useParams, useRouter } from 'next/navigation';
+import { FormEvent, useEffect, useState } from 'react';
+import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
+import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
+import { PRIORIDADE, STATUS_OS } from '@/lib/os';
+
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
+
+/** Botões de mudança de status conforme a situação atual. */
+const ACOES: Record<string, { para: string; rotulo: string; variante?: 'secundario' | 'perigo' }[]> = {
+  ABERTA: [
+    { para: 'EM_ANDAMENTO', rotulo: 'Iniciar atendimento' },
+    { para: 'AGUARDANDO', rotulo: 'Aguardando', variante: 'secundario' },
+    { para: 'CONCLUIDA', rotulo: 'Concluir', variante: 'secundario' },
+    { para: 'CANCELADA', rotulo: 'Cancelar OS', variante: 'perigo' },
+  ],
+  EM_ANDAMENTO: [
+    { para: 'CONCLUIDA', rotulo: 'Concluir' },
+    { para: 'AGUARDANDO', rotulo: 'Aguardando', variante: 'secundario' },
+    { para: 'CANCELADA', rotulo: 'Cancelar OS', variante: 'perigo' },
+  ],
+  AGUARDANDO: [
+    { para: 'EM_ANDAMENTO', rotulo: 'Retomar' },
+    { para: 'CONCLUIDA', rotulo: 'Concluir', variante: 'secundario' },
+    { para: 'CANCELADA', rotulo: 'Cancelar OS', variante: 'perigo' },
+  ],
+  CONCLUIDA: [{ para: 'EM_ANDAMENTO', rotulo: 'Reabrir', variante: 'secundario' }],
+};
+
+export default function FormOs() {
+  const { id } = useParams<{ id: string }>();
+  const novo = id === 'novo';
+  const router = useRouter();
+  const perfil = lerSessao()?.usuario.perfil ?? 'LEITURA';
+  const pode = perfil !== 'LEITURA';
+  const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
+
+  const [f, setF] = useState<any>({ clienteId: '', contratoId: '', prioridade: 'NORMAL', solicitacao: '', solucao: '', tecnicoId: '', previsao: '', desconto: '0,00', observacoes: '' });
+  const [itens, setItens] = useState<ItemLinha[]>([]);
+  const [os, setOs] = useState<any>(null);
+  const [clientes, setClientes] = useState<any[]>([]);
+  const [contratos, setContratos] = useState<any[]>([]);
+  const [tecnicos, setTecnicos] = useState<any[]>([]);
+  const [catalogo, setCatalogo] = useState<any[]>([]);
+  const [contas, setContas] = useState<any[]>([]);
+  const [fat, setFat] = useState<any>(null);
+  const [confirmarStatus, setConfirmarStatus] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
+  const [campos, setCampos] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState(false);
+
+  const aplicar = (o: any) => {
+    setOs(o);
+    setF({
+      clienteId: o.clienteId,
+      contratoId: o.contratoId ?? '',
+      prioridade: o.prioridade,
+      solicitacao: o.solicitacao,
+      solucao: o.solucao ?? '',
+      tecnicoId: o.tecnicoId ?? '',
+      previsao: o.previsao ?? '',
+      desconto: Number(o.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+      observacoes: o.observacoes ?? '',
+    });
+    setItens(o.itens.map((i: any) => ({ itemId: i.itemId, descricao: i.descricao, quantidade: Number(i.quantidade).toLocaleString('pt-BR'), valorUnitario: Number(i.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) })));
+  };
+
+  useEffect(() => {
+    api('/pessoas?papel=cliente&porPagina=100').then((r) => setClientes(r.dados));
+    api('/ordens-servico/tecnicos').then(setTecnicos);
+    api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
+    api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+    if (!novo) api(`/ordens-servico/${id}`).then(aplicar);
+    else setF((x: any) => ({ ...x, tecnicoId: lerSessao()?.usuario.id ?? '' }));
+  }, [id, novo]);
+
+  useEffect(() => {
+    if (f.clienteId) api(`/contratos?clienteId=${f.clienteId}&status=ATIVO`).then((r) => setContratos(r.dados));
+    else setContratos([]);
+  }, [f.clienteId]);
+
+  const travado = !!os && ['FATURADA', 'CANCELADA'].includes(os.status);
+  const subtotal = totalItens(itens);
+  const total = subtotal - num(f.desconto);
+  const set = (k: string, v: any) => setF({ ...f, [k]: v });
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setAviso(null);
+    setCampos({});
+    setOcupado(true);
+    try {
+      const corpo: any = {
+        contratoId: f.contratoId || null,
+        prioridade: f.prioridade,
+        solicitacao: f.solicitacao,
+        solucao: f.solucao,
+        tecnicoId: f.tecnicoId || null,
+        previsao: f.previsao || null,
+        desconto: f.desconto || '0',
+        observacoes: f.observacoes,
+        itens: itens.filter((i) => i.descricao.trim()),
+      };
+      if (novo) {
+        const o = await api('/ordens-servico', { metodo: 'POST', corpo: { ...corpo, clienteId: f.clienteId } });
+        router.replace(`/os/${o.id}`);
+      } else {
+        aplicar(await api(`/ordens-servico/${id}`, { metodo: 'PATCH', corpo }));
+        setAviso({ tipo: 'ok', texto: 'OS salva.' });
+      }
+    } catch (e: any) {
+      if (e instanceof ErroApi) setCampos(e.campos);
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function mudarStatus(status: string) {
+    setAviso(null);
+    setOcupado(true);
+    try {
+      aplicar(await api(`/ordens-servico/${id}/status`, { metodo: 'POST', corpo: { status } }));
+      setConfirmarStatus(null);
+      setAviso({ tipo: 'ok', texto: `OS ${STATUS_OS[status].rotulo.toLowerCase()}.` });
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function faturar() {
+    setAviso(null);
+    setOcupado(true);
+    try {
+      const r = await api(`/ordens-servico/${id}/faturar`, { metodo: 'POST', corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null } });
+      aplicar(r);
+      setFat(null);
+      const erros = r.cobrancas.filter((c: any) => c.status !== 'EMITIDA').length;
+      setAviso({
+        tipo: erros ? 'erro' : 'ok',
+        texto: `OS faturada em ${r.faturamento.length}x.${r.cobrancas.length ? (erros ? ` ${erros} boleto(s) com erro: veja em Cobranças.` : ' Boleto(s) emitido(s).') : ''}`,
+      });
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form onSubmit={salvar} className="space-y-6">
+      <Cabecalho titulo={novo ? 'Nova ordem de serviço' : `OS ${os?.numero ?? ''}`}>
+        <Botao type="button" variante="secundario" onClick={() => router.push('/os')}>
+          Voltar
+        </Botao>
+        {!novo && (
+          <Botao type="button" variante="secundario" onClick={() => window.open(`/imprimir/os/${id}`, '_blank')}>
+            Imprimir
+          </Botao>
+        )}
+        {pode && !travado && <Botao disabled={ocupado}>Salvar</Botao>}
+      </Cabecalho>
+      {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+
+      {os && (
+        <section className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <Selo texto={STATUS_OS[os.status].rotulo} cor={STATUS_OS[os.status].cor} />
+          <span className="text-sm text-slate-500">
+            Aberta em {dataBr(os.criadoEm)}
+            {os.concluidaEm && ` · concluída em ${dataBr(os.concluidaEm)}`}
+          </span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {pode &&
+              !confirmarStatus &&
+              (ACOES[os.status] ?? []).map((a) => (
+                <Botao key={a.para} type="button" variante={a.variante} disabled={ocupado} onClick={() => (a.para === 'CANCELADA' ? setConfirmarStatus(a.para) : mudarStatus(a.para))}>
+                  {a.rotulo}
+                </Botao>
+              ))}
+            {confirmarStatus && (
+              <>
+                <span className="self-center text-sm text-slate-700">Cancelar esta OS? Não dá para desfazer.</span>
+                <Botao type="button" variante="perigo" disabled={ocupado} onClick={() => mudarStatus(confirmarStatus)}>
+                  Sim, cancelar
+                </Botao>
+                <Botao type="button" variante="secundario" onClick={() => setConfirmarStatus(null)}>
+                  Voltar
+                </Botao>
+              </>
+            )}
+            {financeiro && os.status === 'CONCLUIDA' && !fat && (
+              <Botao type="button" onClick={() => setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true })}>
+                Faturar {formatarMoeda(os.total)}
+              </Botao>
+            )}
+          </div>
+        </section>
+      )}
+
+      {fat && (
+        <section className="space-y-4 rounded-xl border border-marca/30 bg-marca-clara p-6">
+          <h2 className="font-medium">Faturar OS {os.numero}: {formatarMoeda(os.total)}</h2>
+          <div className="grid gap-4 md:grid-cols-4">
+            <Campo rotulo="1º vencimento" type="date" value={fat.vencimento} onChange={(e) => setFat({ ...fat, vencimento: e.target.value })} />
+            <Campo rotulo="Parcelas" type="number" min={1} max={24} value={fat.parcelas} onChange={(e) => setFat({ ...fat, parcelas: Number(e.target.value) })} />
+            <Selecao rotulo="Banco de cobrança" value={fat.contaBancariaId} onChange={(e) => setFat({ ...fat, contaBancariaId: e.target.value })}>
+              <option value="">Padrão (do cliente ou da empresa)</option>
+              {contas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </Selecao>
+            <label className="flex items-end gap-2 pb-2 text-sm">
+              <input type="checkbox" className="h-4 w-4 accent-marca" checked={fat.emitirCobranca} onChange={(e) => setFat({ ...fat, emitirCobranca: e.target.checked })} />
+              Emitir boleto/Pix agora
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <Botao type="button" disabled={ocupado} onClick={faturar}>
+              {ocupado ? 'Faturando…' : 'Confirmar faturamento'}
+            </Botao>
+            <Botao type="button" variante="secundario" onClick={() => setFat(null)}>
+              Voltar
+            </Botao>
+          </div>
+        </section>
+      )}
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
+        {novo ? (
+          <Selecao rotulo="Cliente" className="md:col-span-2" required value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value, contratoId: '' })}>
+            <option value="">Escolha…</option>
+            {clientes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nomeFantasia || c.nome}
+              </option>
+            ))}
+          </Selecao>
+        ) : (
+          <div className="text-sm md:col-span-2">
+            <span className="mb-1 block font-medium text-slate-700">Cliente</span>
+            {os?.cliente?.nomeFantasia || os?.cliente?.nome}
+          </div>
+        )}
+        <Selecao rotulo="Contrato (opcional)" className="md:col-span-2" disabled={travado} value={f.contratoId} onChange={(e) => set('contratoId', e.target.value)}>
+          <option value="">Sem contrato</option>
+          {contratos.map((c) => (
+            <option key={c.id} value={c.id}>
+              Contrato {c.numero} · {c.descricao}
+            </option>
+          ))}
+        </Selecao>
+        <Selecao rotulo="Prioridade" disabled={travado} value={f.prioridade} onChange={(e) => set('prioridade', e.target.value)}>
+          {Object.entries(PRIORIDADE).map(([v, r]) => (
+            <option key={v} value={v}>
+              {r}
+            </option>
+          ))}
+        </Selecao>
+        <Selecao rotulo="Técnico" disabled={travado} value={f.tecnicoId} onChange={(e) => set('tecnicoId', e.target.value)}>
+          <option value="">Ninguém ainda</option>
+          {tecnicos.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.nome}
+            </option>
+          ))}
+        </Selecao>
+        <Campo rotulo="Previsão" type="date" disabled={travado} value={f.previsao} onChange={(e) => set('previsao', e.target.value)} />
+        <div />
+        <label className="block text-sm md:col-span-2">
+          <span className="mb-1 block font-medium text-slate-700">Solicitação do cliente</span>
+          <textarea
+            required
+            rows={4}
+            disabled={travado}
+            value={f.solicitacao}
+            onChange={(e) => set('solicitacao', e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
+          />
+          {campos.solicitacao && <span className="mt-1 block text-xs text-red-600">{campos.solicitacao}</span>}
+        </label>
+        <label className="block text-sm md:col-span-2">
+          <span className="mb-1 block font-medium text-slate-700">Serviço realizado (laudo)</span>
+          <textarea
+            rows={4}
+            disabled={travado}
+            value={f.solucao}
+            onChange={(e) => set('solucao', e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
+          />
+        </label>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-3 font-medium">Peças e serviços</h2>
+        <EditorItens itens={itens} catalogo={catalogo} onChange={setItens} travado={travado || !pode} />
+        {!itens.length && <p className="mb-2 text-sm text-slate-500">Sem itens: a OS fica sem valor (ex.: atendimento coberto pelo contrato).</p>}
+        <div className="mt-4 flex flex-wrap items-end justify-end gap-6 text-sm">
+          <span>Subtotal: {formatarMoeda(subtotal)}</span>
+          <Campo className="w-32" rotulo="Desconto" disabled={travado} value={f.desconto} onChange={(e) => set('desconto', e.target.value)} erro={campos.desconto} />
+          <span className="text-base font-semibold">Total: {formatarMoeda(total)}</span>
+        </div>
+      </section>
+
+      {!novo && os?.faturamento?.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-3 font-medium">Faturamento</h2>
+          <table className="w-full text-sm">
+            <tbody>
+              {os.faturamento.map((l: any) => (
+                <tr key={l.id} className="border-t">
+                  <td className="py-2">{l.descricao}</td>
+                  <td className="py-2">vence {dataBr(l.vencimento)}</td>
+                  <td className="py-2 text-right">{formatarMoeda(l.valor)}</td>
+                  <td className="py-2 text-right">
+                    <Selo texto={l.status} cor={l.status === 'PAGO' ? 'verde' : l.status === 'CANCELADO' ? 'cinza' : 'azul'} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Campo rotulo="Observações internas" disabled={travado} value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} />
+      </section>
+    </form>
+  );
+}

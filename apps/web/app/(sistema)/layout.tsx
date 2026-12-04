@@ -10,13 +10,14 @@ const MENU = [
   { href: '/inicio', rotulo: 'Início' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', base: '/pessoas' },
   { href: '/contratos', rotulo: 'Contratos' },
+  { href: '/os', rotulo: 'Ordens de serviço' },
   { href: '/cobrancas', rotulo: 'Cobranças' },
   { href: '/pagar', rotulo: 'Contas a pagar' },
   { href: '/itens', rotulo: 'Produtos e serviços' },
   { href: '/configuracoes', rotulo: 'Contas bancárias', admin: true },
   { href: '/usuarios', rotulo: 'Usuários', admin: true },
 ];
-// Próximas fases: Ordens de serviço, Pedidos, Relatórios.
+// Próximas fases: Pedidos, Relatórios.
 
 export default function LayoutSistema({ children }: { children: React.ReactNode }) {
   const router = useRouter();

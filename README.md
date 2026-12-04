@@ -48,3 +48,4 @@ pnpm --filter api test        # testes ponta a ponta contra Postgres real
 - [ ] Fase 3: WhatsApp, régua de cobrança, C6, portal do cliente
 - [~] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS
   - [x] Contas a pagar: fornecedor, parcelamento, código de barras, categorias, pagamento por conta
+  - [x] Ordens de serviço: técnico, prioridade, status, peças e serviços, impressão, faturamento com boleto
