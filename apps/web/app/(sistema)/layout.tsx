@@ -11,11 +11,12 @@ const MENU = [
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', base: '/pessoas' },
   { href: '/contratos', rotulo: 'Contratos' },
   { href: '/cobrancas', rotulo: 'Cobranças' },
+  { href: '/pagar', rotulo: 'Contas a pagar' },
   { href: '/itens', rotulo: 'Produtos e serviços' },
   { href: '/configuracoes', rotulo: 'Contas bancárias', admin: true },
   { href: '/usuarios', rotulo: 'Usuários', admin: true },
 ];
-// Próximas fases: Ordens de serviço, Pedidos, Financeiro completo, Relatórios.
+// Próximas fases: Ordens de serviço, Pedidos, Relatórios.
 
 export default function LayoutSistema({ children }: { children: React.ReactNode }) {
   const router = useRouter();

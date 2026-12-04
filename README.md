@@ -46,4 +46,5 @@ pnpm --filter api test        # testes ponta a ponta contra Postgres real
   - [ ] Envio do boleto por e-mail
   - [x] Reajuste anual por IPCA/IGP-M (Banco Central), fixo ou digitado
 - [ ] Fase 3: WhatsApp, régua de cobrança, C6, portal do cliente
-- [ ] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS
+- [~] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS
+  - [x] Contas a pagar: fornecedor, parcelamento, código de barras, categorias, pagamento por conta
