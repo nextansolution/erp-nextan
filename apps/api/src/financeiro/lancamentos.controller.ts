@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lte, or, SQL
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
-import { hoje, somarMeses } from '../common/datas';
+import { dividir, hoje, somarMeses } from '../common/datas';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { cobrancas, contasBancarias, lancamentos, pessoas } from '../db/schema';
@@ -60,12 +60,7 @@ const avulsoSchema = z.object({
 const alterarSchema = z.object(camposLancamento).partial();
 const baixaSchema = z.object({ valorPago: valor.optional(), pagoEm: dataIso.optional(), contaBancariaId: z.uuid().nullable().optional() });
 
-/** Divide um total em n parcelas; os centavos que sobram vão para a primeira. */
-export function dividir(total: string, n: number): string[] {
-  const centavos = Math.round(Number(total) * 100);
-  const base = Math.floor(centavos / n);
-  return Array.from({ length: n }, (_, i) => ((base + (i === 0 ? centavos - base * n : 0)) / 100).toFixed(2));
-}
+export { dividir };
 const emitirSchema = z.object({ contaBancariaId: z.uuid().nullable().optional() });
 
 /** Contas a receber e a pagar (o básico; o financeiro completo vem na Fase 4). */

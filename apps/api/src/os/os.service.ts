@@ -1,0 +1,226 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, count, desc, eq, ilike, inArray, or, SQL, sql } from 'drizzle-orm';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import type { UsuarioLogado } from '../common/auth';
+import { dividir, somarMeses } from '../common/datas';
+import { DbService, Tx } from '../db/db.service';
+import { auditoria, contasBancarias, contratos, itens, lancamentos, ordensServico, osItens, pessoas, usuarios } from '../db/schema';
+import { CobrancaService } from '../financeiro/cobranca.service';
+import { AlterarOs, CriarOs, Faturar, FiltroOs, StatusOs, TRANSICOES } from './os.schemas';
+
+/** Soma dos itens menos o desconto. */
+const subtotalOs = sql<string>`coalesce((select sum(round(i.quantidade * i.valor_unitario, 2)) from os_itens i where i.os_id = "ordens_servico"."id"), 0)::numeric(14,2)::text`;
+const NOME_STATUS: Record<StatusOs, string> = {
+  ABERTA: 'aberta',
+  EM_ANDAMENTO: 'em andamento',
+  AGUARDANDO: 'aguardando',
+  CONCLUIDA: 'concluída',
+  FATURADA: 'faturada',
+  CANCELADA: 'cancelada',
+};
+
+@Injectable()
+export class OsService {
+  constructor(
+    private readonly dbs: DbService,
+    private readonly auditoria: AuditoriaService,
+    private readonly cobranca: CobrancaService,
+  ) {}
+
+  listar(u: UsuarioLogado, f: FiltroOs) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const conds: SQL[] = [];
+      if (f.status === 'EM_ABERTO') conds.push(inArray(ordensServico.status, ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO']));
+      else if (f.status) conds.push(eq(ordensServico.status, f.status));
+      if (f.clienteId) conds.push(eq(ordensServico.clienteId, f.clienteId));
+      if (f.tecnicoId) conds.push(eq(ordensServico.tecnicoId, f.tecnicoId));
+      if (f.busca) {
+        const t = `%${f.busca}%`;
+        const n = Number(f.busca.replace(/\D/g, ''));
+        conds.push(or(ilike(ordensServico.solicitacao, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t), ...(n ? [eq(ordensServico.numero, n)] : []))!);
+      }
+      const where = conds.length ? and(...conds) : undefined;
+      const [{ total }] = await tx.select({ total: count() }).from(ordensServico).innerJoin(pessoas, eq(pessoas.id, ordensServico.clienteId)).where(where);
+      const dados = await tx
+        .select({
+          id: ordensServico.id,
+          numero: ordensServico.numero,
+          status: ordensServico.status,
+          prioridade: ordensServico.prioridade,
+          solicitacao: ordensServico.solicitacao,
+          previsao: ordensServico.previsao,
+          criadoEm: ordensServico.criadoEm,
+          tecnicoId: ordensServico.tecnicoId,
+          total: sql<string>`(${subtotalOs}::numeric - ${ordensServico.desconto})::numeric(14,2)::text`,
+          cliente: { id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia },
+        })
+        .from(ordensServico)
+        .innerJoin(pessoas, eq(pessoas.id, ordensServico.clienteId))
+        .where(where)
+        .orderBy(desc(ordensServico.numero))
+        .limit(f.porPagina)
+        .offset((f.pagina - 1) * f.porPagina);
+      return { dados, total, pagina: f.pagina, porPagina: f.porPagina };
+    });
+  }
+
+  /** Usuários ativos da empresa que podem ser técnicos (usuarios não tem RLS: filtro manual). */
+  tecnicos(u: UsuarioLogado) {
+    return this.dbs.db
+      .select({ id: usuarios.id, nome: usuarios.nome })
+      .from(usuarios)
+      .where(and(eq(usuarios.empresaId, u.empresaId), eq(usuarios.ativo, true), inArray(usuarios.perfil, ['ADMIN', 'OPERACIONAL', 'FINANCEIRO'])))
+      .orderBy(asc(usuarios.nome));
+  }
+
+  obter(u: UsuarioLogado, id: string) {
+    return this.dbs.comEmpresa(u.empresaId, (tx) => this.carregar(tx, id));
+  }
+
+  async carregar(tx: Tx, id: string) {
+    const [o] = await tx.select({ os: ordensServico, subtotal: subtotalOs }).from(ordensServico).where(eq(ordensServico.id, id));
+    if (!o) throw new NotFoundException('Ordem de serviço não encontrada');
+    const itensOs = await tx.select().from(osItens).where(eq(osItens.osId, id)).orderBy(asc(osItens.descricao));
+    const [cliente] = await tx
+      .select({ id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia, documento: pessoas.documento, telefone: pessoas.telefone, email: pessoas.email })
+      .from(pessoas)
+      .where(eq(pessoas.id, o.os.clienteId));
+    // usuarios não tem RLS: filtra pela empresa na mão.
+    const [tecnico] = o.os.tecnicoId
+      ? await tx.select({ id: usuarios.id, nome: usuarios.nome }).from(usuarios).where(and(eq(usuarios.id, o.os.tecnicoId), eq(usuarios.empresaId, o.os.empresaId)))
+      : [];
+    const faturamento = await tx
+      .select({ id: lancamentos.id, valor: lancamentos.valor, vencimento: lancamentos.vencimento, status: lancamentos.status, descricao: lancamentos.descricao })
+      .from(lancamentos)
+      .where(and(eq(lancamentos.origem, 'OS'), eq(lancamentos.origemId, id)))
+      .orderBy(asc(lancamentos.vencimento));
+    const historico = await tx
+      .select({ acao: auditoria.acao, depois: auditoria.depois, criadoEm: auditoria.criadoEm, usuarioId: auditoria.usuarioId })
+      .from(auditoria)
+      .where(and(eq(auditoria.entidade, 'os'), eq(auditoria.entidadeId, id)))
+      .orderBy(asc(auditoria.criadoEm));
+    const total = (Number(o.subtotal) - Number(o.os.desconto)).toFixed(2);
+    return { ...o.os, subtotal: o.subtotal, total, itens: itensOs, cliente, tecnico: tecnico ?? null, faturamento, historico };
+  }
+
+  criar(u: UsuarioLogado, d: CriarOs) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      await this.validar(tx, u, d.clienteId, d);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('os_numero:' || ${u.empresaId}))`);
+      const [{ ultimo }] = await tx.select({ ultimo: sql<number>`coalesce(max(${ordensServico.numero}), 0)::int` }).from(ordensServico);
+      const { itens: itensD, ...campos } = d;
+      const [o] = await tx
+        .insert(ordensServico)
+        .values({ ...campos, numero: ultimo + 1, empresaId: u.empresaId })
+        .returning();
+      await this.gravarItens(tx, u.empresaId, o.id, itensD);
+      await this.auditoria.registrar(tx, u, 'CRIAR', 'os', o.id, null, { numero: o.numero, status: o.status, itens: itensD.length });
+      return this.carregar(tx, o.id);
+    });
+  }
+
+  alterar(u: UsuarioLogado, id: string, d: AlterarOs) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [antes] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (!antes) throw new NotFoundException('Ordem de serviço não encontrada');
+      if (antes.status === 'FATURADA' || antes.status === 'CANCELADA') throw new BadRequestException(`OS ${NOME_STATUS[antes.status]} não pode ser alterada`);
+      await this.validar(tx, u, antes.clienteId, d);
+      const { itens: itensD, ...campos } = d;
+      const [depois] = await tx
+        .update(ordensServico)
+        .set({ ...campos, atualizadoEm: new Date() })
+        .where(eq(ordensServico.id, id))
+        .returning();
+      if (itensD) {
+        await tx.delete(osItens).where(eq(osItens.osId, id));
+        await this.gravarItens(tx, u.empresaId, id, itensD);
+      }
+      await this.auditoria.registrar(tx, u, 'ALTERAR', 'os', id, antes, depois);
+      return this.carregar(tx, id);
+    });
+  }
+
+  mudarStatus(u: UsuarioLogado, id: string, status: StatusOs) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [antes] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (!antes) throw new NotFoundException('Ordem de serviço não encontrada');
+      if (antes.status === status) return this.carregar(tx, id);
+      if (!TRANSICOES[antes.status].includes(status)) throw new BadRequestException(`Não dá para passar de ${NOME_STATUS[antes.status]} para ${NOME_STATUS[status]}`);
+      await tx
+        .update(ordensServico)
+        .set({ status, concluidaEm: status === 'CONCLUIDA' ? new Date() : antes.concluidaEm, atualizadoEm: new Date() })
+        .where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(tx, u, status === 'CANCELADA' ? 'CANCELAR' : 'ALTERAR', 'os', id, { status: antes.status }, { status });
+      return this.carregar(tx, id);
+    });
+  }
+
+  /**
+   * Fatura uma OS concluída: gera as contas a receber (à vista ou parceladas) e,
+   * se pedido, já emite o boleto/Pix.
+   */
+  async faturar(u: UsuarioLogado, id: string, d: Faturar) {
+    const criados = await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const o = await this.carregar(tx, id);
+      await tx.select({ id: ordensServico.id }).from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (o.status !== 'CONCLUIDA') throw new BadRequestException('Conclua a OS antes de faturar');
+      if (Number(o.total) <= 0) throw new BadRequestException('OS sem valor a cobrar');
+      if (d.contaBancariaId) {
+        const [c] = await tx.select({ id: contasBancarias.id }).from(contasBancarias).where(eq(contasBancarias.id, d.contaBancariaId));
+        if (!c) throw new BadRequestException('Conta bancária não encontrada');
+      }
+      const valores = dividir(o.total, d.parcelas);
+      const ids: string[] = [];
+      for (let i = 0; i < d.parcelas; i++) {
+        const [l] = await tx
+          .insert(lancamentos)
+          .values({
+            empresaId: u.empresaId,
+            tipo: 'RECEBER',
+            origem: 'OS',
+            origemId: id,
+            pessoaId: o.clienteId,
+            descricao: `OS ${o.numero}${d.parcelas > 1 ? ` (${i + 1}/${d.parcelas})` : ''}`,
+            valor: valores[i],
+            vencimento: somarMeses(d.vencimento, i),
+            categoria: 'Serviços avulsos',
+            contaBancariaId: d.contaBancariaId ?? null,
+            parcela: d.parcelas > 1 ? i + 1 : null,
+            totalParcelas: d.parcelas > 1 ? d.parcelas : null,
+          })
+          .returning();
+        await this.auditoria.registrar(tx, u, 'CRIAR', 'lancamento', l.id, null, l);
+        ids.push(l.id);
+      }
+      await tx.update(ordensServico).set({ status: 'FATURADA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(tx, u, 'ALTERAR', 'os', id, { status: 'CONCLUIDA' }, { status: 'FATURADA', total: o.total, parcelas: d.parcelas });
+      return ids;
+    });
+    // A emissão fala com o banco: fica fora da transação, como na rotina de cobrança.
+    const cobrancas = [];
+    if (d.emitirCobranca) for (const lid of criados) cobrancas.push(await this.cobranca.emitir(u, lid, d.contaBancariaId));
+    return { ...(await this.obter(u, id)), cobrancas };
+  }
+
+  private async validar(tx: Tx, u: UsuarioLogado, clienteId: string, d: Partial<CriarOs>) {
+    const [c] = await tx.select({ id: pessoas.id, ehCliente: pessoas.ehCliente }).from(pessoas).where(eq(pessoas.id, clienteId));
+    if (!c) throw new BadRequestException('Cliente não encontrado');
+    if (d.contratoId) {
+      const [k] = await tx.select({ clienteId: contratos.clienteId }).from(contratos).where(eq(contratos.id, d.contratoId));
+      if (!k || k.clienteId !== clienteId) throw new BadRequestException('Contrato não é deste cliente');
+    }
+    if (d.tecnicoId) {
+      const [t] = await tx.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.id, d.tecnicoId), eq(usuarios.empresaId, u.empresaId), eq(usuarios.ativo, true)));
+      if (!t) throw new BadRequestException('Técnico não encontrado');
+    }
+    const ids = (d.itens ?? []).map((i) => i.itemId).filter((x): x is string => !!x);
+    if (ids.length) {
+      const achados = await tx.select({ id: itens.id }).from(itens).where(inArray(itens.id, ids));
+      if (achados.length !== new Set(ids).size) throw new BadRequestException('Item do catálogo não encontrado');
+    }
+  }
+
+  private async gravarItens(tx: Tx, empresaId: string, osId: string, lista: CriarOs['itens']) {
+    if (lista.length) await tx.insert(osItens).values(lista.map((i) => ({ ...i, empresaId, osId })));
+  }
+}

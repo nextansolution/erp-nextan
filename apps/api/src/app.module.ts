@@ -33,6 +33,8 @@ class SaudeController {
     return { ok: true };
   }
 }
+import { OsController } from './os/os.controller';
+import { OsService } from './os/os.service';
 import { IndicesService } from './indices/indices.service';
 import { ReajusteService } from './contratos/reajuste.service';
 
@@ -50,8 +52,7 @@ import { ReajusteService } from './contratos/reajuste.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController,
-  ],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService],
+    RotinasController, OsController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService],
 })
 export class AppModule {}
