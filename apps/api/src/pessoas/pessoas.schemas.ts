@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { cnpjValido, cpfValido, somenteDigitos } from '../common/documento';
+
+const opcional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null));
+const digitos = (max: number) =>
+  z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v ? somenteDigitos(v) : null))
+    .refine((v) => !v || v.length <= max, `Máximo de ${max} dígitos`);
+
+const base = z.object({
+  tipoPessoa: z.enum(['PF', 'PJ']),
+  documento: z.string().transform(somenteDigitos),
+  nome: z.string().trim().min(2, 'Informe o nome').max(200),
+  nomeFantasia: opcional(200),
+  ehCliente: z.boolean().default(true),
+  ehFornecedor: z.boolean().default(false),
+  email: z.email('E-mail inválido').optional().nullable(),
+  emailCobranca: z.email('E-mail de cobrança inválido').optional().nullable(),
+  telefone: digitos(13),
+  whatsapp: digitos(13),
+  whatsappOptin: z.boolean().optional(),
+  whatsappOptinOrigem: opcional(100),
+  inscricaoEstadual: opcional(20),
+  inscricaoMunicipal: opcional(20),
+  cep: digitos(8),
+  logradouro: opcional(200),
+  numero: opcional(20),
+  complemento: opcional(100),
+  bairro: opcional(100),
+  cidade: opcional(100),
+  uf: z
+    .string()
+    .length(2)
+    .transform((v) => v.toUpperCase())
+    .optional()
+    .nullable(),
+  codigoIbge: digitos(7),
+  situacao: z.enum(['ATIVO', 'INATIVO', 'INADIMPLENTE']).optional(),
+  observacoes: opcional(5000),
+});
+
+const validarDocumento = (d: { tipoPessoa?: 'PF' | 'PJ'; documento?: string }, ctx: z.RefinementCtx) => {
+  if (d.documento === undefined || d.tipoPessoa === undefined) return;
+  const ok = d.tipoPessoa === 'PF' ? cpfValido(d.documento) : cnpjValido(d.documento);
+  if (!ok) ctx.addIssue({ code: 'custom', path: ['documento'], message: d.tipoPessoa === 'PF' ? 'CPF inválido' : 'CNPJ inválido' });
+};
+const exigirPapel = (d: { ehCliente?: boolean; ehFornecedor?: boolean }, ctx: z.RefinementCtx) => {
+  if (d.ehCliente === false && d.ehFornecedor === false)
+    ctx.addIssue({ code: 'custom', path: ['ehCliente'], message: 'Marque cliente, fornecedor ou ambos' });
+};
+
+export const criarPessoaSchema = base.superRefine(validarDocumento).superRefine(exigirPapel);
+export type CriarPessoa = z.infer<typeof criarPessoaSchema>;
+
+export const alterarPessoaSchema = base
+  .partial()
+  .superRefine((d, ctx) => {
+    if ((d.documento === undefined) !== (d.tipoPessoa === undefined))
+      ctx.addIssue({ code: 'custom', path: ['documento'], message: 'Envie tipoPessoa e documento juntos' });
+    validarDocumento(d, ctx);
+    exigirPapel(d, ctx);
+  });
+export type AlterarPessoa = z.infer<typeof alterarPessoaSchema>;
+
+export const filtroPessoasSchema = z.object({
+  papel: z.enum(['cliente', 'fornecedor']).optional(),
+  busca: z.string().trim().optional(),
+  situacao: z.enum(['ATIVO', 'INATIVO', 'INADIMPLENTE']).optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+  porPagina: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type FiltroPessoas = z.infer<typeof filtroPessoasSchema>;

@@ -1,0 +1,104 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { api, formatarDocumento, formatarTelefone } from '@/lib/api';
+
+function ListaPessoas() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const papel = params.get('papel') === 'fornecedor' ? 'fornecedor' : 'cliente';
+  const [busca, setBusca] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 20 });
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const q = new URLSearchParams({ papel, pagina: String(pagina), ...(busca ? { busca } : {}) });
+      api(`/pessoas?${q}`).then(setRes);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [papel, busca, pagina]);
+
+  const aba = (p: string, rotulo: string) => (
+    <button
+      onClick={() => {
+        setPagina(1);
+        router.push(`/pessoas?papel=${p}`);
+      }}
+      className={`border-b-2 px-4 py-2 text-sm ${papel === p ? 'border-marca font-medium text-marca' : 'border-transparent text-slate-500'}`}
+    >
+      {rotulo}
+    </button>
+  );
+
+  return (
+    <>
+      <Cabecalho titulo={papel === 'cliente' ? 'Clientes' : 'Fornecedores'}>
+        <BotaoLink href={`/pessoas/novo?papel=${papel}`}>Novo {papel}</BotaoLink>
+      </Cabecalho>
+      <div className="mb-4 flex border-b">
+        {aba('cliente', 'Clientes')}
+        {aba('fornecedor', 'Fornecedores')}
+      </div>
+      <input
+        placeholder="Buscar por nome, CPF/CNPJ ou e-mail"
+        value={busca}
+        onChange={(e) => {
+          setBusca(e.target.value);
+          setPagina(1);
+        }}
+        className="mb-4 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+      />
+      <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-slate-500">
+            <tr>
+              <th className="p-3">Nome</th>
+              <th className="p-3">CPF/CNPJ</th>
+              <th className="p-3">WhatsApp</th>
+              <th className="p-3">Cidade</th>
+              <th className="p-3">Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {res.dados.map((p) => (
+              <tr key={p.id} className="border-t hover:bg-slate-50">
+                <td className="p-3">
+                  <Link href={`/pessoas/${p.id}`} className="font-medium text-marca">
+                    {p.nomeFantasia || p.nome}
+                  </Link>
+                  {p.nomeFantasia && <div className="text-xs text-slate-500">{p.nome}</div>}
+                </td>
+                <td className="p-3">{formatarDocumento(p.documento)}</td>
+                <td className="p-3">{formatarTelefone(p.whatsapp)}</td>
+                <td className="p-3">{p.cidade ? `${p.cidade}/${p.uf}` : ''}</td>
+                <td className="p-3">
+                  <Selo texto={p.situacao} cor={p.situacao === 'ATIVO' ? 'verde' : p.situacao === 'INADIMPLENTE' ? 'vermelho' : 'cinza'} />
+                </td>
+              </tr>
+            ))}
+            {!res.dados.length && (
+              <tr>
+                <td colSpan={5} className="p-6 text-center text-slate-500">
+                  Nenhum cadastro encontrado.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
+    </>
+  );
+}
+
+export default function Pagina() {
+  return (
+    <Suspense>
+      <ListaPessoas />
+    </Suspense>
+  );
+}

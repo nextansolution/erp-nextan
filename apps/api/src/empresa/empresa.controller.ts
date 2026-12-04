@@ -1,0 +1,44 @@
+import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
+import { ZodPipe } from '../common/zod.pipe';
+import { DbService } from '../db/db.service';
+import { empresas } from '../db/schema';
+
+const alterarEmpresaSchema = z.object({
+  razaoSocial: z.string().trim().min(2).max(200).optional(),
+  nomeFantasia: z.string().trim().max(200).nullable().optional(),
+  email: z.email().nullable().optional(),
+  telefone: z.string().max(20).nullable().optional(),
+});
+
+/** Dados da própria empresa (o CNPJ não muda depois do cadastro). */
+@Controller('empresa')
+export class EmpresaController {
+  constructor(
+    private readonly dbs: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  @Get()
+  obter(@Usuario() u: UsuarioLogado) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => (await tx.select().from(empresas))[0]);
+  }
+
+  @Patch()
+  @Perfis('ADMIN')
+  alterar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(alterarEmpresaSchema)) d: z.infer<typeof alterarEmpresaSchema>) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [antes] = await tx.select().from(empresas);
+      const [depois] = await tx
+        .update(empresas)
+        .set({ ...d, atualizadoEm: new Date() })
+        .where(eq(empresas.id, u.empresaId))
+        .returning();
+      await this.auditoria.registrar(tx, u, 'ALTERAR', 'empresa', u.empresaId, antes, depois);
+      return depois;
+    });
+  }
+}

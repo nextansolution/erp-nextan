@@ -1,0 +1,15 @@
+/** Configuração lida das variáveis de ambiente (ver .env.example na raiz). */
+export const config = {
+  porta: Number(process.env.PORT ?? 3333),
+  databaseUrl: process.env.DATABASE_URL ?? 'postgres://erp_app:erp_app@localhost:5432/erp_nextan',
+  jwtSegredo: process.env.JWT_SECRET ?? 'troque-este-segredo-em-producao',
+  jwtExpiracao: process.env.JWT_EXPIRES_IN ?? '12h',
+  /** Libera o cadastro público de novas empresas (modo SaaS). Na NEXTAN fica desligado após o 1º cadastro. */
+  permitirCadastro: (process.env.PERMITIR_CADASTRO ?? 'true') === 'true',
+  corsOrigem: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
+  brasilApiUrl: process.env.BRASILAPI_URL ?? 'https://brasilapi.com.br/api',
+};
+
+if (process.env.NODE_ENV === 'production' && config.jwtSegredo.startsWith('troque')) {
+  throw new Error('Defina JWT_SECRET em produção.');
+}

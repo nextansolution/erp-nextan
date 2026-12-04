@@ -1,0 +1,205 @@
+'use client';
+
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao } from '@/components/ui';
+import { api, formatarDocumento, somenteDigitos } from '@/lib/api';
+
+const VAZIO = {
+  tipoPessoa: 'PJ' as 'PF' | 'PJ',
+  documento: '',
+  nome: '',
+  nomeFantasia: '',
+  ehCliente: true,
+  ehFornecedor: false,
+  email: '',
+  emailCobranca: '',
+  telefone: '',
+  whatsapp: '',
+  whatsappOptin: false,
+  inscricaoEstadual: '',
+  inscricaoMunicipal: '',
+  cep: '',
+  logradouro: '',
+  numero: '',
+  complemento: '',
+  bairro: '',
+  cidade: '',
+  uf: '',
+  codigoIbge: '',
+  situacao: 'ATIVO',
+  observacoes: '',
+};
+type Form = typeof VAZIO;
+
+function FormPessoa() {
+  const { id } = useParams<{ id: string }>();
+  const novo = id === 'novo';
+  const papel = useSearchParams().get('papel');
+  const router = useRouter();
+  const [f, setF] = useState<Form>({ ...VAZIO, ehCliente: papel !== 'fornecedor', ehFornecedor: papel === 'fornecedor' });
+  const [optinEm, setOptinEm] = useState<string | null>(null);
+  const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+  const [campos, setCampos] = useState<Record<string, string>>({});
+  const [buscando, setBuscando] = useState(false);
+
+  useEffect(() => {
+    if (novo) return;
+    api(`/pessoas/${id}`).then((p) => {
+      const limpo = Object.fromEntries(Object.keys(VAZIO).map((k) => [k, p[k] ?? (VAZIO as any)[k]])) as Form;
+      setF({ ...limpo, documento: formatarDocumento(p.documento), whatsappOptin: !!p.whatsappOptinEm });
+      setOptinEm(p.whatsappOptinEm);
+    });
+  }, [id, novo]);
+
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  const txt = (k: keyof Form) => ({
+    value: f[k] as string,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value as any),
+    erro: campos[k],
+  });
+
+  async function buscarCnpj() {
+    setErro('');
+    setBuscando(true);
+    try {
+      const d = await api(`/consultas/cnpj/${somenteDigitos(f.documento)}`);
+      setF((x) => ({
+        ...x,
+        ...Object.fromEntries(Object.entries(d).filter(([k, v]) => v && k in VAZIO)),
+        documento: formatarDocumento(d.documento),
+      }));
+      if (d.situacaoReceita && d.situacaoReceita !== 'ATIVA') setErro(`Atenção: situação na Receita = ${d.situacaoReceita}`);
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  async function buscarCep() {
+    const cep = somenteDigitos(f.cep);
+    if (cep.length !== 8) return;
+    try {
+      const d = await api(`/consultas/cep/${cep}`);
+      setF((x) => ({ ...x, logradouro: d.logradouro || x.logradouro, bairro: d.bairro || x.bairro, cidade: d.cidade, uf: d.uf }));
+    } catch {
+      /* CEP não encontrado: segue manual */
+    }
+  }
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setOk('');
+    setCampos({});
+    const corpo: any = { ...f, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
+    try {
+      const p = await api(novo ? '/pessoas' : `/pessoas/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
+      if (novo) router.replace(`/pessoas/${p.id}`);
+      else setOk('Cadastro salvo.');
+      setOptinEm(p.whatsappOptinEm);
+    } catch (e: any) {
+      setErro(e.message);
+      setCampos(e.campos ?? {});
+    }
+  }
+
+  async function inativar() {
+    if (!confirm('Inativar este cadastro? O histórico é mantido.')) return;
+    await api(`/pessoas/${id}`, { metodo: 'DELETE' });
+    router.push('/pessoas');
+  }
+
+  return (
+    <form onSubmit={salvar} className="space-y-6">
+      <Cabecalho titulo={novo ? 'Novo cadastro' : f.nomeFantasia || f.nome}>
+        {!novo && f.situacao !== 'INATIVO' && (
+          <Botao type="button" variante="perigo" onClick={inativar}>
+            Inativar
+          </Botao>
+        )}
+        <Botao type="button" variante="secundario" onClick={() => router.back()}>
+          Voltar
+        </Botao>
+        <Botao>Salvar</Botao>
+      </Cabecalho>
+      <Aviso>{erro}</Aviso>
+      <Aviso tipo="ok">{ok}</Aviso>
+
+      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-4">
+        <Selecao rotulo="Tipo" value={f.tipoPessoa} onChange={(e) => set('tipoPessoa', e.target.value as 'PF' | 'PJ')}>
+          <option value="PJ">Pessoa jurídica</option>
+          <option value="PF">Pessoa física</option>
+        </Selecao>
+        <div className="flex items-end gap-2 md:col-span-2">
+          <Campo className="flex-1" rotulo={f.tipoPessoa === 'PJ' ? 'CNPJ' : 'CPF'} required {...txt('documento')} />
+          {f.tipoPessoa === 'PJ' && (
+            <Botao type="button" variante="secundario" onClick={buscarCnpj} disabled={buscando}>
+              {buscando ? 'Buscando…' : 'Buscar na Receita'}
+            </Botao>
+          )}
+        </div>
+        <Selecao rotulo="Situação" value={f.situacao} onChange={(e) => set('situacao', e.target.value)}>
+          <option value="ATIVO">Ativo</option>
+          <option value="INADIMPLENTE">Inadimplente</option>
+          <option value="INATIVO">Inativo</option>
+        </Selecao>
+        <Campo className="md:col-span-2" rotulo={f.tipoPessoa === 'PJ' ? 'Razão social' : 'Nome completo'} required {...txt('nome')} />
+        <Campo className="md:col-span-2" rotulo="Nome fantasia" {...txt('nomeFantasia')} />
+        <div className="flex gap-6 md:col-span-4">
+          <Caixa rotulo="Cliente" marcado={f.ehCliente} onChange={(v) => set('ehCliente', v)} />
+          <Caixa rotulo="Fornecedor" marcado={f.ehFornecedor} onChange={(v) => set('ehFornecedor', v)} />
+        </div>
+        {campos.ehCliente && <span className="text-xs text-red-600 md:col-span-4">{campos.ehCliente}</span>}
+      </section>
+
+      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-3">
+        <h2 className="font-medium md:col-span-3">Contato</h2>
+        <Campo rotulo="E-mail" type="email" {...txt('email')} />
+        <Campo rotulo="E-mail para cobrança" type="email" {...txt('emailCobranca')} />
+        <Campo rotulo="Telefone" {...txt('telefone')} />
+        <Campo rotulo="WhatsApp" {...txt('whatsapp')} />
+        <div className="md:col-span-2">
+          <Caixa rotulo="Cliente autorizou receber cobranças pelo WhatsApp" marcado={f.whatsappOptin} onChange={(v) => set('whatsappOptin', v)} />
+          {optinEm && <p className="mt-1 text-xs text-slate-500">Autorizado em {new Date(optinEm).toLocaleString('pt-BR')}</p>}
+        </div>
+      </section>
+
+      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-6">
+        <h2 className="font-medium md:col-span-6">Endereço</h2>
+        <Campo rotulo="CEP" {...txt('cep')} onBlur={buscarCep} />
+        <Campo className="md:col-span-4" rotulo="Logradouro" {...txt('logradouro')} />
+        <Campo rotulo="Número" {...txt('numero')} />
+        <Campo className="md:col-span-2" rotulo="Complemento" {...txt('complemento')} />
+        <Campo className="md:col-span-2" rotulo="Bairro" {...txt('bairro')} />
+        <Campo rotulo="Cidade" {...txt('cidade')} />
+        <Campo rotulo="UF" maxLength={2} {...txt('uf')} />
+      </section>
+
+      <section className="grid gap-4 rounded-xl bg-white p-6 shadow-sm md:grid-cols-2">
+        <h2 className="font-medium md:col-span-2">Fiscal e observações</h2>
+        <Campo rotulo="Inscrição estadual" {...txt('inscricaoEstadual')} />
+        <Campo rotulo="Inscrição municipal" {...txt('inscricaoMunicipal')} />
+        <label className="block text-sm md:col-span-2">
+          <span className="mb-1 block font-medium text-slate-700">Observações</span>
+          <textarea
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            rows={3}
+            value={f.observacoes}
+            onChange={(e) => set('observacoes', e.target.value)}
+          />
+        </label>
+      </section>
+    </form>
+  );
+}
+
+export default function Pagina() {
+  return (
+    <Suspense>
+      <FormPessoa />
+    </Suspense>
+  );
+}

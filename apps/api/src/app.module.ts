@@ -1,0 +1,43 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { AuditoriaController } from './auditoria/auditoria.controller';
+import { AuditoriaService } from './auditoria/auditoria.service';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { CnpjController } from './cnpj/cnpj.controller';
+import { AuthGuard, Publico } from './common/auth';
+import { config } from './config';
+import { DbModule } from './db/db.module';
+import { EmpresaController } from './empresa/empresa.controller';
+import { ItensController } from './itens/itens.controller';
+import { ItensService } from './itens/itens.service';
+import { PessoasController } from './pessoas/pessoas.controller';
+import { PessoasService } from './pessoas/pessoas.service';
+import { UsuariosController } from './usuarios/usuarios.controller';
+import { UsuariosService } from './usuarios/usuarios.service';
+
+@Controller()
+class SaudeController {
+  @Publico()
+  @Get('saude')
+  saude() {
+    return { ok: true };
+  }
+}
+
+@Module({
+  imports: [DbModule, JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
+  controllers: [
+    SaudeController,
+    AuthController,
+    EmpresaController,
+    UsuariosController,
+    PessoasController,
+    ItensController,
+    CnpjController,
+    AuditoriaController,
+  ],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService],
+})
+export class AppModule {}
