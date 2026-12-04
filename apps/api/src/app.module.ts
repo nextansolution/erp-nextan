@@ -1,6 +1,14 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { ScheduleModule } from '@nestjs/schedule';
+import { BancosRegistro } from './bancos/bancos.registro';
+import { ContasBancariasController } from './bancos/contas.controller';
+import { ContratosController } from './contratos/contratos.controller';
+import { ContratosService } from './contratos/contratos.service';
+import { CobrancaService } from './financeiro/cobranca.service';
+import { LancamentosController } from './financeiro/lancamentos.controller';
+import { RotinaDiaria, RotinasController } from './financeiro/rotinas';
 import { AuditoriaController } from './auditoria/auditoria.controller';
 import { AuditoriaService } from './auditoria/auditoria.service';
 import { AuthController } from './auth/auth.controller';
@@ -27,7 +35,7 @@ class SaudeController {
 }
 
 @Module({
-  imports: [DbModule, JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
+  imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
   controllers: [
     SaudeController,
     AuthController,
@@ -37,7 +45,11 @@ class SaudeController {
     ItensController,
     CnpjController,
     AuditoriaController,
+    ContasBancariasController,
+    ContratosController,
+    LancamentosController,
+    RotinasController,
   ],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria],
 })
 export class AppModule {}

@@ -1,0 +1,51 @@
+/**
+ * Datas de negócio como texto 'AAAA-MM-DD' (sem fuso), para evitar o clássico
+ * "vencimento um dia antes" por causa de UTC.
+ */
+export type Data = string;
+
+const p2 = (n: number) => String(n).padStart(2, '0');
+const partes = (d: Data) => d.split('-').map(Number) as [number, number, number];
+
+/** Hoje no fuso de Brasília. */
+export function hoje(): Data {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
+export const ultimoDiaDoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+
+export function montar(ano: number, mes: number, dia: number): Data {
+  return `${ano}-${p2(mes)}-${p2(Math.min(dia, ultimoDiaDoMes(ano, mes)))}`;
+}
+
+/** Primeiro dia do mês da data. */
+export const inicioDoMes = (d: Data): Data => `${d.slice(0, 7)}-01`;
+
+export function somarMeses(d: Data, meses: number): Data {
+  const [a, m, dia] = partes(d);
+  const total = a * 12 + (m - 1) + meses;
+  return montar(Math.floor(total / 12), (total % 12) + 1, dia);
+}
+
+export function somarDias(d: Data, dias: number): Data {
+  const [a, m, dia] = partes(d);
+  return new Date(Date.UTC(a, m - 1, dia + dias)).toISOString().slice(0, 10);
+}
+
+export function mesesEntre(de: Data, ate: Data): number {
+  const [a1, m1] = partes(de);
+  const [a2, m2] = partes(ate);
+  return (a2 - a1) * 12 + (m2 - m1);
+}
+
+export function diasEntre(de: Data, ate: Data): number {
+  const [a1, m1, d1] = partes(de);
+  const [a2, m2, d2] = partes(ate);
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 864e5);
+}
+
+export const dia = (d: Data) => partes(d)[2];
+export const anoMes = (d: Data) => partes(d).slice(0, 2) as [number, number];
+
+/** Arredonda dinheiro em 2 casas (meio para cima) e devolve texto para o Postgres. */
+export const dinheiro = (v: number) => (Math.round((v + Number.EPSILON) * 100) / 100).toFixed(2);

@@ -36,6 +36,14 @@ pnpm --filter api test        # testes ponta a ponta contra Postgres real
 ## Status
 
 - [x] Fase 1: multiempresa, login, perfis, clientes/fornecedores, produtos/serviços, auditoria
-- [ ] Fase 2: contratos, parcelas, boleto/Pix Cora, baixa por webhook, e-mail
+- [~] Fase 2: contratos, parcelas, boleto/Pix, baixa por webhook, e-mail
+  - [x] Contas bancárias por empresa, banco escolhido por empresa > cliente > contrato > emissão
+  - [x] Contratos com itens, pró-rata, periodicidade, suspensão por atraso
+  - [x] Rotina diária gera parcelas e emite as que vencem em até 10 dias
+  - [x] Baixa automática por webhook (idempotente) e baixa manual
+  - [x] Banco simulado para testes
+  - [ ] Integração real com a Cora (aguardando credenciais de homologação)
+  - [ ] Envio do boleto por e-mail
+  - [ ] Reajuste anual por IPCA/IGP-M
 - [ ] Fase 3: WhatsApp, régua de cobrança, C6, portal do cliente
 - [ ] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS

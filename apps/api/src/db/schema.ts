@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
+  AnyPgColumn,
   bigserial,
   boolean,
+  date,
+  integer,
   index,
   jsonb,
   numeric,
@@ -24,6 +27,14 @@ export const perfilEnum = pgEnum('perfil_usuario', ['ADMIN', 'FINANCEIRO', 'OPER
 export const tipoPessoaEnum = pgEnum('tipo_pessoa', ['PF', 'PJ']);
 export const situacaoPessoaEnum = pgEnum('situacao_pessoa', ['ATIVO', 'INATIVO', 'INADIMPLENTE']);
 export const tipoItemEnum = pgEnum('tipo_item', ['PRODUTO', 'SERVICO']);
+export const provedorBancoEnum = pgEnum('provedor_banco', ['CORA', 'C6', 'SIMULADO', 'MANUAL']);
+export const periodicidadeEnum = pgEnum('periodicidade', ['MENSAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL']);
+export const indiceReajusteEnum = pgEnum('indice_reajuste', ['NENHUM', 'IPCA', 'IGPM', 'FIXO']);
+export const statusContratoEnum = pgEnum('status_contrato', ['ATIVO', 'SUSPENSO', 'ENCERRADO']);
+export const tipoLancamentoEnum = pgEnum('tipo_lancamento', ['RECEBER', 'PAGAR']);
+export const origemLancamentoEnum = pgEnum('origem_lancamento', ['CONTRATO', 'AVULSO', 'PEDIDO', 'OS']);
+export const statusLancamentoEnum = pgEnum('status_lancamento', ['ABERTO', 'PAGO', 'CANCELADO']);
+export const statusCobrancaEnum = pgEnum('status_cobranca', ['PENDENTE', 'EMITIDA', 'PAGA', 'CANCELADA', 'ERRO']);
 
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 const atualizadoEm = () => timestamp('atualizado_em', { withTimezone: true }).notNull().defaultNow();
@@ -87,6 +98,8 @@ export const pessoas = pgTable(
     uf: varchar('uf', { length: 2 }),
     codigoIbge: varchar('codigo_ibge', { length: 7 }),
     situacao: situacaoPessoaEnum('situacao').notNull().default('ATIVO'),
+    /** Banco preferido para cobrar este cliente (se vazio, usa o padrão da empresa). */
+    contaCobrancaId: uuid('conta_cobranca_id').references((): AnyPgColumn => contasBancarias.id),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
@@ -132,6 +145,152 @@ export const auditoria = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [index('auditoria_empresa_data_idx').on(t.empresaId, t.criadoEm)],
+);
+
+/** Contas bancárias usadas para cobrar (Cora, C6...). Credenciais ficam cifradas. */
+export const contasBancarias = pgTable(
+  'contas_bancarias',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    nome: varchar('nome', { length: 100 }).notNull(),
+    provedor: provedorBancoEnum('provedor').notNull(),
+    agencia: varchar('agencia', { length: 10 }),
+    conta: varchar('conta', { length: 20 }),
+    /** JSON cifrado (AES-256-GCM) com client id, segredo, certificado etc. */
+    credenciaisCifradas: text('credenciais_cifradas'),
+    ambiente: varchar('ambiente', { length: 12 }).notNull().default('homologacao'),
+    /** Segredo que compõe a URL do webhook desta conta. */
+    webhookToken: varchar('webhook_token', { length: 64 }).notNull(),
+    padrao: boolean('padrao').notNull().default(false),
+    ativo: boolean('ativo').notNull().default(true),
+    /** Regras padrão de cobrança: multa (%), juros ao mês (%). */
+    multaPercentual: numeric('multa_percentual', { precision: 5, scale: 2 }).notNull().default('2'),
+    jurosMesPercentual: numeric('juros_mes_percentual', { precision: 5, scale: 2 }).notNull().default('1'),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('contas_bancarias_padrao_uq').on(t.empresaId).where(sql`${t.padrao} and ${t.ativo}`)],
+);
+
+export const contratos = pgTable(
+  'contratos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    numero: integer('numero').notNull(),
+    clienteId: uuid('cliente_id').notNull().references(() => pessoas.id),
+    descricao: varchar('descricao', { length: 200 }).notNull(),
+    dataInicio: date('data_inicio').notNull(),
+    dataFim: date('data_fim'),
+    diaVencimento: integer('dia_vencimento').notNull(),
+    periodicidade: periodicidadeEnum('periodicidade').notNull().default('MENSAL'),
+    /** Cobra só os dias usados no primeiro mês. */
+    cobrarProporcional: boolean('cobrar_proporcional').notNull().default(true),
+    indiceReajuste: indiceReajusteEnum('indice_reajuste').notNull().default('NENHUM'),
+    percentualFixo: numeric('percentual_fixo', { precision: 6, scale: 3 }),
+    proximoReajuste: date('proximo_reajuste'),
+    /** Banco deste contrato (se vazio, usa o do cliente e depois o da empresa). */
+    contaCobrancaId: uuid('conta_cobranca_id').references(() => contasBancarias.id),
+    /** Dias de atraso para suspender automaticamente (vazio = não suspende). */
+    diasParaSuspensao: integer('dias_para_suspensao'),
+    status: statusContratoEnum('status').notNull().default('ATIVO'),
+    observacoes: text('observacoes'),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('contratos_empresa_numero_uq').on(t.empresaId, t.numero), index('contratos_cliente_idx').on(t.clienteId)],
+);
+
+export const contratoItens = pgTable('contrato_itens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+  contratoId: uuid('contrato_id')
+    .notNull()
+    .references(() => contratos.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').references(() => itens.id),
+  descricao: varchar('descricao', { length: 200 }).notNull(),
+  quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
+  valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
+});
+
+/** Parcela a receber ou a pagar. Contratos, pedidos e OS só geram lançamentos. */
+export const lancamentos = pgTable(
+  'lancamentos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    tipo: tipoLancamentoEnum('tipo').notNull(),
+    origem: origemLancamentoEnum('origem').notNull(),
+    contratoId: uuid('contrato_id').references(() => contratos.id),
+    /** Mês de referência (dia 1) para lançamentos de contrato. */
+    competencia: date('competencia'),
+    pessoaId: uuid('pessoa_id')
+      .notNull()
+      .references(() => pessoas.id),
+    descricao: varchar('descricao', { length: 300 }).notNull(),
+    valor: numeric('valor', { precision: 14, scale: 2 }).notNull(),
+    vencimento: date('vencimento').notNull(),
+    status: statusLancamentoEnum('status').notNull().default('ABERTO'),
+    valorPago: numeric('valor_pago', { precision: 14, scale: 2 }),
+    pagoEm: date('pago_em'),
+    categoria: varchar('categoria', { length: 80 }),
+    contaBancariaId: uuid('conta_bancaria_id').references(() => contasBancarias.id),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    uniqueIndex('lancamentos_contrato_competencia_uq').on(t.contratoId, t.competencia),
+    index('lancamentos_empresa_venc_idx').on(t.empresaId, t.status, t.vencimento),
+  ],
+);
+
+/** Boleto/Pix emitido num banco para um lançamento. */
+export const cobrancas = pgTable(
+  'cobrancas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    lancamentoId: uuid('lancamento_id')
+      .notNull()
+      .references(() => lancamentos.id),
+    contaBancariaId: uuid('conta_bancaria_id')
+      .notNull()
+      .references(() => contasBancarias.id),
+    provedor: provedorBancoEnum('provedor').notNull(),
+    idExterno: varchar('id_externo', { length: 100 }),
+    valor: numeric('valor', { precision: 14, scale: 2 }).notNull(),
+    vencimento: date('vencimento').notNull(),
+    linhaDigitavel: varchar('linha_digitavel', { length: 60 }),
+    codigoBarras: varchar('codigo_barras', { length: 60 }),
+    pixCopiaCola: text('pix_copia_cola'),
+    urlPdf: text('url_pdf'),
+    status: statusCobrancaEnum('status').notNull().default('PENDENTE'),
+    valorPago: numeric('valor_pago', { precision: 14, scale: 2 }),
+    pagoEm: date('pago_em'),
+    erro: text('erro'),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    uniqueIndex('cobrancas_provedor_externo_uq').on(t.contaBancariaId, t.idExterno),
+    index('cobrancas_lancamento_idx').on(t.lancamentoId),
+  ],
+);
+
+/** Todo aviso recebido dos bancos fica guardado (idempotência e investigação). */
+export const webhookEventos = pgTable(
+  'webhook_eventos',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    contaBancariaId: uuid('conta_bancaria_id').notNull(),
+    chave: varchar('chave', { length: 200 }).notNull(),
+    payload: jsonb('payload').notNull(),
+    resultado: varchar('resultado', { length: 200 }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [uniqueIndex('webhook_eventos_chave_uq').on(t.contaBancariaId, t.chave)],
 );
 
 export type Perfil = (typeof perfilEnum.enumValues)[number];

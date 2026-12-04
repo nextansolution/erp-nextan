@@ -1,10 +1,11 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, ilike, or, SQL } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
 import { somenteDigitos } from '../common/documento';
 import { DbService } from '../db/db.service';
-import { pessoas } from '../db/schema';
+import { contasBancarias, pessoas } from '../db/schema';
+import type { Tx } from '../db/db.service';
 import type { AlterarPessoa, CriarPessoa, FiltroPessoas } from './pessoas.schemas';
 
 const ehDuplicado = (e: any) => e?.cause?.code === '23505' || e?.code === '23505';
@@ -14,6 +15,13 @@ function dadosOptin(d: { whatsappOptin?: boolean; whatsappOptinOrigem?: string |
   if (d.whatsappOptin === undefined) return {};
   if (!d.whatsappOptin) return { whatsappOptinEm: null, whatsappOptinOrigem: null };
   return { whatsappOptinEm: atualEm ?? new Date(), whatsappOptinOrigem: d.whatsappOptinOrigem ?? 'cadastro manual' };
+}
+
+/** A chave estrangeira não enxerga RLS: confirma que a conta é desta empresa. */
+async function validarConta(tx: Tx, contaId?: string | null) {
+  if (!contaId) return;
+  const [c] = await tx.select({ id: contasBancarias.id }).from(contasBancarias).where(eq(contasBancarias.id, contaId));
+  if (!c) throw new BadRequestException('Conta bancária não encontrada');
 }
 
 @Injectable()
@@ -61,6 +69,7 @@ export class PessoasService {
     const { whatsappOptin, ...campos } = d;
     try {
       return await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+        await validarConta(tx, d.contaCobrancaId);
         const [p] = await tx
           .insert(pessoas)
           .values({ ...campos, ...dadosOptin(d), empresaId: u.empresaId })
@@ -80,6 +89,7 @@ export class PessoasService {
       return await this.dbs.comEmpresa(u.empresaId, async (tx) => {
         const [antes] = await tx.select().from(pessoas).where(eq(pessoas.id, id)).for('update');
         if (!antes) throw new NotFoundException('Cadastro não encontrado');
+        await validarConta(tx, d.contaCobrancaId);
         const [depois] = await tx
           .update(pessoas)
           .set({ ...campos, ...dadosOptin(d, antes.whatsappOptinEm), atualizadoEm: new Date() })

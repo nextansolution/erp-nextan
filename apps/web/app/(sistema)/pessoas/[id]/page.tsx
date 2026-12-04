@@ -28,6 +28,7 @@ const VAZIO = {
   uf: '',
   codigoIbge: '',
   situacao: 'ATIVO',
+  contaCobrancaId: '',
   observacoes: '',
 };
 type Form = typeof VAZIO;
@@ -43,6 +44,11 @@ function FormPessoa() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [buscando, setBuscando] = useState(false);
+  const [contas, setContas] = useState<any[]>([]);
+
+  useEffect(() => {
+    api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+  }, []);
 
   useEffect(() => {
     if (novo) return;
@@ -94,7 +100,7 @@ function FormPessoa() {
     setErro('');
     setOk('');
     setCampos({});
-    const corpo: any = { ...f, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
+    const corpo: any = { ...f, contaCobrancaId: f.contaCobrancaId || null, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
     try {
       const p = await api(novo ? '/pessoas' : `/pessoas/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
       if (novo) router.replace(`/pessoas/${p.id}`);
@@ -161,6 +167,14 @@ function FormPessoa() {
         <Campo rotulo="E-mail para cobrança" type="email" {...txt('emailCobranca')} />
         <Campo rotulo="Telefone" {...txt('telefone')} />
         <Campo rotulo="WhatsApp" {...txt('whatsapp')} />
+        <Selecao rotulo="Banco de cobrança" value={f.contaCobrancaId} onChange={(e) => set('contaCobrancaId', e.target.value)}>
+          <option value="">Padrão da empresa</option>
+          {contas.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nome}
+            </option>
+          ))}
+        </Selecao>
         <div className="md:col-span-2">
           <Caixa rotulo="Cliente autorizou receber cobranças pelo WhatsApp" marcado={f.whatsappOptin} onChange={(v) => set('whatsappOptin', v)} />
           {optinEm && <p className="mt-1 text-xs text-slate-500">Autorizado em {new Date(optinEm).toLocaleString('pt-BR')}</p>}

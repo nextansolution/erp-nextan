@@ -1,5 +1,8 @@
 import { BadRequestException, PipeTransform } from '@nestjs/common';
-import { ZodType } from 'zod';
+import { z, ZodType } from 'zod';
+
+// Mensagens padrão do Zod em português.
+z.config(z.locales.ptBR());
 
 /** Valida o corpo/consulta com um schema Zod e devolve erros em português. */
 export class ZodPipe<T> implements PipeTransform {
