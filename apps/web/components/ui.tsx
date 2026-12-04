@@ -20,10 +20,10 @@ export function BotaoLink({ href, children }: { href: string; children: ReactNod
   );
 }
 
-export function Campo({ rotulo, erro, className = '', ...p }: ComponentProps<'input'> & { rotulo: string; erro?: string }) {
+export function Campo({ rotulo, erro, className = '', classeRotulo = '', ...p }: ComponentProps<'input'> & { rotulo: string; erro?: string; classeRotulo?: string }) {
   return (
     <label className={`block text-sm ${className}`}>
-      <span className="mb-1 block font-medium text-slate-700">{rotulo}</span>
+      <span className={`mb-1 block font-medium text-slate-700 ${classeRotulo}`}>{rotulo}</span>
       <input
         className={`w-full rounded-lg border bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 ${erro ? 'border-red-400' : 'border-slate-300'}`}
         {...p}
@@ -33,10 +33,10 @@ export function Campo({ rotulo, erro, className = '', ...p }: ComponentProps<'in
   );
 }
 
-export function Selecao({ rotulo, children, className = '', ...p }: ComponentProps<'select'> & { rotulo: string }) {
+export function Selecao({ rotulo, children, className = '', classeRotulo = '', ...p }: ComponentProps<'select'> & { rotulo: string; classeRotulo?: string }) {
   return (
     <label className={`block text-sm ${className}`}>
-      <span className="mb-1 block font-medium text-slate-700">{rotulo}</span>
+      <span className={`mb-1 block font-medium text-slate-700 ${classeRotulo}`}>{rotulo}</span>
       <select className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20" {...p}>
         {children}
       </select>

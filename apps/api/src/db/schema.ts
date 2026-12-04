@@ -392,3 +392,44 @@ export const osItens = pgTable('os_itens', {
   quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
   valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
 });
+
+export const statusPedidoEnum = pgEnum('status_pedido', ['ORCAMENTO', 'APROVADO', 'FATURADO', 'CANCELADO']);
+
+/** Pedido de venda: nasce como orçamento, é aprovado pelo cliente e faturado. */
+export const pedidos = pgTable(
+  'pedidos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    numero: integer('numero').notNull(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => pessoas.id),
+    vendedorId: uuid('vendedor_id').references(() => usuarios.id),
+    status: statusPedidoEnum('status').notNull().default('ORCAMENTO'),
+    /** Até quando o orçamento vale. */
+    validade: date('validade'),
+    previsaoEntrega: date('previsao_entrega'),
+    /** Texto livre combinado com o cliente, ex.: "30/60/90 no boleto". */
+    condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
+    desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
+    frete: numeric('frete', { precision: 14, scale: 2 }).notNull().default('0'),
+    observacoes: text('observacoes'),
+    aprovadoEm: timestamp('aprovado_em', { withTimezone: true }),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('pedidos_empresa_numero_uq').on(t.empresaId, t.numero), index('pedidos_cliente_idx').on(t.clienteId), index('pedidos_status_idx').on(t.empresaId, t.status)],
+);
+
+export const pedidoItens = pgTable('pedido_itens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+  pedidoId: uuid('pedido_id')
+    .notNull()
+    .references(() => pedidos.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').references(() => itens.id),
+  descricao: varchar('descricao', { length: 200 }).notNull(),
+  quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
+  valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
+});
