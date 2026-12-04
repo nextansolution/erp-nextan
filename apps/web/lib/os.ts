@@ -7,3 +7,10 @@ export const STATUS_OS: Record<string, { rotulo: string; cor: 'verde' | 'vermelh
   CANCELADA: { rotulo: 'Cancelada', cor: 'vermelho' },
 };
 export const PRIORIDADE: Record<string, string> = { BAIXA: 'Baixa', NORMAL: 'Normal', ALTA: 'Alta', URGENTE: 'Urgente' };
+
+export const STATUS_PEDIDO: Record<string, { rotulo: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul' }> = {
+  ORCAMENTO: { rotulo: 'Orçamento', cor: 'azul' },
+  APROVADO: { rotulo: 'Aprovado', cor: 'verde' },
+  FATURADO: { rotulo: 'Faturado', cor: 'cinza' },
+  CANCELADO: { rotulo: 'Cancelado', cor: 'vermelho' },
+};

@@ -43,6 +43,13 @@
       "when": 1796394534671,
       "tag": "0005_ordens_servico",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796395049698,
+      "tag": "0006_pedidos_venda",
+      "breakpoints": true
     }
   ]
 }

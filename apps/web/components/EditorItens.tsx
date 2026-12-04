@@ -9,16 +9,22 @@ export const LINHA_VAZIA: ItemLinha = { itemId: null, descricao: '', quantidade:
 export const num = (v: string) => Number(String(v).includes(',') ? String(v).replace(/\./g, '').replace(',', '.') : v) || 0;
 export const totalItens = (itens: ItemLinha[]) => itens.reduce((s, i) => s + Math.round(num(i.quantidade) * num(i.valorUnitario) * 100) / 100, 0);
 
-/** Lista de itens (produtos/serviços do catálogo ou livres) usada em OS e pedidos. */
+/**
+ * Lista de itens (produtos/serviços do catálogo ou livres) usada em OS e pedidos.
+ * No celular cada item vira um cartão com todos os rótulos; no computador, uma linha.
+ */
 export function EditorItens({ itens, catalogo, onChange, travado = false }: { itens: ItemLinha[]; catalogo: any[]; onChange: (i: ItemLinha[]) => void; travado?: boolean }) {
   const set = (n: number, c: Partial<ItemLinha>) => onChange(itens.map((i, k) => (k === n ? { ...i, ...c } : i)));
+  // Rótulo sempre visível no celular; no computador só na primeira linha.
+  const rot = (n: number) => (n === 0 ? '' : 'md:hidden');
   return (
-    <div className="space-y-2">
+    <div className="space-y-3 md:space-y-2">
       {itens.map((i, n) => (
-        <div key={n} className="grid items-end gap-2 md:grid-cols-12">
+        <div key={n} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-slate-200 p-3 md:grid-cols-12 md:rounded-none md:border-0 md:p-0">
           <Selecao
-            rotulo={n === 0 ? 'Do catálogo' : ''}
-            className="md:col-span-3"
+            rotulo="Do catálogo"
+            classeRotulo={rot(n)}
+            className="col-span-2 md:col-span-3"
             disabled={travado}
             value={i.itemId ?? ''}
             onChange={(e) => {
@@ -33,19 +39,21 @@ export function EditorItens({ itens, catalogo, onChange, travado = false }: { it
               </option>
             ))}
           </Selecao>
-          <Campo rotulo={n === 0 ? 'Descrição' : ''} className="md:col-span-4" required disabled={travado} value={i.descricao} onChange={(e) => set(n, { descricao: e.target.value })} />
-          <Campo rotulo={n === 0 ? 'Qtd.' : ''} className="md:col-span-1" disabled={travado} value={i.quantidade} onChange={(e) => set(n, { quantidade: e.target.value })} />
-          <Campo rotulo={n === 0 ? 'Valor unitário' : ''} className="md:col-span-2" required disabled={travado} value={i.valorUnitario} onChange={(e) => set(n, { valorUnitario: e.target.value })} />
-          <div className="py-2 text-right text-sm md:col-span-1">{formatarMoeda(num(i.quantidade) * num(i.valorUnitario))}</div>
-          {!travado && (
-            <button type="button" className="py-2 text-sm text-red-700 md:col-span-1" onClick={() => onChange(itens.filter((_, k) => k !== n))}>
+          <Campo rotulo="Descrição" classeRotulo={rot(n)} className="col-span-2 md:col-span-4" required disabled={travado} value={i.descricao} onChange={(e) => set(n, { descricao: e.target.value })} />
+          <Campo rotulo="Qtd." classeRotulo={rot(n)} inputMode="decimal" className="md:col-span-1" disabled={travado} value={i.quantidade} onChange={(e) => set(n, { quantidade: e.target.value })} />
+          <Campo rotulo="Valor unitário" classeRotulo={rot(n)} inputMode="decimal" className="md:col-span-2" required disabled={travado} value={i.valorUnitario} onChange={(e) => set(n, { valorUnitario: e.target.value })} />
+          <div className="py-2 text-sm font-medium md:col-span-1 md:text-right md:font-normal">{formatarMoeda(num(i.quantidade) * num(i.valorUnitario))}</div>
+          {!travado ? (
+            <button type="button" className="py-2 text-right text-sm text-red-700 md:col-span-1" onClick={() => onChange(itens.filter((_, k) => k !== n))}>
               Remover
             </button>
+          ) : (
+            <div />
           )}
         </div>
       ))}
       {!travado && (
-        <button type="button" className="text-sm text-marca underline" onClick={() => onChange([...itens, { ...LINHA_VAZIA }])}>
+        <button type="button" className="py-2 text-sm font-medium text-marca underline" onClick={() => onChange([...itens, { ...LINHA_VAZIA }])}>
           + Adicionar item
         </button>
       )}
