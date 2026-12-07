@@ -41,6 +41,9 @@ import { RelatoriosController } from './relatorios/relatorios.controller';
 import { RelatoriosService } from './relatorios/relatorios.service';
 import { IndicesService } from './indices/indices.service';
 import { ReajusteService } from './contratos/reajuste.service';
+import Anthropic from '@anthropic-ai/sdk';
+import { AssistenteController } from './assistente/assistente.controller';
+import { AssistenteService, CLIENTE_ANTHROPIC } from './assistente/assistente.service';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -56,7 +59,10 @@ import { ReajusteService } from './contratos/reajuste.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, RelatoriosController],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService],
+    RotinasController, OsController, PedidosController, RelatoriosController, AssistenteController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
+    AssistenteService,
+    { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
+  ],
 })
 export class AppModule {}

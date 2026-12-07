@@ -9,6 +9,7 @@ import { lerSessao, sair, Sessao } from '@/lib/api';
 
 const MENU = [
   { href: '/inicio', rotulo: 'Início' },
+  { href: '/assistente', rotulo: 'Assistente' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', base: '/pessoas' },
   { href: '/contratos', rotulo: 'Contratos' },
   { href: '/os', rotulo: 'Ordens de serviço' },
