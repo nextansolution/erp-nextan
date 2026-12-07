@@ -1,0 +1,27 @@
+# Alterações do ERP NEXTAN
+
+Lista do que muda a cada versão, em linguagem de quem usa o sistema.
+
+Como funciona:
+1. Cada pedido entra primeiro em **Próxima versão (em testes)** e vai para o ERP de testes (homologação).
+2. Quando tudo estiver conferido e liberado, a seção ganha número e data e vai para a produção.
+
+## Próxima versão (em testes)
+
+- **Cadastro: vendedor e técnico.** Além de cliente e fornecedor, o cadastro agora pode ser marcado como vendedor e técnico (pode marcar mais de um). A tela de cadastros ganhou as abas Vendedores e Técnicos, e o assistente também sabe procurar por eles.
+
+## Versão 1.0.0 (07/12/2026, em produção)
+
+Primeira versão no ar, no servidor da NEXTAN.
+
+- Clientes e fornecedores, com busca de CNPJ na Receita e preenchimento do endereço pelo CEP.
+- Consulta de CNPJ e CEP com serviços de reserva: se um estiver fora do ar, o sistema tenta o próximo.
+- Cadastro com os botões Salvar e Voltar no fim da tela. Ao salvar, volta para a lista com o cadastro destacado no topo.
+- Contratos de mensalidade, com reajuste por IPCA ou IGP-M.
+- Cobrança por banco escolhido (empresa, cliente, contrato ou na emissão).
+- Contas a receber e a pagar, com baixa de pagamentos.
+- Ordens de serviço e pedidos de venda.
+- Relatórios financeiros e painel no Início.
+- E-mail da empresa: envio do boleto por e-mail e conversa com o cliente na ficha dele.
+- Assistente (Claude): responde perguntas sobre o ERP e prepara ações que só são gravadas quando você confirma.
+- Uso no celular em todas as telas.

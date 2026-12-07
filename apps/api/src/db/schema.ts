@@ -82,6 +82,8 @@ export const pessoas = pgTable(
     nomeFantasia: varchar('nome_fantasia', { length: 200 }),
     ehCliente: boolean('eh_cliente').notNull().default(true),
     ehFornecedor: boolean('eh_fornecedor').notNull().default(false),
+    ehVendedor: boolean('eh_vendedor').notNull().default(false),
+    ehTecnico: boolean('eh_tecnico').notNull().default(false),
     email: varchar('email', { length: 200 }),
     emailCobranca: varchar('email_cobranca', { length: 200 }),
     telefone: varchar('telefone', { length: 20 }),

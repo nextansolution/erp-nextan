@@ -25,7 +25,7 @@ export const entradas = {
   }),
   buscar_pessoas: z.object({
     busca: z.string().trim().max(100).optional(),
-    papel: z.enum(['cliente', 'fornecedor']).optional(),
+    papel: z.enum(['cliente', 'fornecedor', 'vendedor', 'tecnico']).optional(),
     situacao: z.enum(['ATIVO', 'INATIVO', 'INADIMPLENTE']).optional(),
   }),
   listar_lancamentos: z.object({
@@ -119,10 +119,10 @@ export const definicoes: Anthropic.Tool[] = [
   },
   {
     name: 'buscar_pessoas',
-    description: 'Busca clientes e fornecedores por nome, nome fantasia, e-mail ou CPF/CNPJ. Devolve o id, necessário para filtrar outras consultas.',
+    description: 'Busca clientes, fornecedores, vendedores e técnicos por nome, nome fantasia, e-mail ou CPF/CNPJ. Devolve o id, necessário para filtrar outras consultas.',
     input_schema: objeto({
       busca: str('Texto a procurar'),
-      papel: enumeracao('Só clientes ou só fornecedores', ['cliente', 'fornecedor']),
+      papel: enumeracao('Só clientes, fornecedores, vendedores ou técnicos', ['cliente', 'fornecedor', 'vendedor', 'tecnico']),
       situacao: enumeracao('Situação do cadastro', ['ATIVO', 'INATIVO', 'INADIMPLENTE']),
     }),
   },

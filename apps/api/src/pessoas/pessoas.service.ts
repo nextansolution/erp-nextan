@@ -36,6 +36,8 @@ export class PessoasService {
       const conds: SQL[] = [];
       if (f.papel === 'cliente') conds.push(eq(pessoas.ehCliente, true));
       if (f.papel === 'fornecedor') conds.push(eq(pessoas.ehFornecedor, true));
+      if (f.papel === 'vendedor') conds.push(eq(pessoas.ehVendedor, true));
+      if (f.papel === 'tecnico') conds.push(eq(pessoas.ehTecnico, true));
       if (f.situacao) conds.push(eq(pessoas.situacao, f.situacao));
       if (f.busca) {
         const termo = `%${f.busca}%`;

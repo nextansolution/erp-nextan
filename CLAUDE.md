@@ -17,3 +17,5 @@
   - Assistente (`apps/api/src/assistente`): ferramentas de consulta rodam dentro de `comEmpresa`; ações são ferramentas `propor_*` que só devolvem a requisição para a tela, e o usuário confirma pela rota normal com o perfil dele.
 - Testes: `pnpm --filter api test` (Postgres real em `erp_nextan_test`). Rode antes de cada commit.
 - Migrações: altere `apps/api/src/db/schema.ts`, rode `npx drizzle-kit generate --name <nome>` em `apps/api`, revise o SQL.
+- Entrega: PRs vão para a branch `homologacao` (ERP de testes). Só depois do "pode liberar" do Cleverson abre-se o PR `homologacao` → `main`.
+- Todo pedido que muda o que o usuário vê ganha uma linha em `CHANGELOG.md`, na seção "Próxima versão (em testes)", em linguagem simples. Ao liberar para a produção, a seção vira uma versão numerada com data.
