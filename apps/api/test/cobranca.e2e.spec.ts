@@ -232,4 +232,19 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     const cora = (await como(A).get('/contas-bancarias')).body.find((x: any) => x.id === contaCora.id);
     expect(cora.padrao).toBe(true);
   });
+
+  it('cadastra vendedor e técnico e filtra cada papel na sua aba', async () => {
+    const v = await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '39053344705', nome: 'Vendedor Teste', ehCliente: false, ehVendedor: true });
+    expect(v.status).toBe(201);
+    const t = (await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '86288366757', nome: 'Técnico Teste', ehCliente: false, ehTecnico: true, ehVendedor: true })).body;
+    const ids = async (papel: string) => (await como(A).get(`/pessoas?papel=${papel}&porPagina=100`)).body.dados.map((p: any) => p.id);
+    expect(await ids('vendedor')).toEqual(expect.arrayContaining([v.body.id, t.id]));
+    expect(await ids('tecnico')).toEqual([t.id]);
+    expect(await ids('cliente')).not.toContain(t.id);
+    // Sem nenhum papel marcado não dá.
+    const nada = await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '11144477735', nome: 'Ninguém', ehCliente: false });
+    expect(nada.status).toBe(400);
+    // Outra empresa não vê.
+    expect((await como(B).get('/pessoas?papel=tecnico')).body.dados).toEqual([]);
+  });
 });
