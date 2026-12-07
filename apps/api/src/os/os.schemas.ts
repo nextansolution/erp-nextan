@@ -13,6 +13,7 @@ const texto = (max: number) =>
 
 export const itemOsSchema = z.object({
   itemId: z.uuid().nullable().optional(),
+  tipo: z.enum(['SERVICO', 'PRODUTO']).default('SERVICO'),
   descricao: z.string().trim().min(1, 'Descreva o item').max(200),
   quantidade: decimal(3).default('1.000'),
   valorUnitario: decimal(2),
@@ -22,11 +23,21 @@ export const itemOsSchema = z.object({
 const campos = {
   contratoId: z.uuid().nullable().optional(),
   prioridade: z.enum(['BAIXA', 'NORMAL', 'ALTA', 'URGENTE']),
-  solicitacao: z.string().trim().min(3, 'Descreva o que o cliente pediu').max(5000),
+  solicitacao: z.string().trim().min(3, 'Descreva o problema ou o pedido do cliente').max(5000),
   solucao: texto(10000),
   tecnicoId: z.uuid().nullable().optional(),
+  /** Data da OS (pode ser corrigida). */
+  dataAbertura: dataIso,
+  /** Data de entrega combinada. */
   previsao: dataIso.nullable().optional(),
+  condicaoPagamento: texto(200),
+  garantiaDias: z.number().int('Garantia em dias inteiros').min(0, 'Garantia não pode ser negativa').max(3650, 'Garantia de até 10 anos').nullable().optional(),
+  equipamento: texto(200),
+  marcaModelo: texto(200),
+  numeroSerie: texto(100),
+  acessorios: texto(500),
   desconto: decimal(2),
+  /** Só a equipe vê: nunca sai na impressão. */
   observacoes: texto(5000),
   itens: z.array(itemOsSchema).max(200),
 };
@@ -34,6 +45,7 @@ const campos = {
 export const criarOsSchema = z.object({
   ...campos,
   clienteId: z.uuid(),
+  dataAbertura: campos.dataAbertura.optional(),
   prioridade: campos.prioridade.default('NORMAL'),
   desconto: campos.desconto.default('0.00'),
   itens: campos.itens.default([]),
@@ -75,3 +87,10 @@ export const TRANSICOES: Record<StatusOs, StatusOs[]> = {
   FATURADA: [],
   CANCELADA: [],
 };
+
+/** Foto enviada pela tela (já reduzida no navegador), em base64. */
+export const anexoSchema = z.object({
+  nome: z.string().trim().min(1).max(200),
+  conteudoBase64: z.string().min(1).max(8_000_000, 'Imagem grande demais (máx. 5 MB)'),
+});
+export type NovoAnexo = z.infer<typeof anexoSchema>;

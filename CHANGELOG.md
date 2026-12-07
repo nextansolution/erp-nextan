@@ -8,6 +8,11 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Tipo de empresa.** Nova tela Dados da empresa (menu, só administrador) para editar os dados da empresa, escolher o tipo de empresa (Geral ou Informática / assistência técnica) e a garantia padrão em dias.
+- **Ordem de serviço completa.** A OS agora tem data da OS e data de entrega (as duas podem ser mudadas), serviços e produtos em listas separadas puxando do cadastro, totais de serviços, produtos, desconto e total, condição de pagamento, garantia em dias (já vem com a garantia padrão e mostra até quando vale) e observação interna, que só a equipe vê e nunca sai na impressão. Em empresas de informática aparecem também os dados do equipamento (qual é, marca/modelo, nº de série e acessórios), e os campos viram Problema relatado e Laudo técnico. A busca de OS também acha pelo equipamento e pelo nº de série.
+- **Fotos na OS.** Dá para tirar foto na hora pelo celular ou escolher do aparelho e anexar na OS (até 30 por OS). As fotos são reduzidas no próprio celular antes de subir, para não gastar internet. Toque na foto para ver grande ou remover.
+- **Impressão da OS.** A folha impressa mostra o equipamento, problema e laudo, serviços e produtos separados, condição de pagamento e garantia.
+
 - **Escolher cliente digitando.** Na OS, no pedido e no contrato, o cliente agora é escolhido digitando nome, CPF/CNPJ ou e-mail (a lista avisa quem está em atraso), em vez de uma lista enorme.
 - **Novo cliente sem sair da tela.** O botão "+ Novo cliente" na OS, no pedido e no contrato abre um cadastro rápido (com busca na Receita para CNPJ). Ao salvar, o cliente já fica escolhido.
 - **Pessoa física sem CPF.** Cliente pessoa física pode ser cadastrado só com nome e contato. O CPF passa a ser pedido apenas na hora de emitir boleto, com um aviso claro. Empresa continua precisando de CNPJ.

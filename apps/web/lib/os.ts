@@ -14,3 +14,24 @@ export const STATUS_PEDIDO: Record<string, { rotulo: string; cor: 'verde' | 'ver
   FATURADO: { rotulo: 'Faturado', cor: 'cinza' },
   CANCELADO: { rotulo: 'Cancelado', cor: 'vermelho' },
 };
+
+/** O que cada tipo de empresa muda no sistema, para o administrador escolher sabendo. */
+export const SEGMENTOS: Record<string, { rotulo: string; efeito: string }> = {
+  GERAL: { rotulo: 'Geral (serviços e vendas)', efeito: 'A OS mostra solicitação do cliente, serviço realizado, itens, datas, garantia e pagamento.' },
+  INFORMATICA: {
+    rotulo: 'Informática / assistência técnica',
+    efeito: 'A OS ganha os campos do equipamento (qual é, marca/modelo, nº de série, acessórios), problema relatado e laudo técnico.',
+  },
+};
+
+/** Sugestões que aparecem ao digitar (pode escrever qualquer outra). */
+export const CONDICOES_PAGAMENTO = ['À vista', 'Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Cartão de crédito em 2x', 'Cartão de crédito em 3x', 'Boleto 30 dias', 'Faturado no contrato'];
+export const EQUIPAMENTOS = ['Notebook', 'Computador (desktop)', 'All-in-one', 'Monitor', 'Impressora', 'Celular', 'Tablet', 'Roteador', 'Nobreak', 'Servidor'];
+
+/** Data em que a garantia acaba: conta da entrega (ou da conclusão). */
+export function garantiaAte(dias: number | null | undefined, base?: string | null) {
+  if (dias == null || !base) return null;
+  const d = new Date(base.slice(0, 10) + 'T12:00');
+  d.setDate(d.getDate() + Number(dias));
+  return d.toLocaleDateString('pt-BR');
+}

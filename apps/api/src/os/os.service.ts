@@ -4,9 +4,19 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
 import { dividir, somarMeses } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
-import { auditoria, contasBancarias, contratos, itens, lancamentos, ordensServico, osItens, pessoas, usuarios } from '../db/schema';
+import { auditoria, contasBancarias, contratos, empresas, itens, lancamentos, ordensServico, osAnexos, osItens, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
-import { AlterarOs, CriarOs, Faturar, FiltroOs, StatusOs, TRANSICOES } from './os.schemas';
+import { AlterarOs, CriarOs, Faturar, FiltroOs, NovoAnexo, StatusOs, TRANSICOES } from './os.schemas';
+
+/** Tipos de imagem aceitos, reconhecidos pelos primeiros bytes (não confia no nome do arquivo). */
+function tipoImagem(b: Buffer): string | null {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+const MAX_ANEXO = 5 * 1024 * 1024;
+const MAX_ANEXOS_POR_OS = 30;
 
 /** Soma dos itens menos o desconto. */
 const subtotalOs = sql<string>`coalesce((select sum(round(i.quantidade * i.valor_unitario, 2)) from os_itens i where i.os_id = "ordens_servico"."id"), 0)::numeric(14,2)::text`;
@@ -37,7 +47,7 @@ export class OsService {
       if (f.busca) {
         const t = `%${f.busca}%`;
         const n = Number(f.busca.replace(/\D/g, ''));
-        conds.push(or(ilike(ordensServico.solicitacao, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t), ...(n ? [eq(ordensServico.numero, n)] : []))!);
+        conds.push(or(ilike(ordensServico.solicitacao, t), ilike(ordensServico.equipamento, t), ilike(ordensServico.numeroSerie, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t), ...(n ? [eq(ordensServico.numero, n)] : []))!);
       }
       const where = conds.length ? and(...conds) : undefined;
       const [{ total }] = await tx.select({ total: count() }).from(ordensServico).innerJoin(pessoas, eq(pessoas.id, ordensServico.clienteId)).where(where);
@@ -48,6 +58,8 @@ export class OsService {
           status: ordensServico.status,
           prioridade: ordensServico.prioridade,
           solicitacao: ordensServico.solicitacao,
+          equipamento: ordensServico.equipamento,
+          dataAbertura: ordensServico.dataAbertura,
           previsao: ordensServico.previsao,
           criadoEm: ordensServico.criadoEm,
           tecnicoId: ordensServico.tecnicoId,
@@ -99,8 +111,26 @@ export class OsService {
       .from(auditoria)
       .where(and(eq(auditoria.entidade, 'os'), eq(auditoria.entidadeId, id)))
       .orderBy(asc(auditoria.criadoEm));
+    const anexos = await tx
+      .select({ id: osAnexos.id, nome: osAnexos.nome, tipoConteudo: osAnexos.tipoConteudo, tamanho: osAnexos.tamanho, criadoEm: osAnexos.criadoEm })
+      .from(osAnexos)
+      .where(eq(osAnexos.osId, id))
+      .orderBy(asc(osAnexos.criadoEm));
+    const soma = (tipo: string) => itensOs.filter((i) => i.tipo === tipo).reduce((s, i) => s + Math.round(Number(i.quantidade) * Number(i.valorUnitario) * 100), 0) / 100;
     const total = (Number(o.subtotal) - Number(o.os.desconto)).toFixed(2);
-    return { ...o.os, subtotal: o.subtotal, total, itens: itensOs, cliente, tecnico: tecnico ?? null, faturamento, historico };
+    return {
+      ...o.os,
+      subtotal: o.subtotal,
+      totalServicos: soma('SERVICO').toFixed(2),
+      totalProdutos: soma('PRODUTO').toFixed(2),
+      total,
+      itens: itensOs,
+      cliente,
+      tecnico: tecnico ?? null,
+      faturamento,
+      historico,
+      anexos,
+    };
   }
 
   criar(u: UsuarioLogado, d: CriarOs) {
@@ -109,6 +139,11 @@ export class OsService {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('os_numero:' || ${u.empresaId}))`);
       const [{ ultimo }] = await tx.select({ ultimo: sql<number>`coalesce(max(${ordensServico.numero}), 0)::int` }).from(ordensServico);
       const { itens: itensD, ...campos } = d;
+      // Garantia em branco: usa a garantia padrão da empresa.
+      if (campos.garantiaDias === undefined) {
+        const [e] = await tx.select({ g: empresas.garantiaPadraoDias }).from(empresas);
+        campos.garantiaDias = e?.g ?? null;
+      }
       const [o] = await tx
         .insert(ordensServico)
         .values({ ...campos, numero: ultimo + 1, empresaId: u.empresaId })
@@ -200,6 +235,47 @@ export class OsService {
     const cobrancas = [];
     if (d.emitirCobranca) for (const lid of criados) cobrancas.push(await this.cobranca.emitir(u, lid, d.contaBancariaId));
     return { ...(await this.obter(u, id)), cobrancas };
+  }
+
+  /** Guarda uma foto na OS (a tela já reduz a imagem antes de enviar). */
+  adicionarAnexo(u: UsuarioLogado, osId: string, d: NovoAnexo) {
+    const conteudo = Buffer.from(d.conteudoBase64.replace(/^data:[^,]*,/, ''), 'base64');
+    if (!conteudo.length) throw new BadRequestException('Imagem vazia');
+    if (conteudo.length > MAX_ANEXO) throw new BadRequestException('Imagem grande demais (máx. 5 MB)');
+    const tipo = tipoImagem(conteudo);
+    if (!tipo) throw new BadRequestException('Envie uma imagem JPG, PNG ou WEBP');
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [o] = await tx.select({ id: ordensServico.id }).from(ordensServico).where(eq(ordensServico.id, osId)).for('update');
+      if (!o) throw new NotFoundException('Ordem de serviço não encontrada');
+      const [{ qtde }] = await tx.select({ qtde: count() }).from(osAnexos).where(eq(osAnexos.osId, osId));
+      if (qtde >= MAX_ANEXOS_POR_OS) throw new BadRequestException(`Limite de ${MAX_ANEXOS_POR_OS} imagens por OS`);
+      const [a] = await tx
+        .insert(osAnexos)
+        .values({ empresaId: u.empresaId, osId, nome: d.nome, tipoConteudo: tipo, tamanho: conteudo.length, conteudo, usuarioId: u.id })
+        .returning({ id: osAnexos.id, nome: osAnexos.nome, tipoConteudo: osAnexos.tipoConteudo, tamanho: osAnexos.tamanho, criadoEm: osAnexos.criadoEm });
+      await this.auditoria.registrar(tx, u, 'CRIAR', 'os_anexo', a.id, null, { osId, nome: a.nome, tamanho: a.tamanho });
+      return a;
+    });
+  }
+
+  obterAnexo(u: UsuarioLogado, osId: string, anexoId: string) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [a] = await tx.select().from(osAnexos).where(and(eq(osAnexos.id, anexoId), eq(osAnexos.osId, osId)));
+      if (!a) throw new NotFoundException('Imagem não encontrada');
+      return a;
+    });
+  }
+
+  removerAnexo(u: UsuarioLogado, osId: string, anexoId: string) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [a] = await tx
+        .delete(osAnexos)
+        .where(and(eq(osAnexos.id, anexoId), eq(osAnexos.osId, osId)))
+        .returning({ id: osAnexos.id, nome: osAnexos.nome, tamanho: osAnexos.tamanho });
+      if (!a) throw new NotFoundException('Imagem não encontrada');
+      await this.auditoria.registrar(tx, u, 'REMOVER', 'os_anexo', a.id, { osId, nome: a.nome, tamanho: a.tamanho }, null);
+      return { ok: true };
+    });
   }
 
   private async validar(tx: Tx, u: UsuarioLogado, clienteId: string, d: Partial<CriarOs>) {

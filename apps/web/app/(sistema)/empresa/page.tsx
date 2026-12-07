@@ -1,0 +1,93 @@
+'use client';
+
+import { FormEvent, useEffect, useState } from 'react';
+import { Aviso, Botao, Cabecalho, Campo, Selecao } from '@/components/ui';
+import { api, ErroApi, formatarDocumento } from '@/lib/api';
+import { SEGMENTOS } from '@/lib/os';
+
+export default function DadosEmpresa() {
+  const [f, setF] = useState<any>(null);
+  const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
+  const [campos, setCampos] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState(false);
+
+  const aplicar = (e: any) => setF({ ...e, nomeFantasia: e.nomeFantasia ?? '', email: e.email ?? '', telefone: e.telefone ?? '', garantiaPadraoDias: e.garantiaPadraoDias ?? '' });
+  useEffect(() => {
+    api('/empresa').then(aplicar);
+  }, []);
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setAviso(null);
+    setCampos({});
+    setOcupado(true);
+    try {
+      const r = await api('/empresa', {
+        metodo: 'PATCH',
+        corpo: {
+          razaoSocial: f.razaoSocial,
+          nomeFantasia: f.nomeFantasia || null,
+          email: f.email || null,
+          telefone: f.telefone || null,
+          segmento: f.segmento,
+          garantiaPadraoDias: f.garantiaPadraoDias === '' ? null : Number(f.garantiaPadraoDias),
+        },
+      });
+      aplicar(r);
+      setAviso({ tipo: 'ok', texto: 'Dados da empresa salvos.' });
+    } catch (e: any) {
+      if (e instanceof ErroApi) setCampos(e.campos);
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!f) return <p className="text-sm text-slate-500">Carregando…</p>;
+  const set = (k: string, v: any) => setF({ ...f, [k]: v });
+
+  return (
+    <form onSubmit={salvar} className="space-y-6">
+      <Cabecalho titulo="Dados da empresa">
+        <Botao disabled={ocupado}>Salvar</Botao>
+      </Cabecalho>
+      {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
+        <Campo rotulo="Razão social" required value={f.razaoSocial} onChange={(e) => set('razaoSocial', e.target.value)} erro={campos.razaoSocial} />
+        <Campo rotulo="Nome fantasia" value={f.nomeFantasia} onChange={(e) => set('nomeFantasia', e.target.value)} />
+        <Campo rotulo="CNPJ" disabled value={formatarDocumento(f.cnpj)} />
+        <Campo rotulo="Telefone" inputMode="tel" value={f.telefone} onChange={(e) => set('telefone', e.target.value)} />
+        <Campo rotulo="E-mail" type="email" className="md:col-span-2" value={f.email} onChange={(e) => set('email', e.target.value)} erro={campos.email} />
+      </section>
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
+        <h2 className="font-medium md:col-span-2">Ordem de serviço</h2>
+        <div>
+          <Selecao rotulo="Tipo de empresa" value={f.segmento} onChange={(e) => set('segmento', e.target.value)}>
+            {Object.entries(SEGMENTOS).map(([v, s]) => (
+              <option key={v} value={v}>
+                {s.rotulo}
+              </option>
+            ))}
+          </Selecao>
+          <p className="mt-1 text-xs text-slate-500">{SEGMENTOS[f.segmento]?.efeito}</p>
+        </div>
+        <div>
+          <Campo
+            rotulo="Garantia padrão (dias)"
+            type="number"
+            min={0}
+            max={3650}
+            inputMode="numeric"
+            placeholder="Ex.: 90"
+            value={f.garantiaPadraoDias}
+            onChange={(e) => set('garantiaPadraoDias', e.target.value)}
+            erro={campos.garantiaPadraoDias}
+          />
+          <p className="mt-1 text-xs text-slate-500">Já vem preenchida em cada OS nova. Dá para mudar em cada OS.</p>
+        </div>
+      </section>
+    </form>
+  );
+}

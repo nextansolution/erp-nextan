@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
+  customType,
   bigint,
   bigserial,
   boolean,
@@ -38,6 +39,12 @@ export const origemLancamentoEnum = pgEnum('origem_lancamento', ['CONTRATO', 'AV
 export const statusLancamentoEnum = pgEnum('status_lancamento', ['ABERTO', 'PAGO', 'CANCELADO']);
 export const statusCobrancaEnum = pgEnum('status_cobranca', ['PENDENTE', 'EMITIDA', 'PAGA', 'CANCELADA', 'ERRO']);
 
+/** Arquivo guardado no próprio banco (fotos da OS): entra no backup junto com o resto. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/** Ramo da empresa: liga campos próprios do setor (ex.: equipamento e laudo na OS de informática). */
+export const segmentoEmpresaEnum = pgEnum('segmento_empresa', ['GERAL', 'INFORMATICA']);
+
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 const atualizadoEm = () => timestamp('atualizado_em', { withTimezone: true }).notNull().defaultNow();
 
@@ -48,6 +55,9 @@ export const empresas = pgTable('empresas', {
   cnpj: varchar('cnpj', { length: 14 }).notNull().unique(),
   email: varchar('email', { length: 200 }),
   telefone: varchar('telefone', { length: 20 }),
+  segmento: segmentoEmpresaEnum('segmento').notNull().default('GERAL'),
+  /** Garantia que já vem preenchida em cada OS nova (dias). */
+  garantiaPadraoDias: integer('garantia_padrao_dias'),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),
@@ -457,12 +467,22 @@ export const ordensServico = pgTable(
     contratoId: uuid('contrato_id').references(() => contratos.id),
     status: statusOsEnum('status').notNull().default('ABERTA'),
     prioridade: prioridadeEnum('prioridade').notNull().default('NORMAL'),
-    /** O que o cliente pediu ou relatou. */
+    /** Data da OS: começa como hoje, mas pode ser mudada (ex.: OS lançada depois). */
+    dataAbertura: date('data_abertura').notNull().default(sql`(now() at time zone 'America/Sao_Paulo')::date`),
+    /** O que o cliente pediu ou relatou (o "problema"). */
     solicitacao: text('solicitacao').notNull(),
-    /** O que foi feito (laudo). */
+    /** O que foi feito (laudo técnico). */
     solucao: text('solucao'),
     tecnicoId: uuid('tecnico_id').references(() => usuarios.id),
+    /** Data de entrega combinada com o cliente. */
     previsao: date('previsao'),
+    condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
+    garantiaDias: integer('garantia_dias'),
+    /** Equipamento deixado pelo cliente (empresas de informática). */
+    equipamento: varchar('equipamento', { length: 200 }),
+    marcaModelo: varchar('marca_modelo', { length: 200 }),
+    numeroSerie: varchar('numero_serie', { length: 100 }),
+    acessorios: varchar('acessorios', { length: 500 }),
     concluidaEm: timestamp('concluida_em', { withTimezone: true }),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoes: text('observacoes'),
@@ -479,10 +499,31 @@ export const osItens = pgTable('os_itens', {
     .notNull()
     .references(() => ordensServico.id, { onDelete: 'cascade' }),
   itemId: uuid('item_id').references(() => itens.id),
+  /** Serviço (mão de obra) ou produto (peça): separa os totais da OS. */
+  tipo: tipoItemEnum('tipo').notNull().default('SERVICO'),
   descricao: varchar('descricao', { length: 200 }).notNull(),
   quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
   valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
 });
+
+/** Fotos anexadas à OS (equipamento na chegada, defeito, serviço pronto). */
+export const osAnexos = pgTable(
+  'os_anexos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    osId: uuid('os_id')
+      .notNull()
+      .references(() => ordensServico.id, { onDelete: 'cascade' }),
+    nome: varchar('nome', { length: 200 }).notNull(),
+    tipoConteudo: varchar('tipo_conteudo', { length: 50 }).notNull(),
+    tamanho: integer('tamanho').notNull(),
+    conteudo: bytea('conteudo').notNull(),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('os_anexos_os_idx').on(t.osId)],
+);
 
 export const statusPedidoEnum = pgEnum('status_pedido', ['ORCAMENTO', 'APROVADO', 'FATURADO', 'CANCELADO']);
 

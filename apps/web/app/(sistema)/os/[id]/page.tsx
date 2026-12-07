@@ -4,11 +4,33 @@ import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { EscolherCliente } from '@/components/EscolherCliente';
+import { FotosOs } from '@/components/FotosOs';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
-import { PRIORIDADE, STATUS_OS } from '@/lib/os';
+import { CONDICOES_PAGAMENTO, EQUIPAMENTOS, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const CLASSE_TEXTO = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 disabled:bg-slate-50';
+const paraLinha = (i: any): ItemLinha => ({
+  itemId: i.itemId,
+  tipo: i.tipo,
+  descricao: i.descricao,
+  quantidade: Number(i.quantidade).toLocaleString('pt-BR'),
+  valorUnitario: Number(i.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+});
+
+/** Caixa de texto de várias linhas com o mesmo visual dos campos. */
+function Texto({ rotulo, valor, aoMudar, erro, dica, linhas = 4, ...p }: { rotulo: string; valor: string; aoMudar: (v: string) => void; erro?: string; dica?: string; linhas?: number; required?: boolean; disabled?: boolean; className?: string; placeholder?: string }) {
+  return (
+    <label className={`block text-sm ${p.className ?? ''}`}>
+      <span className="mb-1 block font-medium text-slate-700">{rotulo}</span>
+      <textarea rows={linhas} required={p.required} disabled={p.disabled} placeholder={p.placeholder} value={valor} onChange={(e) => aoMudar(e.target.value)} className={CLASSE_TEXTO} />
+      {dica && <span className="mt-1 block text-xs text-slate-500">{dica}</span>}
+      {erro && <span className="mt-1 block text-xs text-red-600">{erro}</span>}
+    </label>
+  );
+}
+
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
 
 /** Botões de mudança de status conforme a situação atual. */
@@ -40,8 +62,27 @@ export default function FormOs() {
   const pode = perfil !== 'LEITURA';
   const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
 
-  const [f, setF] = useState<any>({ clienteId: '', contratoId: '', prioridade: 'NORMAL', solicitacao: '', solucao: '', tecnicoId: '', previsao: '', desconto: '0,00', observacoes: '' });
-  const [itens, setItens] = useState<ItemLinha[]>([]);
+  const [f, setF] = useState<any>({
+    clienteId: '',
+    contratoId: '',
+    prioridade: 'NORMAL',
+    dataAbertura: hoje(),
+    solicitacao: '',
+    solucao: '',
+    tecnicoId: '',
+    previsao: '',
+    condicaoPagamento: '',
+    garantiaDias: '',
+    equipamento: '',
+    marcaModelo: '',
+    numeroSerie: '',
+    acessorios: '',
+    desconto: '0,00',
+    observacoes: '',
+  });
+  const [servicos, setServicos] = useState<ItemLinha[]>([]);
+  const [produtos, setProdutos] = useState<ItemLinha[]>([]);
+  const [empresa, setEmpresa] = useState<any>(null);
   const [os, setOs] = useState<any>(null);
   const [contratos, setContratos] = useState<any[]>([]);
   const [tecnicos, setTecnicos] = useState<any[]>([]);
@@ -59,22 +100,35 @@ export default function FormOs() {
       clienteId: o.clienteId,
       contratoId: o.contratoId ?? '',
       prioridade: o.prioridade,
+      dataAbertura: o.dataAbertura,
       solicitacao: o.solicitacao,
       solucao: o.solucao ?? '',
       tecnicoId: o.tecnicoId ?? '',
       previsao: o.previsao ?? '',
+      condicaoPagamento: o.condicaoPagamento ?? '',
+      garantiaDias: o.garantiaDias ?? '',
+      equipamento: o.equipamento ?? '',
+      marcaModelo: o.marcaModelo ?? '',
+      numeroSerie: o.numeroSerie ?? '',
+      acessorios: o.acessorios ?? '',
       desconto: Number(o.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
       observacoes: o.observacoes ?? '',
     });
-    setItens(o.itens.map((i: any) => ({ itemId: i.itemId, descricao: i.descricao, quantidade: Number(i.quantidade).toLocaleString('pt-BR'), valorUnitario: Number(i.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) })));
+    setServicos(o.itens.filter((i: any) => i.tipo !== 'PRODUTO').map(paraLinha));
+    setProdutos(o.itens.filter((i: any) => i.tipo === 'PRODUTO').map(paraLinha));
   };
+  const recarregar = () => api(`/ordens-servico/${id}`).then((o) => setOs((x: any) => ({ ...x, anexos: o.anexos })));
 
   useEffect(() => {
     api('/ordens-servico/tecnicos').then(setTecnicos);
-    api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
+    api('/itens?porPagina=100').then((r) => setCatalogo(r.dados.filter((i: any) => i.ativo)));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+    const pEmpresa = api('/empresa').then((e) => {
+      setEmpresa(e);
+      return e;
+    });
     if (!novo) api(`/ordens-servico/${id}`).then(aplicar);
-    else setF((x: any) => ({ ...x, tecnicoId: lerSessao()?.usuario.id ?? '' }));
+    else pEmpresa.then((e) => setF((x: any) => ({ ...x, tecnicoId: lerSessao()?.usuario.id ?? '', garantiaDias: e.garantiaPadraoDias ?? '' })));
   }, [id, novo]);
 
   useEffect(() => {
@@ -83,8 +137,11 @@ export default function FormOs() {
   }, [f.clienteId]);
 
   const travado = !!os && ['FATURADA', 'CANCELADA'].includes(os.status);
-  const subtotal = totalItens(itens);
-  const total = subtotal - num(f.desconto);
+  const informatica = empresa?.segmento === 'INFORMATICA';
+  const totalServicos = totalItens(servicos);
+  const totalProdutos = totalItens(produtos);
+  const total = totalServicos + totalProdutos - num(f.desconto);
+  const fimGarantia = garantiaAte(f.garantiaDias === '' ? null : Number(f.garantiaDias), os?.concluidaEm ?? (f.previsao || null));
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
 
   async function salvar(e: FormEvent) {
@@ -96,13 +153,20 @@ export default function FormOs() {
       const corpo: any = {
         contratoId: f.contratoId || null,
         prioridade: f.prioridade,
+        dataAbertura: f.dataAbertura || hoje(),
         solicitacao: f.solicitacao,
         solucao: f.solucao,
         tecnicoId: f.tecnicoId || null,
         previsao: f.previsao || null,
+        condicaoPagamento: f.condicaoPagamento,
+        garantiaDias: f.garantiaDias === '' ? null : Number(f.garantiaDias),
+        equipamento: f.equipamento,
+        marcaModelo: f.marcaModelo,
+        numeroSerie: f.numeroSerie,
+        acessorios: f.acessorios,
         desconto: f.desconto || '0',
         observacoes: f.observacoes,
-        itens: itens.filter((i) => i.descricao.trim()),
+        itens: [...servicos.map((i) => ({ ...i, tipo: 'SERVICO' })), ...produtos.map((i) => ({ ...i, tipo: 'PRODUTO' }))].filter((i) => i.descricao.trim()),
       };
       if (novo) {
         const o = await api('/ordens-servico', { metodo: 'POST', corpo: { ...corpo, clienteId: f.clienteId } });
@@ -171,7 +235,7 @@ export default function FormOs() {
         <section className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <Selo texto={STATUS_OS[os.status].rotulo} cor={STATUS_OS[os.status].cor} />
           <span className="text-sm text-slate-500">
-            Aberta em {dataBr(os.criadoEm)}
+            OS de {dataBr(os.dataAbertura)}
             {os.concluidaEm && ` · concluída em ${dataBr(os.concluidaEm)}`}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
@@ -232,7 +296,7 @@ export default function FormOs() {
         </section>
       )}
 
-      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
         {novo ? (
           <EscolherCliente className="md:col-span-2" valor={f.clienteId} aoEscolher={(p) => setF({ ...f, clienteId: p?.id ?? '', contratoId: '' })} />
         ) : (
@@ -249,6 +313,8 @@ export default function FormOs() {
             </option>
           ))}
         </Selecao>
+        <Campo rotulo="Data da OS" type="date" required disabled={travado} value={f.dataAbertura} onChange={(e) => set('dataAbertura', e.target.value)} erro={campos.dataAbertura} />
+        <Campo rotulo="Data de entrega" type="date" disabled={travado} value={f.previsao} onChange={(e) => set('previsao', e.target.value)} erro={campos.previsao} />
         <Selecao rotulo="Prioridade" disabled={travado} value={f.prioridade} onChange={(e) => set('prioridade', e.target.value)}>
           {Object.entries(PRIORIDADE).map(([v, r]) => (
             <option key={v} value={v}>
@@ -264,41 +330,91 @@ export default function FormOs() {
             </option>
           ))}
         </Selecao>
-        <Campo rotulo="Previsão" type="date" disabled={travado} value={f.previsao} onChange={(e) => set('previsao', e.target.value)} />
-        <div />
-        <label className="block text-sm md:col-span-2">
-          <span className="mb-1 block font-medium text-slate-700">Solicitação do cliente</span>
-          <textarea
-            required
-            rows={4}
-            disabled={travado}
-            value={f.solicitacao}
-            onChange={(e) => set('solicitacao', e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
-          />
-          {campos.solicitacao && <span className="mt-1 block text-xs text-red-600">{campos.solicitacao}</span>}
-        </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="mb-1 block font-medium text-slate-700">Serviço realizado (laudo)</span>
-          <textarea
-            rows={4}
-            disabled={travado}
-            value={f.solucao}
-            onChange={(e) => set('solucao', e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
-          />
-        </label>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-3 font-medium">Peças e serviços</h2>
-        <EditorItens itens={itens} catalogo={catalogo} onChange={setItens} travado={travado || !pode} />
-        {!itens.length && <p className="mb-2 text-sm text-slate-500">Sem itens: a OS fica sem valor (ex.: atendimento coberto pelo contrato).</p>}
-        <div className="mt-4 flex flex-wrap items-end justify-end gap-6 text-sm">
-          <span>Subtotal: {formatarMoeda(subtotal)}</span>
-          <Campo className="w-32" rotulo="Desconto" disabled={travado} value={f.desconto} onChange={(e) => set('desconto', e.target.value)} erro={campos.desconto} />
-          <span className="text-base font-semibold">Total: {formatarMoeda(total)}</span>
+      {informatica && (
+        <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
+          <h2 className="font-medium md:col-span-4">Equipamento</h2>
+          <Campo rotulo="Qual equipamento" list="lista-equipamentos" placeholder="Ex.: Notebook" disabled={travado} value={f.equipamento} onChange={(e) => set('equipamento', e.target.value)} />
+          <datalist id="lista-equipamentos">
+            {EQUIPAMENTOS.map((e) => (
+              <option key={e} value={e} />
+            ))}
+          </datalist>
+          <Campo rotulo="Marca / modelo" placeholder="Ex.: Dell Inspiron 15" disabled={travado} value={f.marcaModelo} onChange={(e) => set('marcaModelo', e.target.value)} />
+          <Campo rotulo="Nº de série" disabled={travado} value={f.numeroSerie} onChange={(e) => set('numeroSerie', e.target.value)} />
+          <Campo rotulo="Acessórios deixados" placeholder="Ex.: carregador, mochila" disabled={travado} value={f.acessorios} onChange={(e) => set('acessorios', e.target.value)} />
+        </section>
+      )}
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-2">
+        <Texto
+          rotulo={informatica ? 'Problema relatado' : 'Solicitação do cliente'}
+          placeholder={informatica ? 'O que o cliente disse que está acontecendo' : 'O que o cliente pediu'}
+          required
+          disabled={travado}
+          valor={f.solicitacao}
+          aoMudar={(v) => set('solicitacao', v)}
+          erro={campos.solicitacao}
+        />
+        <Texto
+          rotulo={informatica ? 'Laudo técnico' : 'Serviço realizado'}
+          placeholder={informatica ? 'O que o técnico encontrou e o que foi feito' : 'O que foi feito'}
+          disabled={travado}
+          valor={f.solucao}
+          aoMudar={(v) => set('solucao', v)}
+        />
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="mb-3 font-medium">Serviços</h2>
+        <EditorItens tipo="SERVICO" itens={servicos} catalogo={catalogo} onChange={setServicos} travado={travado || !pode} />
+        <h2 className="mb-3 mt-6 border-t pt-4 font-medium">Produtos e peças</h2>
+        <EditorItens tipo="PRODUTO" itens={produtos} catalogo={catalogo} onChange={setProdutos} travado={travado || !pode} />
+        {!servicos.length && !produtos.length && <p className="mt-2 text-sm text-slate-500">Sem itens: a OS fica sem valor (ex.: atendimento coberto pelo contrato).</p>}
+        <div className="mt-6 ml-auto max-w-xs space-y-2 border-t pt-4 text-sm">
+          <div className="flex justify-between">
+            <span>Serviços</span>
+            <span>{formatarMoeda(totalServicos)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Produtos</span>
+            <span>{formatarMoeda(totalProdutos)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span>Desconto</span>
+            <Campo rotulo="Desconto" classeRotulo="sr-only" className="w-32" inputMode="decimal" disabled={travado} value={f.desconto} onChange={(e) => set('desconto', e.target.value)} erro={campos.desconto} />
+          </div>
+          <div className="flex justify-between text-base font-semibold">
+            <span>Total</span>
+            <span>{formatarMoeda(total)}</span>
+          </div>
         </div>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-2">
+        <h2 className="font-medium md:col-span-2">Pagamento e garantia</h2>
+        <div>
+          <Campo rotulo="Condição de pagamento" list="lista-condicoes" placeholder="Ex.: Pix à vista" disabled={travado} value={f.condicaoPagamento} onChange={(e) => set('condicaoPagamento', e.target.value)} />
+          <datalist id="lista-condicoes">
+            {CONDICOES_PAGAMENTO.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+        <div>
+          <Campo rotulo="Garantia (dias)" type="number" min={0} max={3650} inputMode="numeric" placeholder="Ex.: 90" disabled={travado} value={f.garantiaDias} onChange={(e) => set('garantiaDias', e.target.value)} erro={campos.garantiaDias} />
+          <p className="mt-1 text-xs text-slate-500">{fimGarantia ? `Garantia até ${fimGarantia} (contando da entrega).` : 'Conta a partir da entrega.'}</p>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="mb-3 font-medium">Fotos</h2>
+        {novo ? (
+          <p className="text-sm text-slate-500">Salve a OS para anexar fotos.</p>
+        ) : (
+          os && <FotosOs osId={id} anexos={os.anexos ?? []} podeAlterar={pode} aoMudar={recarregar} />
+        )}
       </section>
 
       {!novo && os?.faturamento?.length > 0 && (
@@ -321,8 +437,15 @@ export default function FormOs() {
         </section>
       )}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <Campo rotulo="Observações internas" disabled={travado} value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} />
+      <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-6">
+        <Texto
+          rotulo="Observação interna"
+          dica="Só a equipe vê. Não aparece na impressão nem para o cliente."
+          linhas={3}
+          disabled={travado}
+          valor={f.observacoes}
+          aoMudar={(v) => set('observacoes', v)}
+        />
       </section>
     </form>
   );

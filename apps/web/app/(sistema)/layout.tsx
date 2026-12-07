@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   BellRing,
   Bot,
+  Building2,
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
@@ -53,6 +54,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
     ],
   },
+  { href: '/empresa', rotulo: 'Dados da empresa', icone: Building2, admin: true },
   { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
   { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
 ];

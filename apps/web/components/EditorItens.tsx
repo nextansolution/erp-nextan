@@ -3,7 +3,7 @@
 import { formatarMoeda } from '@/lib/api';
 import { Campo, Selecao } from './ui';
 
-export type ItemLinha = { itemId: string | null; descricao: string; quantidade: string; valorUnitario: string };
+export type ItemLinha = { itemId: string | null; tipo?: 'SERVICO' | 'PRODUTO'; descricao: string; quantidade: string; valorUnitario: string };
 export const LINHA_VAZIA: ItemLinha = { itemId: null, descricao: '', quantidade: '1', valorUnitario: '' };
 /** Aceita "1.234,56" ou "1234.56". */
 export const num = (v: string) => Number(String(v).includes(',') ? String(v).replace(/\./g, '').replace(',', '.') : v) || 0;
@@ -13,7 +13,22 @@ export const totalItens = (itens: ItemLinha[]) => itens.reduce((s, i) => s + Mat
  * Lista de itens (produtos/serviços do catálogo ou livres) usada em OS e pedidos.
  * No celular cada item vira um cartão com todos os rótulos; no computador, uma linha.
  */
-export function EditorItens({ itens, catalogo, onChange, travado = false }: { itens: ItemLinha[]; catalogo: any[]; onChange: (i: ItemLinha[]) => void; travado?: boolean }) {
+export function EditorItens({
+  itens,
+  catalogo,
+  onChange,
+  travado = false,
+  tipo,
+}: {
+  itens: ItemLinha[];
+  catalogo: any[];
+  onChange: (i: ItemLinha[]) => void;
+  travado?: boolean;
+  /** Só serviços ou só produtos: filtra o catálogo e marca as linhas novas. */
+  tipo?: 'SERVICO' | 'PRODUTO';
+}) {
+  const opcoes = tipo ? catalogo.filter((c) => c.tipo === tipo) : catalogo;
+  const rotuloCatalogo = tipo === 'SERVICO' ? 'Serviço cadastrado' : tipo === 'PRODUTO' ? 'Produto cadastrado' : 'Do catálogo';
   const set = (n: number, c: Partial<ItemLinha>) => onChange(itens.map((i, k) => (k === n ? { ...i, ...c } : i)));
   // Rótulo sempre visível no celular; no computador só na primeira linha.
   const rot = (n: number) => (n === 0 ? '' : 'md:hidden');
@@ -22,18 +37,18 @@ export function EditorItens({ itens, catalogo, onChange, travado = false }: { it
       {itens.map((i, n) => (
         <div key={n} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-slate-200 p-3 md:grid-cols-12 md:rounded-none md:border-0 md:p-0">
           <Selecao
-            rotulo="Do catálogo"
+            rotulo={rotuloCatalogo}
             classeRotulo={rot(n)}
             className="col-span-2 md:col-span-3"
             disabled={travado}
             value={i.itemId ?? ''}
             onChange={(e) => {
-              const c = catalogo.find((x) => x.id === e.target.value);
+              const c = opcoes.find((x) => x.id === e.target.value);
               set(n, c ? { itemId: c.id, descricao: c.descricao, valorUnitario: Number(c.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) } : { itemId: null });
             }}
           >
             <option value="">Livre</option>
-            {catalogo.map((c) => (
+            {opcoes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.codigo} · {c.descricao}
               </option>
@@ -53,8 +68,8 @@ export function EditorItens({ itens, catalogo, onChange, travado = false }: { it
         </div>
       ))}
       {!travado && (
-        <button type="button" className="py-2 text-sm font-medium text-marca underline" onClick={() => onChange([...itens, { ...LINHA_VAZIA }])}>
-          + Adicionar item
+        <button type="button" className="py-2 text-sm font-medium text-marca underline" onClick={() => onChange([...itens, { ...LINHA_VAZIA, ...(tipo ? { tipo } : {}) }])}>
+          {tipo === 'SERVICO' ? '+ Adicionar serviço' : tipo === 'PRODUTO' ? '+ Adicionar produto' : '+ Adicionar item'}
         </button>
       )}
     </div>
