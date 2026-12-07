@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
+import { EscolherCliente } from '@/components/EscolherCliente';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
@@ -53,7 +54,6 @@ export default function FormPedido() {
   };
 
   useEffect(() => {
-    api('/pessoas?papel=cliente&porPagina=100').then((r) => setClientes(r.dados));
     api('/pedidos/vendedores').then(setVendedores);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
@@ -230,14 +230,14 @@ export default function FormPedido() {
 
       <section className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4 md:p-6">
         {novo ? (
-          <Selecao rotulo="Cliente" className="col-span-2" required value={f.clienteId} onChange={(e) => set('clienteId', e.target.value)}>
-            <option value="">Escolha…</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nomeFantasia || c.nome}
-              </option>
-            ))}
-          </Selecao>
+          <EscolherCliente
+            className="col-span-2"
+            valor={f.clienteId}
+            aoEscolher={(p) => {
+              set('clienteId', p?.id ?? '');
+              if (p) setClientes([p]);
+            }}
+          />
         ) : (
           <div className="col-span-2 text-sm">
             <span className="mb-1 block font-medium text-slate-700">Cliente</span>

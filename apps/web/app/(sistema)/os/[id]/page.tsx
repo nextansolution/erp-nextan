@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
+import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { PRIORIDADE, STATUS_OS } from '@/lib/os';
@@ -42,7 +43,6 @@ export default function FormOs() {
   const [f, setF] = useState<any>({ clienteId: '', contratoId: '', prioridade: 'NORMAL', solicitacao: '', solucao: '', tecnicoId: '', previsao: '', desconto: '0,00', observacoes: '' });
   const [itens, setItens] = useState<ItemLinha[]>([]);
   const [os, setOs] = useState<any>(null);
-  const [clientes, setClientes] = useState<any[]>([]);
   const [contratos, setContratos] = useState<any[]>([]);
   const [tecnicos, setTecnicos] = useState<any[]>([]);
   const [catalogo, setCatalogo] = useState<any[]>([]);
@@ -70,7 +70,6 @@ export default function FormOs() {
   };
 
   useEffect(() => {
-    api('/pessoas?papel=cliente&porPagina=100').then((r) => setClientes(r.dados));
     api('/ordens-servico/tecnicos').then(setTecnicos);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
@@ -235,14 +234,7 @@ export default function FormOs() {
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         {novo ? (
-          <Selecao rotulo="Cliente" className="md:col-span-2" required value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value, contratoId: '' })}>
-            <option value="">Escolha…</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nomeFantasia || c.nome}
-              </option>
-            ))}
-          </Selecao>
+          <EscolherCliente className="md:col-span-2" valor={f.clienteId} aoEscolher={(p) => setF({ ...f, clienteId: p?.id ?? '', contratoId: '' })} />
         ) : (
           <div className="text-sm md:col-span-2">
             <span className="mb-1 block font-medium text-slate-700">Cliente</span>

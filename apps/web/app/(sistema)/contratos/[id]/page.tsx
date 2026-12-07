@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
+import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao, Selo } from '@/components/ui';
 import { Reajuste } from '@/components/Reajuste';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
@@ -29,7 +30,6 @@ export default function FormContrato() {
     status: 'ATIVO',
   });
   const [itens, setItens] = useState<Item[]>([{ itemId: null, descricao: '', quantidade: '1', valorUnitario: '' }]);
-  const [clientes, setClientes] = useState<any[]>([]);
   const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
   const [parcelas, setParcelas] = useState<any[]>([]);
@@ -42,7 +42,6 @@ export default function FormContrato() {
   const podeAlterar = ['ADMIN', 'FINANCEIRO'].includes(lerSessao()?.usuario.perfil ?? '');
 
   useEffect(() => {
-    api('/pessoas?papel=cliente&porPagina=100').then((r) => setClientes(r.dados));
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
     if (novo) return;
@@ -104,14 +103,7 @@ export default function FormContrato() {
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-4">
         {novo ? (
-          <Selecao rotulo="Cliente" className="md:col-span-2" value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })} required>
-            <option value="">Escolha…</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nomeFantasia || c.nome}
-              </option>
-            ))}
-          </Selecao>
+          <EscolherCliente className="md:col-span-2" valor={f.clienteId} aoEscolher={(p) => setF({ ...f, clienteId: p?.id ?? '' })} />
         ) : (
           <div className="text-sm md:col-span-2">
             <span className="mb-1 block font-medium text-slate-700">Cliente</span>

@@ -8,6 +8,9 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Escolher cliente digitando.** Na OS, no pedido e no contrato, o cliente agora é escolhido digitando nome, CPF/CNPJ ou e-mail (a lista avisa quem está em atraso), em vez de uma lista enorme.
+- **Novo cliente sem sair da tela.** O botão "+ Novo cliente" na OS, no pedido e no contrato abre um cadastro rápido (com busca na Receita para CNPJ). Ao salvar, o cliente já fica escolhido.
+- **Pessoa física sem CPF.** Cliente pessoa física pode ser cadastrado só com nome e contato. O CPF passa a ser pedido apenas na hora de emitir boleto, com um aviso claro. Empresa continua precisando de CNPJ.
 - **Histórico do cliente.** Na lista de cadastros, quem tem conta vencida aparece com uma faixa vermelha e o valor em atraso, e cada linha ganhou o botão Histórico, que abre um painel com tudo do cliente: serviços contratados (contratos com itens, valor, vencimento e reajuste), financeiro (a receber, recebido, a pagar e últimas contas), ordens de serviço e pedidos de venda. O mesmo histórico aparece ao abrir o cadastro, ao lado do formulário no computador e com um aviso no topo no celular.
 - **Menu Financeiro.** Contratos, Contas a receber, Cobrança, Contas a pagar e Contas bancárias agora ficam juntos no grupo Financeiro do menu, que abre e fecha com um toque. Com o menu recolhido, o grupo aparece separado por uma linha. Relatórios continua fora do grupo.
 - **Nova tela Contas a receber.** Mostra tudo o que a empresa tem a receber, de qualquer origem (contrato, OS, pedido ou lançado à mão), com busca, categoria, resumo do mês, lançamento manual (com parcelas), registro de recebimento, edição, cancelamento e emissão do boleto.

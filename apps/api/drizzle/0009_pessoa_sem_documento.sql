@@ -1,0 +1,1 @@
+ALTER TABLE "pessoas" ALTER COLUMN "documento" DROP NOT NULL;

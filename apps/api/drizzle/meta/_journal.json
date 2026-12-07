@@ -64,6 +64,13 @@
       "when": 1796674632266,
       "tag": "0008_pessoas_vendedor_tecnico",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796677755241,
+      "tag": "0009_pessoa_sem_documento",
+      "breakpoints": true
     }
   ]
 }
