@@ -3,8 +3,9 @@
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { Conversa } from '@/components/Conversa';
+import { HistoricoPessoa } from '@/components/HistoricoPessoa';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao } from '@/components/ui';
-import { api, formatarDocumento, somenteDigitos } from '@/lib/api';
+import { api, formatarDocumento, formatarMoeda, somenteDigitos } from '@/lib/api';
 
 const VAZIO = {
   tipoPessoa: 'PJ' as 'PF' | 'PJ',
@@ -54,6 +55,7 @@ function FormPessoa() {
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [buscando, setBuscando] = useState(false);
   const [contas, setContas] = useState<any[]>([]);
+  const [resumo, setResumo] = useState<any>(null);
 
   useEffect(() => {
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
@@ -132,7 +134,17 @@ function FormPessoa() {
   }
 
   return (
-    <div className="space-y-6">
+    // Computador: histórico do cliente numa coluna à direita. Celular: depois do formulário, com um atalho no topo.
+    <div className={novo ? 'space-y-6' : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]'}>
+    {!novo && (
+      <aside id="historico" className="order-last scroll-mt-20">
+        <div className="space-y-4 xl:sticky xl:top-4">
+          <h2 className="text-lg font-semibold xl:hidden">Histórico</h2>
+          <HistoricoPessoa id={id} aoCarregar={setResumo} />
+        </div>
+      </aside>
+    )}
+    <div className="min-w-0 space-y-6">
     <form onSubmit={salvar} className="space-y-6">
       <Cabecalho titulo={novo ? 'Novo cadastro' : f.nomeFantasia || f.nome}>
         {!novo && f.situacao !== 'INATIVO' && (
@@ -145,6 +157,18 @@ function FormPessoa() {
         </Botao>
         <Botao>Salvar</Botao>
       </Cabecalho>
+      {!novo && resumo && (
+        <a
+          href="#historico"
+          className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm xl:hidden ${Number(resumo.receber.vencido) > 0 ? 'border-2 border-red-300 bg-red-50 font-semibold text-red-800' : 'border border-slate-200 bg-white text-slate-700'}`}
+        >
+          <span>
+            {Number(resumo.receber.vencido) > 0 ? `Em atraso: ${formatarMoeda(resumo.receber.vencido)}` : 'Sem contas em atraso'}
+            {resumo.contratos.some((c: any) => c.status === 'ATIVO') && ` · ${resumo.contratos.filter((c: any) => c.status === 'ATIVO').length} contrato(s) ativo(s)`}
+          </span>
+          <span className="shrink-0 text-marca underline">Ver histórico</span>
+        </a>
+      )}
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
 
@@ -235,6 +259,7 @@ function FormPessoa() {
       </div>
     </form>
     {!novo && <Conversa pessoaId={id} />}
+    </div>
     </div>
   );
 }
