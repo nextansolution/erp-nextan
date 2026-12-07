@@ -8,9 +8,13 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+Nada ainda.
+
+## Versão 1.1.0 (07/12/2026)
+
 - **Cadastro: vendedor e técnico.** Além de cliente e fornecedor, o cadastro agora pode ser marcado como vendedor e técnico (pode marcar mais de um). A tela de cadastros ganhou as abas Vendedores e Técnicos, e o assistente também sabe procurar por eles.
 
-## Versão 1.0.0 (07/12/2026, em produção)
+## Versão 1.0.0 (07/12/2026)
 
 Primeira versão no ar, no servidor da NEXTAN.
 
