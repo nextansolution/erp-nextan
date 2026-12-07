@@ -10,6 +10,9 @@ function ListaPessoas() {
   const router = useRouter();
   const params = useSearchParams();
   const papel = params.get('papel') === 'fornecedor' ? 'fornecedor' : 'cliente';
+  /** Cadastro recém-salvo: aparece no topo, destacado. */
+  const destaque = params.get('destaque');
+  const [salvo, setSalvo] = useState<any | null>(null);
   const [busca, setBusca] = useState('');
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 20 });
@@ -21,6 +24,13 @@ function ListaPessoas() {
     }, 250);
     return () => clearTimeout(t);
   }, [papel, busca, pagina]);
+
+  useEffect(() => {
+    if (!destaque) return setSalvo(null);
+    api(`/pessoas/${destaque}`).then(setSalvo).catch(() => setSalvo(null));
+  }, [destaque]);
+
+  const linhas = salvo && !busca ? [salvo, ...res.dados.filter((p) => p.id !== salvo.id)] : res.dados;
 
   const aba = (p: string, rotulo: string) => (
     <button
@@ -43,6 +53,11 @@ function ListaPessoas() {
         {aba('cliente', 'Clientes')}
         {aba('fornecedor', 'Fornecedores')}
       </div>
+      {salvo && (
+        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          Cadastro de <strong>{salvo.nomeFantasia || salvo.nome}</strong> salvo.
+        </div>
+      )}
       <input
         placeholder="Buscar por nome, CPF/CNPJ ou e-mail"
         value={busca}
@@ -64,8 +79,8 @@ function ListaPessoas() {
             </tr>
           </thead>
           <tbody>
-            {res.dados.map((p) => (
-              <tr key={p.id} className="border-t hover:bg-slate-50">
+            {linhas.map((p) => (
+              <tr key={p.id} className={`border-t ${p.id === destaque ? 'bg-marca-clara' : 'hover:bg-slate-50'}`}>
                 <td className="p-3">
                   <Link href={`/pessoas/${p.id}`} className="font-medium text-marca">
                     {p.nomeFantasia || p.nome}
@@ -80,7 +95,7 @@ function ListaPessoas() {
                 </td>
               </tr>
             ))}
-            {!res.dados.length && (
+            {!linhas.length && (
               <tr>
                 <td colSpan={5} className="p-6 text-center text-slate-500">
                   Nenhum cadastro encontrado.

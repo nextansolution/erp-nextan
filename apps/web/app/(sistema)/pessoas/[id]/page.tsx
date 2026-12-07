@@ -104,12 +104,14 @@ function FormPessoa() {
     const corpo: any = { ...f, contaCobrancaId: f.contaCobrancaId || null, uf: f.uf || null, email: f.email || null, emailCobranca: f.emailCobranca || null };
     try {
       const p = await api(novo ? '/pessoas' : `/pessoas/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
-      if (novo) router.replace(`/pessoas/${p.id}`);
-      else setOk('Cadastro salvo.');
-      setOptinEm(p.whatsappOptinEm);
+      // Volta para a lista, com o cadastro salvo em destaque no topo.
+      const lista = p.ehCliente ? 'cliente' : 'fornecedor';
+      router.push(`/pessoas?papel=${lista}&destaque=${p.id}`);
     } catch (e: any) {
       setErro(e.message);
       setCampos(e.campos ?? {});
+      // O aviso de erro fica no topo: sobe a tela para ele aparecer (quem salvou pelo rodapé).
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
@@ -208,6 +210,14 @@ function FormPessoa() {
           />
         </label>
       </section>
+
+      {/* Botões também no fim do cadastro: fixos no rodapé enquanto rola a tela. */}
+      <div className="sticky bottom-0 z-10 -mx-4 flex justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-xl md:border md:px-6 md:shadow-sm">
+        <Botao type="button" variante="secundario" onClick={() => router.back()} className="flex-1 py-3 md:flex-none md:py-2">
+          Voltar
+        </Botao>
+        <Botao className="flex-1 py-3 md:flex-none md:py-2">Salvar</Botao>
+      </div>
     </form>
     {!novo && <Conversa pessoaId={id} />}
     </div>
