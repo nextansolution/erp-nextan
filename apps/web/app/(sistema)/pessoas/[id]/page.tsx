@@ -77,7 +77,7 @@ function FormPessoa() {
         ...Object.fromEntries(Object.entries(d).filter(([k, v]) => v && k in VAZIO)),
         documento: formatarDocumento(d.documento),
       }));
-      if (d.situacaoReceita && d.situacaoReceita !== 'ATIVA') setErro(`Atenção: situação na Receita = ${d.situacaoReceita}`);
+      if (d.situacaoReceita && String(d.situacaoReceita).toUpperCase() !== 'ATIVA') setErro(`Atenção: situação na Receita = ${d.situacaoReceita}`);
     } catch (e: any) {
       setErro(e.message);
     } finally {
