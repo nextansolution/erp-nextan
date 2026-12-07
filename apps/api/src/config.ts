@@ -10,6 +10,10 @@ export const config = {
   brasilApiUrl: process.env.BRASILAPI_URL ?? 'https://brasilapi.com.br/api',
   /** Séries temporais do Banco Central (IPCA = 433, IGP-M = 189). */
   bcbUrl: process.env.BCB_URL ?? 'https://api.bcb.gov.br/dados/serie',
+  /** Não envia nem lê e-mail de verdade: guarda em memória (desenvolvimento e testes). */
+  emailSimulado: process.env.EMAIL_SIMULADO === 'true',
+  /** De quantos em quantos segundos o ERP lê a caixa de entrada atrás de respostas. */
+  emailLeituraSegundos: Number(process.env.EMAIL_LEITURA_SEGUNDOS ?? 120),
   /** Assistente (Claude). Sem chave, o assistente fica desligado e o resto do ERP funciona normalmente. */
   anthropicChave: process.env.ANTHROPIC_API_KEY ?? '',
   anthropicModelo: process.env.ANTHROPIC_MODELO ?? 'claude-opus-5-5',

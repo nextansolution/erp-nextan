@@ -43,9 +43,21 @@ pnpm --filter api test        # testes ponta a ponta contra Postgres real
   - [x] Baixa automática por webhook (idempotente) e baixa manual
   - [x] Banco simulado para testes
   - [ ] Integração real com a Cora (aguardando credenciais de homologação)
-  - [ ] Envio do boleto por e-mail
+  - [x] Envio do boleto por e-mail (SMTP da hospedagem, automático na emissão ou manual; cópia na pasta Enviados)
+  - [x] Respostas dos clientes lidas por IMAP, guardadas no histórico do cliente, com aviso na tela e na área de trabalho
+  - [x] Responder o cliente pelo ERP, na mesma conversa do e-mail
   - [x] Reajuste anual por IPCA/IGP-M (Banco Central), fixo ou digitado
 - [ ] Fase 3: WhatsApp, régua de cobrança, C6, portal do cliente
 - [~] Fase 4: OS, pedidos, contas a pagar, relatórios, migração do VHSYS
   - [x] Contas a pagar: fornecedor, parcelamento, código de barras, categorias, pagamento por conta
   - [x] Ordens de serviço: técnico, prioridade, status, peças e serviços, impressão, faturamento com boleto
+  - [x] Pedidos de venda: orçamento, aprovação, impressão, faturamento com boleto
+
+## E-mail da empresa
+
+Configure em **E-mail da empresa** (menu de administrador): endereço, usuário/senha e servidores SMTP e IMAP da hospedagem (no cPanel, normalmente `mail.<seu-domínio>`, portas 465 e 993). Depois clique em **Testar conexão**.
+
+- Boleto emitido vai sozinho para o "E-mail para cobrança" do cliente (vários separados por `;`). Dá para desligar e reenviar à mão na tela de Cobranças.
+- A cada 2 minutos o ERP lê a caixa de entrada. Só entram no sistema os e-mails que respondem a uma conversa iniciada pelo ERP (cabeçalhos `In-Reply-To`/`References`); o resto da caixa é ignorado. Nada é apagado nem marcado como lido no servidor.
+- Resposta nova aparece no sino do topo, como pop-up no canto da tela e, se você permitir no navegador, como notificação na área de trabalho. O histórico fica na ficha do cliente.
+- Em desenvolvimento, `EMAIL_SIMULADO=true` não envia nada de verdade.

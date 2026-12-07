@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
@@ -35,7 +36,7 @@ export default function Cobrancas() {
     setOcupado(id);
     try {
       const r = await fn();
-      setAviso(r?.status === 'ERRO' ? { tipo: 'erro', texto: `O banco recusou: ${r.erro}` } : { tipo: 'ok', texto: typeof sucesso === 'function' ? sucesso(r) : sucesso });
+      setAviso(r?.status === 'ERRO' ? { tipo: 'erro', texto: `Não deu certo: ${r.erro}` } : { tipo: 'ok', texto: typeof sucesso === 'function' ? sucesso(r) : sucesso });
       carregar();
     } catch (e: any) {
       setAviso({ tipo: 'erro', texto: e.message });
@@ -135,6 +136,20 @@ export default function Cobrancas() {
                           </div>
                         )}
                         {c.status === 'ERRO' && <div className="text-xs text-red-700">{c.erro}</div>}
+                        {l.email && (
+                          <div className={`text-xs ${l.email.status === 'ENVIADA' ? 'text-slate-500' : 'text-red-700'}`} title={l.email.erro ?? l.email.para ?? ''}>
+                            {l.email.status === 'ENVIADA'
+                              ? `✉ enviado em ${new Date(l.email.criadoEm).toLocaleDateString('pt-BR')}`
+                              : l.email.status === 'SEM_DESTINATARIO'
+                                ? '✉ cliente sem e-mail'
+                                : `✉ e-mail falhou: ${l.email.erro ?? ''}`}
+                          </div>
+                        )}
+                        {l.respostasNaoLidas > 0 && (
+                          <Link href={`/pessoas/${l.pessoa.id}#mensagens`} className="block text-xs font-semibold text-marca underline">
+                            {l.respostasNaoLidas} resposta(s) do cliente
+                          </Link>
+                        )}
                       </div>
                     ) : (
                       <span className="text-xs text-slate-500">não emitido</span>
@@ -155,12 +170,28 @@ export default function Cobrancas() {
                           <Botao
                             className="!px-2 !py-1 text-xs"
                             disabled={ocupado === l.id}
-                            onClick={() => acao(l.id, () => api(`/lancamentos/${l.id}/cobrar`, { metodo: 'POST', corpo: { contaBancariaId: banco[l.id] || null } }), 'Cobrança emitida.')}
+                            onClick={() => acao(l.id, () => api(`/lancamentos/${l.id}/cobrar`, { metodo: 'POST', corpo: { contaBancariaId: banco[l.id] || null } }), (r) =>
+                                r.envioEmail?.status === 'ENVIADA'
+                                  ? `Cobrança emitida e enviada para ${r.envioEmail.para}.`
+                                  : r.envioEmail
+                                    ? `Cobrança emitida, mas o e-mail não foi: ${r.envioEmail.erro}`
+                                    : 'Cobrança emitida.',
+                              )}
                           >
                             {c?.status === 'EMITIDA' ? 'Reemitir' : 'Emitir'}
                           </Botao>
                         </div>
                         <div className="flex gap-3 text-xs">
+                          {c?.status === 'EMITIDA' && (
+                            <button
+                              type="button"
+                              className="text-marca underline"
+                              disabled={ocupado === l.id}
+                              onClick={() => acao(l.id, () => api(`/lancamentos/${l.id}/enviar-email`, { metodo: 'POST', corpo: {} }), (r) => (r.status === 'SEM_DESTINATARIO' ? 'Cliente sem e-mail de cobrança cadastrado.' : `Boleto enviado para ${r.para}.`))}
+                            >
+                              {l.email ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+                            </button>
+                          )}
                           <button type="button" className="text-green-700 underline" onClick={() => acao(l.id, () => api(`/lancamentos/${l.id}/baixa`, { metodo: 'POST', corpo: {} }), 'Baixa registrada.')}>
                             Marcar como pago
                           </button>

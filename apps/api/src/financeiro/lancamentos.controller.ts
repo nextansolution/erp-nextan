@@ -8,6 +8,8 @@ import { dividir, hoje, somarMeses } from '../common/datas';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { cobrancas, contasBancarias, lancamentos, pessoas } from '../db/schema';
+import { listaDeEmails } from '../email/email.service';
+import { BoletoEmailService } from './boleto-email';
 import { CobrancaService } from './cobranca.service';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
@@ -61,7 +63,17 @@ const alterarSchema = z.object(camposLancamento).partial();
 const baixaSchema = z.object({ valorPago: valor.optional(), pagoEm: dataIso.optional(), contaBancariaId: z.uuid().nullable().optional() });
 
 export { dividir };
-const emitirSchema = z.object({ contaBancariaId: z.uuid().nullable().optional() });
+const emitirSchema = z.object({ contaBancariaId: z.uuid().nullable().optional(), enviarEmail: z.boolean().optional() });
+const enviarEmailSchema = z.object({
+  /** Opcional: outros destinatários só para este envio ("a@x.com; b@y.com"). Vazio = e-mail de cobrança do cliente. */
+  para: z
+    .string()
+    .trim()
+    .max(600)
+    .optional()
+    .transform((v) => (v ? listaDeEmails(v) : undefined))
+    .refine((v) => v === undefined || v.length > 0, 'Informe ao menos um e-mail válido'),
+});
 
 /** Contas a receber e a pagar (o básico; o financeiro completo vem na Fase 4). */
 @Controller('lancamentos')
@@ -70,6 +82,7 @@ export class LancamentosController {
     private readonly dbs: DbService,
     private readonly cobranca: CobrancaService,
     private readonly auditoria: AuditoriaService,
+    private readonly boletoEmail: BoletoEmailService,
   ) {}
 
   @Get()
@@ -99,6 +112,9 @@ export class LancamentosController {
           pessoa: { id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia },
           cobranca: sql<any>`(select json_build_object('id', c.id, 'status', c.status, 'provedor', c.provedor, 'linhaDigitavel', c.linha_digitavel, 'pixCopiaCola', c.pix_copia_cola, 'urlPdf', c.url_pdf, 'erro', c.erro)
                      from cobrancas c where c.lancamento_id = ${lancamentos.id} order by c.criado_em desc limit 1)`,
+          email: sql<any>`(select json_build_object('id', m.id, 'status', m.status, 'para', m.para, 'erro', m.erro, 'criadoEm', m.criado_em)
+                     from mensagens m where m.lancamento_id = ${lancamentos.id} and m.direcao = 'SAIDA' and m.canal = 'EMAIL' order by m.criado_em desc limit 1)`,
+          respostasNaoLidas: sql<number>`(select count(*)::int from mensagens m where m.lancamento_id = ${lancamentos.id} and m.direcao = 'ENTRADA' and m.lida_em is null)`,
         })
         .from(lancamentos)
         .innerJoin(pessoas, eq(pessoas.id, lancamentos.pessoaId))
@@ -107,7 +123,7 @@ export class LancamentosController {
         .limit(f.porPagina)
         .offset((f.pagina - 1) * f.porPagina);
       return {
-        dados: dados.map((d) => ({ ...d.l, pessoa: d.pessoa, cobranca: d.cobranca })),
+        dados: dados.map((d) => ({ ...d.l, pessoa: d.pessoa, cobranca: d.cobranca, email: d.email, respostasNaoLidas: d.respostasNaoLidas })),
         total: tot.total,
         soma: tot.soma,
         pagina: f.pagina,
@@ -206,7 +222,26 @@ export class LancamentosController {
   @Post(':id/cobrar')
   @Perfis('FINANCEIRO')
   cobrar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(emitirSchema)) d: z.infer<typeof emitirSchema>) {
-    return this.cobranca.emitir(u, id, d.contaBancariaId);
+    return this.cobranca.emitir(u, id, d.contaBancariaId, { enviarEmail: d.enviarEmail });
+  }
+
+  /** Manda (ou reenvia) por e-mail o boleto vivo do lançamento. */
+  @Post(':id/enviar-email')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  async enviarEmail(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(enviarEmailSchema)) d: z.infer<typeof enviarEmailSchema>) {
+    const [c] = await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [l] = await tx.select({ id: lancamentos.id }).from(lancamentos).where(eq(lancamentos.id, id));
+      if (!l) throw new NotFoundException('Lançamento não encontrado');
+      return tx
+        .select({ id: cobrancas.id })
+        .from(cobrancas)
+        .where(and(eq(cobrancas.lancamentoId, id), eq(cobrancas.status, 'EMITIDA')))
+        .orderBy(desc(cobrancas.criadoEm))
+        .limit(1);
+    });
+    if (!c) throw new BadRequestException('Este lançamento não tem boleto emitido em aberto: emita a cobrança antes');
+    return this.boletoEmail.enviar(u, c.id, { para: d.para });
   }
 
   @Post(':id/baixa')

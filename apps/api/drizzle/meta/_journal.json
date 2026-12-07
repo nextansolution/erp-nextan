@@ -50,6 +50,13 @@
       "when": 1796395049698,
       "tag": "0006_pedidos_venda",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796645637707,
+      "tag": "0007_email_mensagens",
+      "breakpoints": true
     }
   ]
 }

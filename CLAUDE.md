@@ -11,6 +11,7 @@
 - Validação de entrada com Zod (`ZodPipe`), mensagens em português.
 - Perfis: ADMIN (tudo), FINANCEIRO, OPERACIONAL, LEITURA (só consulta). Use `@Perfis(...)` nas rotas de escrita.
 - Bancos de cobrança (Fase 2+) ficam atrás de uma interface única de provedor (Cora, C6, futuro banco próprio). O banco é escolhido por empresa > cliente > contrato > emissão.
+- E-mail sai sempre por `EmailService.enviar` (caixa SMTP/IMAP da empresa em `contas_email`) e fica em `mensagens`. Respostas só entram se costurarem numa conversa do ERP. HTML recebido nunca é exibido, só o texto.
 - WhatsApp só pela Cloud API oficial da Meta, e só para clientes com opt-in (`pessoas.whatsapp_optin_em`).
 - Recursos de IA (API da Anthropic) nunca emitem cobrança, pagam conta ou enviam mensagem sem confirmação humana.
   - Assistente (`apps/api/src/assistente`): ferramentas de consulta rodam dentro de `comEmpresa`; ações são ferramentas `propor_*` que só devolvem a requisição para a tela, e o usuário confirma pela rota normal com o perfil dele.

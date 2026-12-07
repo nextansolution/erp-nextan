@@ -1,0 +1,250 @@
+/**
+ * Boleto por e-mail, respostas dos clientes (leitura da caixa) e resposta pelo ERP.
+ * Usa o transporte de e-mail SIMULADO e o banco SIMULADO.
+ */
+const OWNER_URL = process.env.TEST_MIGRATION_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/erp_nextan_test';
+const APP_URL = process.env.TEST_DATABASE_URL ?? 'postgres://erp_app:erp_app@localhost:5432/erp_nextan_test';
+process.env.DATABASE_URL = APP_URL;
+process.env.PERMITIR_CADASTRO = 'true';
+process.env.ROTINAS_DESLIGADAS = 'true';
+process.env.EMAIL_SIMULADO = 'true';
+
+import 'reflect-metadata';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Pool } from 'pg';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { rodarMigracoes } from '../src/db/migrate';
+import { TransporteEmail, TransporteSimulado } from '../src/email/transporte';
+
+/** Monta um e-mail bruto como o cliente mandaria. */
+function emailBruto(o: { de: string; assunto: string; texto: string; id: string; emRespostaA?: string; referencias?: string; extra?: string }) {
+  return Buffer.from(
+    [
+      `From: ${o.de}`,
+      'To: Financeiro NEXTAN <financeiro@nextan.com.br>',
+      `Subject: ${o.assunto}`,
+      `Message-ID: ${o.id}`,
+      ...(o.emRespostaA ? [`In-Reply-To: ${o.emRespostaA}`] : []),
+      ...(o.referencias ? [`References: ${o.referencias}`] : []),
+      ...(o.extra ? [o.extra] : []),
+      'Date: Mon, 07 Dec 2026 10:00:00 -0300',
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      o.texto,
+    ].join('\r\n'),
+  );
+}
+
+describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
+  let app: INestApplication;
+  let http: ReturnType<typeof request>;
+  let caixa: TransporteSimulado;
+  let A: string;
+  let B: string;
+  let clienteComEmail: string;
+  let clienteSemEmail: string;
+  let lanc1: any;
+
+  const como = (token: string) => ({
+    get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
+    post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    put: (url: string, corpo: object) => http.put(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+  });
+  const novoLancamento = async (pessoaId: string, descricao: string) =>
+    (await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId, descricao, valor: '250,00', vencimento: '2026-12-20' })).body;
+  const contaEmail = {
+    nomeRemetente: 'Financeiro NEXTAN',
+    endereco: 'financeiro@nextan.com.br',
+    usuario: 'financeiro@nextan.com.br',
+    senha: 'senha-do-email',
+    smtpHost: 'mail.nextan.com.br',
+    imapHost: 'mail.nextan.com.br',
+    pastaEnviados: 'INBOX.Sent',
+  };
+
+  beforeAll(async () => {
+    const owner = new Pool({ connectionString: OWNER_URL });
+    await owner.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
+    await owner.end();
+    await rodarMigracoes(OWNER_URL);
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    app.setGlobalPrefix('api');
+    await app.init();
+    http = request(app.getHttpServer());
+    caixa = app.get(TransporteEmail) as TransporteSimulado;
+
+    A = (await http.post('/api/auth/cadastro').send({ empresa: { razaoSocial: 'NEXTAN Tecnologia', nomeFantasia: 'NEXTAN', cnpj: '11222333000181' }, admin: { nome: 'Admin A', email: 'a@a.com', senha: 'senha-forte-123' } })).body.token;
+    B = (await http.post('/api/auth/cadastro').send({ empresa: { razaoSocial: 'Outra', cnpj: '11444777000161' }, admin: { nome: 'Admin B', email: 'b@b.com', senha: 'senha-forte-123' } })).body.token;
+    await como(A).post('/contas-bancarias', { nome: 'Banco', provedor: 'SIMULADO' });
+    const c1 = await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '52998224725', nome: 'Maria Cliente', emailCobranca: 'maria@cliente.com; contas@cliente.com' });
+    expect(c1.status).toBe(201);
+    clienteComEmail = c1.body.id;
+    clienteSemEmail = (await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '11144477735', nome: 'Sem Email' })).body.id;
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('sem e-mail configurado, emite o boleto normalmente e não manda nada', async () => {
+    const l = await novoLancamento(clienteComEmail, 'Antes da configuração');
+    const r = await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    expect(r.status).toBe(201);
+    expect(r.body.status).toBe('EMITIDA');
+    expect(r.body.envioEmail).toBeNull();
+    expect(caixa.enviados).toHaveLength(0);
+    // Reenvio manual explica o que falta.
+    const m = await como(A).post(`/lancamentos/${l.id}/enviar-email`);
+    expect(m.status).toBe(400);
+    expect(m.body.message).toContain('Configure o e-mail');
+  });
+
+  it('configura a caixa de e-mail; a senha nunca volta', async () => {
+    expect((await como(A).put('/email/conta', { ...contaEmail, senha: undefined })).status).toBe(400);
+    const r = await como(A).put('/email/conta', contaEmail);
+    expect(r.status).toBe(200);
+    expect(r.body.senhaConfigurada).toBe(true);
+    expect(JSON.stringify(r.body)).not.toContain('senha-do-email');
+    expect(r.body.smtpPorta).toBe(465);
+    expect((await como(A).post('/email/conta/testar')).body).toEqual({ smtp: 'ok (simulado)', imap: 'ok (simulado)' });
+    // Alterar sem senha mantém a senha.
+    const r2 = await como(A).put('/email/conta', { ...contaEmail, senha: undefined, nomeRemetente: 'NEXTAN Cobrança' });
+    expect(r2.body.senhaConfigurada).toBe(true);
+    await como(A).put('/email/conta', contaEmail);
+  });
+
+  it('manda o boleto por e-mail assim que ele é emitido', async () => {
+    lanc1 = await novoLancamento(clienteComEmail, 'Suporte de dezembro');
+    const r = await como(A).post(`/lancamentos/${lanc1.id}/cobrar`);
+    expect(r.body.envioEmail).toMatchObject({ status: 'ENVIADA', para: 'maria@cliente.com, contas@cliente.com' });
+
+    expect(caixa.enviados).toHaveLength(1);
+    const { mensagem, bruto } = caixa.enviados[0];
+    expect(mensagem.para).toEqual(['maria@cliente.com', 'contas@cliente.com']);
+    expect(mensagem.de).toEqual({ nome: 'Financeiro NEXTAN', endereco: 'financeiro@nextan.com.br' });
+    expect(mensagem.assunto).toBe('NEXTAN: boleto de R$ 250,00 com vencimento em 20/12/2026');
+    expect(mensagem.texto).toContain('Suporte de dezembro');
+    expect(mensagem.texto).toContain(r.body.linhaDigitavel);
+    expect(mensagem.texto).toContain('Pix copia e cola');
+    expect(mensagem.idMensagem).toMatch(/^<.+@nextan\.com\.br>$/);
+    expect(bruto.toString()).toContain(mensagem.idMensagem);
+
+    // A lista de contas a receber mostra o envio.
+    const lista = (await como(A).get('/lancamentos?busca=Suporte de dezembro')).body.dados;
+    expect(lista[0].email).toMatchObject({ status: 'ENVIADA' });
+
+    // Pedir a mesma cobrança de novo não reenvia.
+    await como(A).post(`/lancamentos/${lanc1.id}/cobrar`);
+    expect(caixa.enviados).toHaveLength(1);
+  });
+
+  it('cliente sem e-mail fica registrado como sem destinatário', async () => {
+    const l = await novoLancamento(clienteSemEmail, 'Cliente sem e-mail');
+    const r = await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    expect(r.body.envioEmail).toMatchObject({ status: 'SEM_DESTINATARIO', erro: 'Cliente sem e-mail cadastrado' });
+    expect(caixa.enviados).toHaveLength(1);
+  });
+
+  it('reenvia à mão, para outro endereço, e registra a falha do servidor sem quebrar', async () => {
+    const outro = await como(A).post(`/lancamentos/${lanc1.id}/enviar-email`, { para: 'joao@cliente.com' });
+    expect(outro.status).toBe(200);
+    expect(outro.body.status).toBe('ENVIADA');
+    expect(caixa.enviados.at(-1)!.mensagem.para).toEqual(['joao@cliente.com']);
+
+    expect((await como(A).post(`/lancamentos/${lanc1.id}/enviar-email`, { para: 'isso não é e-mail' })).status).toBe(400);
+
+    caixa.falharProximo = '535 Authentication failed';
+    const falha = await como(A).post(`/lancamentos/${lanc1.id}/enviar-email`);
+    expect(falha.status).toBe(200);
+    expect(falha.body).toMatchObject({ status: 'ERRO', erro: '535 Authentication failed' });
+    const lista = (await como(A).get('/lancamentos?busca=Suporte de dezembro')).body.dados;
+    expect(lista[0].email).toMatchObject({ status: 'ERRO' });
+  });
+
+  it('com o envio automático desligado, emite sem mandar e-mail', async () => {
+    await como(A).put('/email/conta', { ...contaEmail, enviarBoletoAutomatico: false });
+    const antes = caixa.enviados.length;
+    const l = await novoLancamento(clienteComEmail, 'Sem envio automático');
+    const r = await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    expect(r.body.status).toBe('EMITIDA');
+    expect(r.body.envioEmail).toBeNull();
+    expect(caixa.enviados.length).toBe(antes);
+    await como(A).put('/email/conta', contaEmail);
+  });
+
+  it('a resposta do cliente entra no histórico e gera aviso, uma vez só', async () => {
+    const enviado = caixa.enviados[0].mensagem;
+    caixa.caixaDeEntrada.push(
+      emailBruto({ de: 'Maria <maria@cliente.com>', assunto: `Re: ${enviado.assunto}`, texto: 'Já paguei ontem, segue comprovante.', id: '<resp1@cliente.com>', emRespostaA: enviado.idMensagem, referencias: enviado.idMensagem }),
+      // E-mail qualquer, sem relação com o ERP: ignorado.
+      emailBruto({ de: 'promo@loja.com', assunto: 'Promoção', texto: 'Compre já', id: '<promo@loja.com>' }),
+      // Resposta automática: guardada, mas sem aviso.
+      emailBruto({ de: 'contas@cliente.com', assunto: 'Ausente', texto: 'Estou de férias', id: '<ferias@cliente.com>', emRespostaA: enviado.idMensagem, extra: 'Auto-Submitted: auto-replied' }),
+    );
+    const s = await como(A).post('/email/sincronizar');
+    expect(s.body).toEqual({ lidas: 3, registradas: 2 });
+    expect((await como(A).post('/email/sincronizar')).body).toEqual({ lidas: 0, registradas: 0 });
+
+    const avisos = (await como(A).get('/mensagens/nao-lidas')).body;
+    expect(avisos.total).toBe(1);
+    expect(avisos.itens[0]).toMatchObject({ de: 'Maria <maria@cliente.com>', lancamentoId: lanc1.id, pessoa: { nome: 'Maria Cliente' } });
+    expect(avisos.itens[0].trecho).toContain('Já paguei');
+
+    const lista = (await como(A).get('/lancamentos?busca=Suporte de dezembro')).body.dados;
+    expect(lista[0].respostasNaoLidas).toBe(1);
+
+    const hist = (await como(A).get(`/mensagens?pessoaId=${clienteComEmail}`)).body;
+    expect(hist.filter((m: any) => m.direcao === 'ENTRADA')).toHaveLength(2);
+  });
+
+  it('responde pelo ERP na mesma conversa e o cliente pode continuar respondendo', async () => {
+    const [aviso] = (await como(A).get('/mensagens/nao-lidas')).body.itens;
+    expect((await como(A).post(`/mensagens/${aviso.id}/responder`, { texto: '' })).status).toBe(400);
+    const r = await como(A).post(`/mensagens/${aviso.id}/responder`, { texto: 'Obrigado, Maria! Vamos dar baixa.' });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ status: 'ENVIADA', direcao: 'SAIDA', para: 'maria@cliente.com', lancamentoId: lanc1.id });
+
+    const resposta = caixa.enviados.at(-1)!;
+    expect(resposta.mensagem.assunto.startsWith('Re: NEXTAN: boleto')).toBe(true);
+    expect(resposta.mensagem.emRespostaA).toBe('<resp1@cliente.com>');
+    expect(resposta.mensagem.referencias).toContain(caixa.enviados[0].mensagem.idMensagem);
+    expect(resposta.mensagem.texto).toContain('> Já paguei ontem');
+    expect(resposta.bruto.toString()).toContain('In-Reply-To: <resp1@cliente.com>');
+
+    // Respondeu: o aviso some.
+    expect((await como(A).get('/mensagens/nao-lidas')).body.total).toBe(0);
+
+    // Cliente responde a resposta: continua ligado ao mesmo lançamento.
+    caixa.caixaDeEntrada.push(emailBruto({ de: 'maria@cliente.com', assunto: 'Re: Re: boleto', texto: 'Perfeito!', id: '<resp2@cliente.com>', emRespostaA: resposta.mensagem.idMensagem }));
+    expect((await como(A).post('/email/sincronizar')).body.registradas).toBe(1);
+    const [nova] = (await como(A).get('/mensagens/nao-lidas')).body.itens;
+    expect(nova.lancamentoId).toBe(lanc1.id);
+    expect((await como(A).post(`/mensagens/${nova.id}/lida`)).body).toEqual({ ok: true, marcada: true });
+    expect((await como(A).get('/mensagens/nao-lidas')).body.total).toBe(0);
+
+    const hist = (await como(A).get(`/mensagens?lancamentoId=${lanc1.id}`)).body;
+    expect(hist[0].texto).toBe('Perfeito!');
+    expect(hist.find((m: any) => m.texto?.startsWith('Obrigado')).autor).toBe('Admin A');
+  });
+
+  it('manda e-mail avulso para o cliente', async () => {
+    const r = await como(A).post('/mensagens', { pessoaId: clienteComEmail, assunto: 'Visita técnica', texto: 'Confirmamos a visita na sexta.' });
+    expect(r.status).toBe(201);
+    expect(r.body.para).toBe('maria@cliente.com, contas@cliente.com');
+    expect((await como(A).post('/mensagens', { pessoaId: clienteSemEmail, assunto: 'Oi', texto: 'x' })).status).toBe(400);
+  });
+
+  it('isola configuração e mensagens entre empresas', async () => {
+    expect((await como(B).get('/email/conta')).body).toEqual({});
+    expect((await como(B).get(`/mensagens?pessoaId=${clienteComEmail}`)).body).toEqual([]);
+    expect((await como(B).get('/mensagens/nao-lidas')).body.total).toBe(0);
+    const [m] = (await como(A).get(`/mensagens?lancamentoId=${lanc1.id}`)).body;
+    expect((await como(B).post(`/mensagens/${m.id}/responder`, { texto: 'invasão' })).status).toBe(404);
+    expect((await como(B).post(`/lancamentos/${lanc1.id}/enviar-email`)).status).toBe(404);
+    expect((await como(B).post('/email/sincronizar')).body).toEqual({ lidas: 0, registradas: 0 });
+  });
+});

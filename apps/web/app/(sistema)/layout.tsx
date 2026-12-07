@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { AvisosMensagens } from '@/components/AvisosMensagens';
 import { Logo } from '@/components/Logo';
 import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
@@ -19,6 +20,7 @@ const MENU = [
   { href: '/relatorios', rotulo: 'Relatórios' },
   { href: '/itens', rotulo: 'Produtos e serviços' },
   { href: '/configuracoes', rotulo: 'Contas bancárias', admin: true },
+  { href: '/email', rotulo: 'E-mail da empresa', admin: true },
   { href: '/usuarios', rotulo: 'Usuários', admin: true },
 ];
 
@@ -70,6 +72,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           </button>
           <span className="truncate px-2 text-sm font-medium text-slate-600">{sessao.empresa.nome}</span>
           <div className="flex items-center gap-3 text-sm">
+            <AvisosMensagens />
             <span className="flex items-center gap-2">
               <span className="fundo-marca flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white">
                 {sessao.usuario.nome.trim().charAt(0).toUpperCase()}

@@ -26,7 +26,11 @@ const base = z.object({
   ehCliente: z.boolean().default(true),
   ehFornecedor: z.boolean().default(false),
   email: z.email('E-mail inválido').optional().nullable(),
-  emailCobranca: z.email('E-mail de cobrança inválido').optional().nullable(),
+  /** Um ou mais e-mails que recebem os boletos, separados por ";" ou ",". */
+  emailCobranca: opcional(200).refine(
+    (v) => !v || v.split(/[;,]/).every((e) => !e.trim() || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.trim())),
+    'E-mail de cobrança inválido (separe vários com ;)',
+  ),
   telefone: digitos(13),
   whatsapp: digitos(13),
   whatsappOptin: z.boolean().optional(),

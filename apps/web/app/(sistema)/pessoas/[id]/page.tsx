@@ -2,6 +2,7 @@
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { Conversa } from '@/components/Conversa';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao } from '@/components/ui';
 import { api, formatarDocumento, somenteDigitos } from '@/lib/api';
 
@@ -119,6 +120,7 @@ function FormPessoa() {
   }
 
   return (
+    <div className="space-y-6">
     <form onSubmit={salvar} className="space-y-6">
       <Cabecalho titulo={novo ? 'Novo cadastro' : f.nomeFantasia || f.nome}>
         {!novo && f.situacao !== 'INATIVO' && (
@@ -164,7 +166,7 @@ function FormPessoa() {
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
         <h2 className="font-medium md:col-span-3">Contato</h2>
         <Campo rotulo="E-mail" type="email" {...txt('email')} />
-        <Campo rotulo="E-mail para cobrança" type="email" {...txt('emailCobranca')} />
+        <Campo rotulo="E-mail para cobrança (boletos)" placeholder="vários? separe com ;" {...txt('emailCobranca')} />
         <Campo rotulo="Telefone" {...txt('telefone')} />
         <Campo rotulo="WhatsApp" {...txt('whatsapp')} />
         <Selecao rotulo="Banco de cobrança" value={f.contaCobrancaId} onChange={(e) => set('contaCobrancaId', e.target.value)}>
@@ -207,6 +209,8 @@ function FormPessoa() {
         </label>
       </section>
     </form>
+    {!novo && <Conversa pessoaId={id} />}
+    </div>
   );
 }
 

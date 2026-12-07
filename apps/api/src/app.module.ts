@@ -41,6 +41,10 @@ import { RelatoriosController } from './relatorios/relatorios.controller';
 import { RelatoriosService } from './relatorios/relatorios.service';
 import { IndicesService } from './indices/indices.service';
 import { ReajusteService } from './contratos/reajuste.service';
+import { EmailController, LeituraEmails, MensagensController } from './email/email.controller';
+import { EmailService } from './email/email.service';
+import { TransporteEmail, TransporteReal, TransporteSimulado } from './email/transporte';
+import { BoletoEmailService } from './financeiro/boleto-email';
 import Anthropic from '@anthropic-ai/sdk';
 import { AssistenteController } from './assistente/assistente.controller';
 import { AssistenteService, CLIENTE_ANTHROPIC } from './assistente/assistente.service';
@@ -59,8 +63,12 @@ import { AssistenteService, CLIENTE_ANTHROPIC } from './assistente/assistente.se
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, RelatoriosController, AssistenteController],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController],
+  providers: [
+    { provide: APP_GUARD, useClass: AuthGuard },
+    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
+    { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
+    EmailService, BoletoEmailService, LeituraEmails,
     AssistenteService,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
   ],
