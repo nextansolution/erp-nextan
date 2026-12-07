@@ -2,14 +2,24 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Aviso, Botao, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
+import { Aviso, Botao, Cabecalho, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const somarDias = (d: string, n: number) => new Date(Date.parse(d + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00Z') - Date.parse(a + 'T12:00Z')) / 864e5);
+
+/** Cobrança cuida só do que precisa de ação: o que já venceu e o que vence logo. O resto fica em Contas a receber. */
+const FILTROS: Record<string, { rotulo: string; query: () => string }> = {
+  VENCIDAS: { rotulo: 'Vencidas', query: () => 'status=VENCIDO' },
+  SEMANA: { rotulo: 'Vencem em 7 dias', query: () => `status=ABERTO&de=${hoje()}&ate=${somarDias(hoje(), 7)}` },
+  MES: { rotulo: 'Vencem em 30 dias', query: () => `status=ABERTO&de=${hoje()}&ate=${somarDias(hoje(), 30)}` },
+};
 
 export default function Cobrancas() {
-  const [status, setStatus] = useState('ABERTO');
+  const [filtro, setFiltro] = useState('VENCIDAS');
+  const [resumo, setResumo] = useState({ vencido: '0', clientes: 0, semana: '0' });
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; soma: string; porPagina: number }>({ dados: [], total: 0, soma: '0', porPagina: 50 });
   const [contas, setContas] = useState<any[]>([]);
@@ -21,12 +31,22 @@ export default function Cobrancas() {
   // Vindo do relatório de inadimplência: mostra só as contas daquele cliente.
   const [pessoaId, setPessoaId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    setPessoaId(new URLSearchParams(window.location.search).get('pessoaId'));
+    const q = new URLSearchParams(window.location.search);
+    const f = q.get('filtro');
+    if (f && f in FILTROS) setFiltro(f);
+    setPessoaId(q.get('pessoaId'));
   }, []);
-  const carregar = () => api(`/lancamentos?tipo=RECEBER&status=${status}&pagina=${pagina}${pessoaId ? `&pessoaId=${pessoaId}` : ''}`).then(setRes);
+  const carregar = () => {
+    api(`/lancamentos?tipo=RECEBER&${FILTROS[filtro].query()}&pagina=${pagina}${pessoaId ? `&pessoaId=${pessoaId}` : ''}`).then(setRes);
+    Promise.all([
+      api('/lancamentos?tipo=RECEBER&status=VENCIDO&porPagina=1'),
+      api('/relatorios/inadimplencia'),
+      api(`/lancamentos?tipo=RECEBER&porPagina=1&${FILTROS.SEMANA.query()}`),
+    ]).then(([v, i, s]) => setResumo({ vencido: v.soma, clientes: i.clientes?.length ?? 0, semana: s.soma }));
+  };
   useEffect(() => {
     if (pessoaId !== undefined) carregar();
-  }, [status, pagina, pessoaId]);
+  }, [filtro, pagina, pessoaId]);
   useEffect(() => {
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
   }, []);
@@ -49,7 +69,7 @@ export default function Cobrancas() {
 
   return (
     <>
-      <Cabecalho titulo="Cobranças">
+      <Cabecalho titulo="Cobrança">
         {admin && (
           <Botao
             variante="secundario"
@@ -69,21 +89,41 @@ export default function Cobrancas() {
         )}
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
-      <div className="my-4 flex flex-wrap items-end justify-between gap-3">
-        <Selecao
-          rotulo="Mostrar"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPagina(1);
-          }}
-        >
-          <option value="ABERTO">Em aberto</option>
-          <option value="VENCIDO">Vencidas</option>
-          <option value="PAGO">Pagas</option>
-          <option value="CANCELADO">Canceladas</option>
-        </Selecao>
-        <div className="text-sm text-slate-600">
+      <div className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {[
+          { rotulo: 'Vencido', valor: formatarMoeda(resumo.vencido), cor: Number(resumo.vencido) > 0 ? 'text-red-700' : '' },
+          { rotulo: 'Clientes em atraso', valor: String(resumo.clientes), cor: '' },
+          { rotulo: 'Vence em 7 dias', valor: formatarMoeda(resumo.semana), cor: '' },
+        ].map((c) => (
+          <div key={c.rotulo} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm last:col-span-2 lg:last:col-span-1">
+            <div className="text-sm text-slate-500">{c.rotulo}</div>
+            <div className={`mt-1 text-lg font-bold md:text-xl ${c.cor}`}>{c.valor}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mb-4 text-sm text-slate-500">
+        Aqui ficam só as contas que precisam de cobrança. Para ver tudo o que a empresa tem a receber, use{' '}
+        <Link href="/receber" className="text-marca underline">
+          Contas a receber
+        </Link>
+        . Em breve: régua de cobrança automática por WhatsApp e e-mail.
+      </p>
+      <div className="-mx-4 mb-4 flex items-end justify-between gap-3 overflow-x-auto border-b border-slate-200 px-4 md:mx-0 md:px-0">
+        <div className="flex gap-1 md:gap-3">
+          {Object.entries(FILTROS).map(([k, f]) => (
+            <button
+              key={k}
+              onClick={() => {
+                setFiltro(k);
+                setPagina(1);
+              }}
+              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${filtro === k ? 'border-marca font-semibold text-marca' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+            >
+              {f.rotulo}
+            </button>
+          ))}
+        </div>
+        <div className="hidden shrink-0 pb-2 text-sm text-slate-600 sm:block">
           Total: <span className="font-semibold">{formatarMoeda(res.soma)}</span>
         </div>
       </div>
@@ -109,7 +149,9 @@ export default function Cobrancas() {
                   <td className="p-3">{l.descricao}</td>
                   <td className={`p-3 ${vencido ? 'font-medium text-red-700' : ''}`}>
                     {dataBr(l.vencimento)}
-                    {l.status === 'PAGO' && <div className="text-xs text-green-700">pago {dataBr(l.pagoEm)}</div>}
+                    <div className="text-xs">
+                      {vencido ? `${diasEntre(l.vencimento, hoje())} dia(s) de atraso` : l.vencimento === hoje() ? 'vence hoje' : `em ${diasEntre(hoje(), l.vencimento)} dia(s)`}
+                    </div>
                   </td>
                   <td className="p-3 text-right">{formatarMoeda(l.valorPago ?? l.valor)}</td>
                   <td className="p-3">
@@ -212,7 +254,7 @@ export default function Cobrancas() {
             {!res.dados.length && (
               <tr>
                 <td colSpan={6} className="p-6 text-center text-slate-500">
-                  Nada por aqui.
+                  {filtro === 'VENCIDAS' ? 'Nenhuma conta vencida. 🎉' : 'Nada vencendo neste período.'}
                 </td>
               </tr>
             )}

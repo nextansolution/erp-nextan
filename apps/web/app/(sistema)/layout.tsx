@@ -3,9 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BellRing,
   Bot,
   ChartColumn,
+  ChevronDown,
+  CircleDollarSign,
   FileText,
+  HandCoins,
   House,
   Landmark,
   LucideIcon,
@@ -14,7 +18,6 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  Receipt,
   ShoppingCart,
   UserCog,
   Users,
@@ -28,24 +31,36 @@ import { Logo } from '@/components/Logo';
 import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
 
-const MENU: { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean }[] = [
+type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean };
+type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
+
+const MENU: (Item | Grupo)[] = [
   { href: '/inicio', rotulo: 'Início', icone: House },
   { href: '/assistente', rotulo: 'Assistente', icone: Bot },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
-  { href: '/contratos', rotulo: 'Contratos', icone: FileText },
   { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
   { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
-  { href: '/cobrancas', rotulo: 'Cobranças', icone: Receipt },
-  { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
-  { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
-  { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
+  { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
+  {
+    grupo: 'Financeiro',
+    icone: CircleDollarSign,
+    itens: [
+      { href: '/contratos', rotulo: 'Contratos', icone: FileText },
+      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
+      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
+      { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
+      { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
+    ],
+  },
   { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
   { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
 ];
 
 /** Guarda neste navegador se o menu fica recolhido (só ícones) no computador. */
 const CHAVE_MENU = 'erp-nextan-menu-recolhido';
+/** Grupos do menu que o usuário fechou (abertos por padrão). */
+const CHAVE_GRUPOS = 'erp-nextan-menu-grupos-fechados';
 
 
 export default function LayoutSistema({ children }: { children: React.ReactNode }) {
@@ -54,12 +69,22 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
   const [recolhido, setRecolhido] = useState(false);
+  const [fechados, setFechados] = useState<string[]>([]);
 
   useEffect(() => {
     try {
       setRecolhido(localStorage.getItem(CHAVE_MENU) === '1');
+      setFechados(JSON.parse(localStorage.getItem(CHAVE_GRUPOS) ?? '[]'));
     } catch {}
   }, []);
+
+  function alternarGrupo(g: string) {
+    const novo = fechados.includes(g) ? fechados.filter((x) => x !== g) : [...fechados, g];
+    setFechados(novo);
+    try {
+      localStorage.setItem(CHAVE_GRUPOS, JSON.stringify(novo));
+    } catch {}
+  }
 
   function alternarRecolhido() {
     const novo = !recolhido;
@@ -76,6 +101,26 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   }, [router]);
 
   if (!sessao) return null;
+
+  const podeVer = (m: Item) => !m.admin || sessao.usuario.perfil === 'ADMIN';
+  const estaAtivo = (m: Item) => caminho.startsWith(m.base ?? m.href);
+  const link = (m: Item) => {
+    const ativo = estaAtivo(m);
+    const Icone = m.icone;
+    return (
+      <Link
+        key={m.href}
+        href={m.href}
+        onClick={() => setMenuAberto(false)}
+        title={recolhido ? m.rotulo : undefined}
+        aria-label={m.rotulo}
+        className={`flex items-center gap-3 rounded-lg px-3 py-3 text-base md:py-2 md:text-sm ${recolhido ? 'md:justify-center md:px-0' : ''} ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+      >
+        <Icone className="h-5 w-5 shrink-0" strokeWidth={ativo ? 2.25 : 1.75} aria-hidden />
+        <span className={recolhido ? 'md:hidden' : ''}>{m.rotulo}</span>
+      </Link>
+    );
+  };
 
   return (
     // --menu: largura do menu no computador; barras fixas no rodapé (ex.: assistente) usam para não ficar por baixo dele.
@@ -94,21 +139,31 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           )}
         </div>
         <nav className="flex-1 space-y-1 px-3">
-          {MENU.filter((m) => !m.admin || sessao.usuario.perfil === 'ADMIN').map((m) => {
-            const ativo = caminho.startsWith(m.base ?? m.href);
-            const Icone = m.icone;
+          {MENU.map((m) => {
+            if (!('grupo' in m)) return podeVer(m) && link(m);
+            const itens = m.itens.filter(podeVer);
+            if (!itens.length) return null;
+            const temAtivo = itens.some(estaAtivo);
+            // A tela aberta mantém o grupo dela visível, mesmo que tenha sido fechado.
+            const aberto = !fechados.includes(m.grupo) || temAtivo;
+            const IconeGrupo = m.icone;
             return (
-              <Link
-                key={m.href}
-                href={m.href}
-                onClick={() => setMenuAberto(false)}
-                title={recolhido ? m.rotulo : undefined}
-                aria-label={m.rotulo}
-                className={`flex items-center gap-3 rounded-lg px-3 py-3 text-base md:py-2 md:text-sm ${recolhido ? 'md:justify-center md:px-0' : ''} ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
-              >
-                <Icone className="h-5 w-5 shrink-0" strokeWidth={ativo ? 2.25 : 1.75} aria-hidden />
-                <span className={recolhido ? 'md:hidden' : ''}>{m.rotulo}</span>
-              </Link>
+              <div key={m.grupo} className="pt-2">
+                <button
+                  onClick={() => alternarGrupo(m.grupo)}
+                  aria-expanded={aberto}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-base text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:py-2 md:text-sm ${recolhido ? 'md:hidden' : ''}`}
+                >
+                  <IconeGrupo className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <span className="flex-1 text-left font-medium">{m.grupo}</span>
+                  <ChevronDown className={`h-4 w-4 transition-transform ${aberto ? 'rotate-180' : ''}`} aria-hidden />
+                </button>
+                {/* Menu recolhido: o grupo vira uma linha divisória e os ícones aparecem sempre. */}
+                {recolhido && <div className="mx-3 mb-1 hidden border-t border-slate-200 md:block" />}
+                <div className={`space-y-1 ${aberto ? '' : recolhido ? 'hidden md:block' : 'hidden'} ${recolhido ? 'md:ml-0 md:border-0 md:pl-0' : ''} ml-5 border-l border-slate-200 pl-2`}>
+                  {itens.map(link)}
+                </div>
+              </div>
             );
           })}
         </nav>
