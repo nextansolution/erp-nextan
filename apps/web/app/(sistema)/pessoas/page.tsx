@@ -6,10 +6,19 @@ import { Suspense, useEffect, useState } from 'react';
 import { BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
 import { api, formatarDocumento, formatarTelefone } from '@/lib/api';
 
+/** O mesmo cadastro pode ter vários papéis; cada aba lista um deles. */
+const PAPEIS = [
+  { papel: 'cliente', aba: 'Clientes', novo: 'Novo cliente' },
+  { papel: 'fornecedor', aba: 'Fornecedores', novo: 'Novo fornecedor' },
+  { papel: 'vendedor', aba: 'Vendedores', novo: 'Novo vendedor' },
+  { papel: 'tecnico', aba: 'Técnicos', novo: 'Novo técnico' },
+];
+
 function ListaPessoas() {
   const router = useRouter();
   const params = useSearchParams();
-  const papel = params.get('papel') === 'fornecedor' ? 'fornecedor' : 'cliente';
+  const papel = (PAPEIS.find((x) => x.papel === params.get('papel')) ?? PAPEIS[0]).papel;
+  const atual = PAPEIS.find((x) => x.papel === papel)!;
   /** Cadastro recém-salvo: aparece no topo, destacado. */
   const destaque = params.get('destaque');
   const [salvo, setSalvo] = useState<any | null>(null);
@@ -34,11 +43,12 @@ function ListaPessoas() {
 
   const aba = (p: string, rotulo: string) => (
     <button
+      key={p}
       onClick={() => {
         setPagina(1);
         router.push(`/pessoas?papel=${p}`);
       }}
-      className={`border-b-2 px-4 py-2 text-sm ${papel === p ? 'border-marca font-medium text-marca' : 'border-transparent text-slate-500'}`}
+      className={`shrink-0 border-b-2 px-4 py-2 text-sm ${papel === p ? 'border-marca font-medium text-marca' : 'border-transparent text-slate-500'}`}
     >
       {rotulo}
     </button>
@@ -46,12 +56,12 @@ function ListaPessoas() {
 
   return (
     <>
-      <Cabecalho titulo={papel === 'cliente' ? 'Clientes' : 'Fornecedores'}>
-        <BotaoLink href={`/pessoas/novo?papel=${papel}`}>Novo {papel}</BotaoLink>
+      <Cabecalho titulo={atual.aba}>
+        <BotaoLink href={`/pessoas/novo?papel=${papel}`}>{atual.novo}</BotaoLink>
       </Cabecalho>
-      <div className="mb-4 flex border-b">
-        {aba('cliente', 'Clientes')}
-        {aba('fornecedor', 'Fornecedores')}
+      {/* No celular as abas rolam de lado, sem quebrar a tela. */}
+      <div className="-mx-4 mb-4 flex overflow-x-auto border-b px-4 md:mx-0 md:px-0">
+        {PAPEIS.map((x) => aba(x.papel, x.aba))}
       </div>
       {salvo && (
         <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">

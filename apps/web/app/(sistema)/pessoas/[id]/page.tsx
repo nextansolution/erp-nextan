@@ -13,6 +13,8 @@ const VAZIO = {
   nomeFantasia: '',
   ehCliente: true,
   ehFornecedor: false,
+  ehVendedor: false,
+  ehTecnico: false,
   email: '',
   emailCobranca: '',
   telefone: '',
@@ -39,7 +41,13 @@ function FormPessoa() {
   const novo = id === 'novo';
   const papel = useSearchParams().get('papel');
   const router = useRouter();
-  const [f, setF] = useState<Form>({ ...VAZIO, ehCliente: papel !== 'fornecedor', ehFornecedor: papel === 'fornecedor' });
+  const [f, setF] = useState<Form>({
+    ...VAZIO,
+    ehCliente: !papel || papel === 'cliente',
+    ehFornecedor: papel === 'fornecedor',
+    ehVendedor: papel === 'vendedor',
+    ehTecnico: papel === 'tecnico',
+  });
   const [optinEm, setOptinEm] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
@@ -105,7 +113,9 @@ function FormPessoa() {
     try {
       const p = await api(novo ? '/pessoas' : `/pessoas/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
       // Volta para a lista, com o cadastro salvo em destaque no topo.
-      const lista = p.ehCliente ? 'cliente' : 'fornecedor';
+      // Fica na aba de onde veio, se o cadastro ainda tiver aquele papel.
+      const marcado: Record<string, boolean> = { cliente: p.ehCliente, fornecedor: p.ehFornecedor, vendedor: p.ehVendedor, tecnico: p.ehTecnico };
+      const lista = papel && marcado[papel] ? papel : (Object.keys(marcado).find((k) => marcado[k]) ?? 'cliente');
       router.push(`/pessoas?papel=${lista}&destaque=${p.id}`);
     } catch (e: any) {
       setErro(e.message);
@@ -158,9 +168,14 @@ function FormPessoa() {
         </Selecao>
         <Campo className="md:col-span-2" rotulo={f.tipoPessoa === 'PJ' ? 'Razão social' : 'Nome completo'} required {...txt('nome')} />
         <Campo className="md:col-span-2" rotulo="Nome fantasia" {...txt('nomeFantasia')} />
-        <div className="flex gap-6 md:col-span-4">
-          <Caixa rotulo="Cliente" marcado={f.ehCliente} onChange={(v) => set('ehCliente', v)} />
-          <Caixa rotulo="Fornecedor" marcado={f.ehFornecedor} onChange={(v) => set('ehFornecedor', v)} />
+        <div className="md:col-span-4">
+          <p className="mb-2 text-sm font-medium text-slate-700">Este cadastro é</p>
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-6">
+            <Caixa rotulo="Cliente" marcado={f.ehCliente} onChange={(v) => set('ehCliente', v)} />
+            <Caixa rotulo="Fornecedor" marcado={f.ehFornecedor} onChange={(v) => set('ehFornecedor', v)} />
+            <Caixa rotulo="Vendedor" marcado={f.ehVendedor} onChange={(v) => set('ehVendedor', v)} />
+            <Caixa rotulo="Técnico" marcado={f.ehTecnico} onChange={(v) => set('ehTecnico', v)} />
+          </div>
         </div>
         {campos.ehCliente && <span className="text-xs text-red-600 md:col-span-4">{campos.ehCliente}</span>}
       </section>

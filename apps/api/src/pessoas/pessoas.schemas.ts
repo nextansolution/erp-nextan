@@ -25,6 +25,8 @@ const base = z.object({
   nomeFantasia: opcional(200),
   ehCliente: z.boolean().default(true),
   ehFornecedor: z.boolean().default(false),
+  ehVendedor: z.boolean().default(false),
+  ehTecnico: z.boolean().default(false),
   email: z.email('E-mail inválido').optional().nullable(),
   /** Um ou mais e-mails que recebem os boletos, separados por ";" ou ",". */
   emailCobranca: opcional(200).refine(
@@ -61,9 +63,10 @@ const validarDocumento = (d: { tipoPessoa?: 'PF' | 'PJ'; documento?: string }, c
   const ok = d.tipoPessoa === 'PF' ? cpfValido(d.documento) : cnpjValido(d.documento);
   if (!ok) ctx.addIssue({ code: 'custom', path: ['documento'], message: d.tipoPessoa === 'PF' ? 'CPF inválido' : 'CNPJ inválido' });
 };
-const exigirPapel = (d: { ehCliente?: boolean; ehFornecedor?: boolean }, ctx: z.RefinementCtx) => {
-  if (d.ehCliente === false && d.ehFornecedor === false)
-    ctx.addIssue({ code: 'custom', path: ['ehCliente'], message: 'Marque cliente, fornecedor ou ambos' });
+type Papeis = { ehCliente?: boolean; ehFornecedor?: boolean; ehVendedor?: boolean; ehTecnico?: boolean };
+const exigirPapel = (d: Papeis, ctx: z.RefinementCtx) => {
+  if (d.ehCliente === false && d.ehFornecedor === false && d.ehVendedor === false && d.ehTecnico === false)
+    ctx.addIssue({ code: 'custom', path: ['ehCliente'], message: 'Marque pelo menos um: cliente, fornecedor, vendedor ou técnico' });
 };
 
 export const criarPessoaSchema = base.superRefine(validarDocumento).superRefine(exigirPapel);
@@ -79,7 +82,7 @@ export const alterarPessoaSchema = parcial(base)
 export type AlterarPessoa = z.infer<typeof alterarPessoaSchema>;
 
 export const filtroPessoasSchema = z.object({
-  papel: z.enum(['cliente', 'fornecedor']).optional(),
+  papel: z.enum(['cliente', 'fornecedor', 'vendedor', 'tecnico']).optional(),
   busca: z.string().trim().optional(),
   situacao: z.enum(['ATIVO', 'INATIVO', 'INADIMPLENTE']).optional(),
   pagina: z.coerce.number().int().min(1).default(1),

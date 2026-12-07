@@ -186,6 +186,8 @@ export class AssistenteService {
             documento: p.documento,
             cliente: p.ehCliente,
             fornecedor: p.ehFornecedor,
+            vendedor: p.ehVendedor,
+            tecnico: p.ehTecnico,
             situacao: p.situacao,
             email: p.email,
             telefone: p.telefone ?? p.celular ?? p.whatsapp,
