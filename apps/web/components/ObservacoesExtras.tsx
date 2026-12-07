@@ -17,7 +17,6 @@ export function ObservacoesExtras({
   if (!campos.length) return null;
   return (
     <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-2">
-      <h2 className="font-medium md:col-span-2">Observações</h2>
       {campos.map((c) => (
         <label key={c.id} className="block text-sm">
           <span className="mb-1 flex items-center gap-2 font-medium text-slate-700">
