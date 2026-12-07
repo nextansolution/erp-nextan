@@ -8,15 +8,15 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
       POSTGRES_DB: erp_nextan
-      APP_DB_PASSWORD: ${SERVICE_PASSWORD_APPDB}
+    # Sem script de inicialização montado: o papel erp_app é criado pela API ao migrar.
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/init-prod.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres -d erp_nextan']
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 60s
 
   api:
     build:
@@ -30,6 +30,8 @@ services:
       PORT: 3333
       DATABASE_URL: postgres://erp_app:${SERVICE_PASSWORD_APPDB}@postgres:5432/erp_nextan
       MIGRATION_DATABASE_URL: postgres://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/erp_nextan
+      # Senha do papel erp_app, criado/atualizado pela migração.
+      APP_DB_PASSWORD: ${SERVICE_PASSWORD_APPDB}
       JWT_SECRET: ${SERVICE_PASSWORD_64_JWT}
       JWT_EXPIRES_IN: 12h
       CHAVE_CRIPTOGRAFIA: ${SERVICE_PASSWORD_64_CRIPTO}
