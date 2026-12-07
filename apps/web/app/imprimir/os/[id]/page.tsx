@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
+import { observacoesImpressas } from '@/components/ObservacoesExtras';
 import { garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
@@ -23,7 +24,6 @@ export default function ImprimirOs() {
 
   if (!os || !empresa) return <p className="p-8 text-sm text-slate-500">Carregando…</p>;
   const informatica = empresa.segmento === 'INFORMATICA';
-  const temEquipamento = os.equipamento || os.marcaModelo || os.numeroSerie || os.acessorios;
   const fimGarantia = garantiaAte(os.garantiaDias, os.concluidaEm ?? os.previsao);
   const grupos = [
     { titulo: 'Serviços', itens: os.itens.filter((i: any) => i.tipo !== 'PRODUTO'), total: os.totalServicos },
@@ -74,13 +74,10 @@ export default function ImprimirOs() {
         </div>
       </section>
 
-      {temEquipamento && (
-        <section className="grid grid-cols-2 gap-x-4 gap-y-1 border-b py-4">
-          <div className="col-span-2 text-xs font-semibold uppercase text-slate-500">Equipamento</div>
-          {os.equipamento && <div>Equipamento: {os.equipamento}</div>}
-          {os.marcaModelo && <div>Marca/modelo: {os.marcaModelo}</div>}
-          {os.numeroSerie && <div>Nº de série: {os.numeroSerie}</div>}
-          {os.acessorios && <div>Acessórios: {os.acessorios}</div>}
+      {os.equipamento && (
+        <section className="border-b py-4">
+          <div className="text-xs font-semibold uppercase text-slate-500">Equipamentos</div>
+          <p className="mt-1 whitespace-pre-wrap">{os.equipamento}</p>
         </section>
       )}
 
@@ -92,6 +89,13 @@ export default function ImprimirOs() {
         <div className="text-xs font-semibold uppercase text-slate-500">{informatica ? 'Laudo técnico' : 'Serviço realizado'}</div>
         <p className="mt-1 min-h-12 whitespace-pre-wrap">{os.solucao || ' '}</p>
       </section>
+
+      {observacoesImpressas(empresa.camposObservacao, os.observacoesExtras, 'emOs').map((o) => (
+        <section key={o.rotulo} className="border-t py-3">
+          <div className="text-xs font-semibold uppercase text-slate-500">{o.rotulo}</div>
+          <p className="mt-1 whitespace-pre-wrap">{o.texto}</p>
+        </section>
+      ))}
 
       {grupos.length > 0 && (
         <section className="py-4">

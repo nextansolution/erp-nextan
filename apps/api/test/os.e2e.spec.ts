@@ -148,6 +148,12 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect(e.status).toBe(200);
     expect(e.body.segmento).toBe('INFORMATICA');
     expect((await como(tokenTecnico).patch('/empresa', { segmento: 'GERAL' })).status).toBe(403);
+    // Observações criadas pela empresa (Configurações).
+    const obs = await como(A).patch('/empresa', { camposObservacao: [{ id: 'senha', rotulo: 'Senha do equipamento', emOs: true, emPedido: false, imprimir: false }] });
+    expect(obs.status).toBe(200);
+    expect(obs.body.camposObservacao).toHaveLength(1);
+    const repetida = await como(A).patch('/empresa', { camposObservacao: [{ id: 'a', rotulo: 'X' }, { id: 'b', rotulo: 'x' }] });
+    expect(repetida.status).toBe(400);
     expect((await como(A).patch('/empresa', { segmento: 'PADARIA' })).status).toBe(400);
 
     const peca = (await como(A).post('/itens', { codigo: 'SSD', descricao: 'SSD 480 GB', tipo: 'PRODUTO', preco: '250,00' })).body.id;
@@ -156,10 +162,8 @@ describe('ERP NEXTAN, ordens de serviço', () => {
       dataAbertura: '2026-12-01',
       previsao: '2026-12-05',
       solicitacao: 'Notebook não liga',
-      equipamento: 'Notebook',
-      marcaModelo: 'Dell Inspiron 15',
-      numeroSerie: 'ABC123',
-      acessorios: 'Carregador',
+      equipamento: 'Notebook Dell Inspiron 15, série ABC123, com carregador',
+      observacoesExtras: { senha: '1234', vazio: '  ' },
       condicaoPagamento: 'À vista no Pix',
       observacoes: 'Cliente pediu desconto',
       itens: [
@@ -172,8 +176,8 @@ describe('ERP NEXTAN, ordens de serviço', () => {
       dataAbertura: '2026-12-01',
       previsao: '2026-12-05',
       garantiaDias: 90,
-      equipamento: 'Notebook',
-      numeroSerie: 'ABC123',
+      equipamento: 'Notebook Dell Inspiron 15, série ABC123, com carregador',
+      observacoesExtras: { senha: '1234' },
       condicaoPagamento: 'À vista no Pix',
       totalServicos: '150.00',
       totalProdutos: '500.00',

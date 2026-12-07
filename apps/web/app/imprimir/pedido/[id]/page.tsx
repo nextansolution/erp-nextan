@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
+import { observacoesImpressas } from '@/components/ObservacoesExtras';
 
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
 
@@ -96,6 +97,13 @@ export default function ImprimirPedido() {
           <div className="text-base font-bold">Total: {formatarMoeda(p.total)}</div>
         </div>
       </section>
+
+      {observacoesImpressas(empresa.camposObservacao, p.observacoesExtras, 'emPedido').map((o) => (
+        <section key={o.rotulo} className="border-t py-3">
+          <div className="text-xs font-semibold uppercase text-slate-500">{o.rotulo}</div>
+          <p className="mt-1 whitespace-pre-wrap">{o.texto}</p>
+        </section>
+      ))}
 
       {p.observacoes && (
         <section className="border-t py-4">

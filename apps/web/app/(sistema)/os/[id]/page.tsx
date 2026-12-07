@@ -5,9 +5,10 @@ import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { EscolherCliente } from '@/components/EscolherCliente';
 import { FotosOs } from '@/components/FotosOs';
+import { ObservacoesExtras } from '@/components/ObservacoesExtras';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
-import { CONDICOES_PAGAMENTO, EQUIPAMENTOS, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
+import { CampoObservacao, CONDICOES_PAGAMENTO, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const CLASSE_TEXTO = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 disabled:bg-slate-50';
@@ -74,9 +75,7 @@ export default function FormOs() {
     condicaoPagamento: '',
     garantiaDias: '',
     equipamento: '',
-    marcaModelo: '',
-    numeroSerie: '',
-    acessorios: '',
+    observacoesExtras: {},
     desconto: '0,00',
     observacoes: '',
   });
@@ -108,9 +107,7 @@ export default function FormOs() {
       condicaoPagamento: o.condicaoPagamento ?? '',
       garantiaDias: o.garantiaDias ?? '',
       equipamento: o.equipamento ?? '',
-      marcaModelo: o.marcaModelo ?? '',
-      numeroSerie: o.numeroSerie ?? '',
-      acessorios: o.acessorios ?? '',
+      observacoesExtras: o.observacoesExtras ?? {},
       desconto: Number(o.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
       observacoes: o.observacoes ?? '',
     });
@@ -138,6 +135,7 @@ export default function FormOs() {
 
   const travado = !!os && ['FATURADA', 'CANCELADA'].includes(os.status);
   const informatica = empresa?.segmento === 'INFORMATICA';
+  const camposObs: CampoObservacao[] = (empresa?.camposObservacao ?? []).filter((c: CampoObservacao) => c.emOs);
   const totalServicos = totalItens(servicos);
   const totalProdutos = totalItens(produtos);
   const total = totalServicos + totalProdutos - num(f.desconto);
@@ -161,9 +159,7 @@ export default function FormOs() {
         condicaoPagamento: f.condicaoPagamento,
         garantiaDias: f.garantiaDias === '' ? null : Number(f.garantiaDias),
         equipamento: f.equipamento,
-        marcaModelo: f.marcaModelo,
-        numeroSerie: f.numeroSerie,
-        acessorios: f.acessorios,
+        observacoesExtras: f.observacoesExtras,
         desconto: f.desconto || '0',
         observacoes: f.observacoes,
         itens: [...servicos.map((i) => ({ ...i, tipo: 'SERVICO' })), ...produtos.map((i) => ({ ...i, tipo: 'PRODUTO' }))].filter((i) => i.descricao.trim()),
@@ -333,17 +329,16 @@ export default function FormOs() {
       </section>
 
       {informatica && (
-        <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
-          <h2 className="font-medium md:col-span-4">Equipamento</h2>
-          <Campo rotulo="Qual equipamento" list="lista-equipamentos" placeholder="Ex.: Notebook" disabled={travado} value={f.equipamento} onChange={(e) => set('equipamento', e.target.value)} />
-          <datalist id="lista-equipamentos">
-            {EQUIPAMENTOS.map((e) => (
-              <option key={e} value={e} />
-            ))}
-          </datalist>
-          <Campo rotulo="Marca / modelo" placeholder="Ex.: Dell Inspiron 15" disabled={travado} value={f.marcaModelo} onChange={(e) => set('marcaModelo', e.target.value)} />
-          <Campo rotulo="Nº de série" disabled={travado} value={f.numeroSerie} onChange={(e) => set('numeroSerie', e.target.value)} />
-          <Campo rotulo="Acessórios deixados" placeholder="Ex.: carregador, mochila" disabled={travado} value={f.acessorios} onChange={(e) => set('acessorios', e.target.value)} />
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <Texto
+            rotulo="Equipamentos"
+            placeholder="Ex.: Notebook Dell Inspiron 15, nº de série 7HX2KQ3, com carregador"
+            linhas={3}
+            disabled={travado}
+            valor={f.equipamento}
+            aoMudar={(v) => set('equipamento', v)}
+            erro={campos.equipamento}
+          />
         </section>
       )}
 
@@ -365,6 +360,8 @@ export default function FormOs() {
           aoMudar={(v) => set('solucao', v)}
         />
       </section>
+
+      <ObservacoesExtras campos={camposObs} valores={f.observacoesExtras} aoMudar={(v) => set('observacoesExtras', v)} travado={travado} />
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="mb-3 font-medium">Serviços</h2>

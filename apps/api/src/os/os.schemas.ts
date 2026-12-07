@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { observacoesExtrasSchema } from '../common/observacoes';
 import { decimal } from '../contratos/contratos.schemas';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
@@ -32,10 +33,8 @@ const campos = {
   previsao: dataIso.nullable().optional(),
   condicaoPagamento: texto(200),
   garantiaDias: z.number().int('Garantia em dias inteiros').min(0, 'Garantia não pode ser negativa').max(3650, 'Garantia de até 10 anos').nullable().optional(),
-  equipamento: texto(200),
-  marcaModelo: texto(200),
-  numeroSerie: texto(100),
-  acessorios: texto(500),
+  equipamento: texto(2000),
+  observacoesExtras: observacoesExtrasSchema.optional(),
   desconto: decimal(2),
   /** Só a equipe vê: nunca sai na impressão. */
   observacoes: texto(5000),

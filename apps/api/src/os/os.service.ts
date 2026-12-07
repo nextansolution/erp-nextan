@@ -47,7 +47,7 @@ export class OsService {
       if (f.busca) {
         const t = `%${f.busca}%`;
         const n = Number(f.busca.replace(/\D/g, ''));
-        conds.push(or(ilike(ordensServico.solicitacao, t), ilike(ordensServico.equipamento, t), ilike(ordensServico.numeroSerie, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t), ...(n ? [eq(ordensServico.numero, n)] : []))!);
+        conds.push(or(ilike(ordensServico.solicitacao, t), ilike(ordensServico.equipamento, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t), ...(n ? [eq(ordensServico.numero, n)] : []))!);
       }
       const where = conds.length ? and(...conds) : undefined;
       const [{ total }] = await tx.select({ total: count() }).from(ordensServico).innerJoin(pessoas, eq(pessoas.id, ordensServico.clienteId)).where(where);

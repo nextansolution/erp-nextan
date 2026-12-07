@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { observacoesExtrasSchema } from '../common/observacoes';
 import { decimal } from '../contratos/contratos.schemas';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
@@ -27,6 +28,7 @@ const campos = {
   desconto: decimal(2),
   frete: decimal(2),
   observacoes: texto(5000),
+  observacoesExtras: observacoesExtrasSchema.optional(),
   itens: z.array(itemPedidoSchema).min(1, 'Inclua pelo menos um item').max(200),
 };
 

@@ -65,6 +65,7 @@ describe('ERP NEXTAN, pedidos de venda', () => {
       condicaoPagamento: '2x no boleto',
       desconto: '20,00',
       frete: 15,
+      observacoesExtras: { 'prazo-instalacao': 'Instalar até sexta' },
       itens: [
         { itemId: produto, descricao: 'Roteador', quantidade: 2, valorUnitario: 250 },
         { descricao: 'Instalação', valorUnitario: '80,00' },
@@ -77,6 +78,7 @@ describe('ERP NEXTAN, pedidos de venda', () => {
     expect(p1.subtotal).toBe('580.00');
     expect(p1.total).toBe('575.00');
     expect(p1.vendedor.nome).toBe('Vendedor');
+    expect(p1.observacoesExtras).toEqual({ 'prazo-instalacao': 'Instalar até sexta' });
     const lista = (await como(A).get('/pedidos?busca=maria')).body;
     expect(lista.total).toBe(1);
     expect(lista.dados[0].total).toBe('575.00');
