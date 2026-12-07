@@ -1,0 +1,59 @@
+# Ambiente de testes/produção no Coolify (Build Pack: Docker Compose, arquivo docker-compose.prod.yml).
+# As variáveis SERVICE_* são geradas pelo próprio Coolify: nenhuma senha fica no repositório.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      POSTGRES_DB: erp_nextan
+      APP_DB_PASSWORD: ${SERVICE_PASSWORD_APPDB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-prod.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d erp_nextan']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3333
+      DATABASE_URL: postgres://erp_app:${SERVICE_PASSWORD_APPDB}@postgres:5432/erp_nextan
+      MIGRATION_DATABASE_URL: postgres://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/erp_nextan
+      JWT_SECRET: ${SERVICE_PASSWORD_64_JWT}
+      JWT_EXPIRES_IN: 12h
+      CHAVE_CRIPTOGRAFIA: ${SERVICE_PASSWORD_64_CRIPTO}
+      PERMITIR_CADASTRO: ${PERMITIR_CADASTRO:-true}
+      ROTINAS_DESLIGADAS: ${ROTINAS_DESLIGADAS:-false}
+      CORS_ORIGIN: ${SERVICE_FQDN_WEB}
+      # E-mail da empresa: a caixa SMTP/IMAP é cadastrada na tela "E-mail da empresa".
+      EMAIL_SIMULADO: ${EMAIL_SIMULADO:-false}
+      EMAIL_LEITURA_SEGUNDOS: ${EMAIL_LEITURA_SEGUNDOS:-120}
+      # Assistente (Claude): cole a chave da API da Anthropic nas variáveis do Coolify. Vazia = assistente desligado.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODELO: ${ANTHROPIC_MODELO:-claude-opus-5-5}
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        API_URL: http://api:3333
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      SERVICE_FQDN_WEB_3000: ''
+
+volumes:
+  pgdata:

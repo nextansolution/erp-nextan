@@ -10,18 +10,20 @@ import { lerSessao, sair, Sessao } from '@/lib/api';
 
 const MENU = [
   { href: '/inicio', rotulo: 'Início' },
+  { href: '/assistente', rotulo: 'Assistente' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', base: '/pessoas' },
   { href: '/contratos', rotulo: 'Contratos' },
   { href: '/os', rotulo: 'Ordens de serviço' },
   { href: '/pedidos', rotulo: 'Pedidos de venda' },
   { href: '/cobrancas', rotulo: 'Cobranças' },
   { href: '/pagar', rotulo: 'Contas a pagar' },
+  { href: '/relatorios', rotulo: 'Relatórios' },
   { href: '/itens', rotulo: 'Produtos e serviços' },
   { href: '/configuracoes', rotulo: 'Contas bancárias', admin: true },
   { href: '/email', rotulo: 'E-mail da empresa', admin: true },
   { href: '/usuarios', rotulo: 'Usuários', admin: true },
 ];
-// Próxima fase: Relatórios.
+
 
 export default function LayoutSistema({ children }: { children: React.ReactNode }) {
   const router = useRouter();

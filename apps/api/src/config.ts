@@ -14,6 +14,9 @@ export const config = {
   emailSimulado: process.env.EMAIL_SIMULADO === 'true',
   /** De quantos em quantos segundos o ERP lê a caixa de entrada atrás de respostas. */
   emailLeituraSegundos: Number(process.env.EMAIL_LEITURA_SEGUNDOS ?? 120),
+  /** Assistente (Claude). Sem chave, o assistente fica desligado e o resto do ERP funciona normalmente. */
+  anthropicChave: process.env.ANTHROPIC_API_KEY ?? '',
+  anthropicModelo: process.env.ANTHROPIC_MODELO ?? 'claude-opus-5-5',
 };
 
 if (process.env.NODE_ENV === 'production' && config.jwtSegredo.startsWith('troque')) {

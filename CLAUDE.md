@@ -14,5 +14,6 @@
 - E-mail sai sempre por `EmailService.enviar` (caixa SMTP/IMAP da empresa em `contas_email`) e fica em `mensagens`. Respostas só entram se costurarem numa conversa do ERP. HTML recebido nunca é exibido, só o texto.
 - WhatsApp só pela Cloud API oficial da Meta, e só para clientes com opt-in (`pessoas.whatsapp_optin_em`).
 - Recursos de IA (API da Anthropic) nunca emitem cobrança, pagam conta ou enviam mensagem sem confirmação humana.
+  - Assistente (`apps/api/src/assistente`): ferramentas de consulta rodam dentro de `comEmpresa`; ações são ferramentas `propor_*` que só devolvem a requisição para a tela, e o usuário confirma pela rota normal com o perfil dele.
 - Testes: `pnpm --filter api test` (Postgres real em `erp_nextan_test`). Rode antes de cada commit.
 - Migrações: altere `apps/api/src/db/schema.ts`, rode `npx drizzle-kit generate --name <nome>` em `apps/api`, revise o SQL.
