@@ -71,6 +71,13 @@
       "when": 1796677755241,
       "tag": "0009_pessoa_sem_documento",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796678290444,
+      "tag": "0010_os_completa",
+      "breakpoints": true
     }
   ]
 }

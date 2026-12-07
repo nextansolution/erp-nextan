@@ -31,6 +31,7 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
     post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
     patch: (url: string, corpo: object) => http.patch(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    delete: (url: string) => http.delete(`/api${url}`).set('Authorization', `Bearer ${token}`),
   });
 
   beforeAll(async () => {
@@ -141,5 +142,71 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect((await como(B).get(`/ordens-servico/${os1.id}`)).status).toBe(404);
     expect((await como(B).post(`/ordens-servico/${os1.id}/status`, { status: 'CANCELADA' })).status).toBe(404);
     expect((await como(B).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Teste' })).status).toBe(400);
+  });
+  it('OS de informática: tipo da empresa, garantia padrão, datas, equipamento e totais por tipo', async () => {
+    const e = await como(A).patch('/empresa', { segmento: 'INFORMATICA', garantiaPadraoDias: 90 });
+    expect(e.status).toBe(200);
+    expect(e.body.segmento).toBe('INFORMATICA');
+    expect((await como(tokenTecnico).patch('/empresa', { segmento: 'GERAL' })).status).toBe(403);
+    expect((await como(A).patch('/empresa', { segmento: 'PADARIA' })).status).toBe(400);
+
+    const peca = (await como(A).post('/itens', { codigo: 'SSD', descricao: 'SSD 480 GB', tipo: 'PRODUTO', preco: '250,00' })).body.id;
+    const r = await como(tokenTecnico).post('/ordens-servico', {
+      clienteId: cliente,
+      dataAbertura: '2026-12-01',
+      previsao: '2026-12-05',
+      solicitacao: 'Notebook não liga',
+      equipamento: 'Notebook',
+      marcaModelo: 'Dell Inspiron 15',
+      numeroSerie: 'ABC123',
+      acessorios: 'Carregador',
+      condicaoPagamento: 'À vista no Pix',
+      observacoes: 'Cliente pediu desconto',
+      itens: [
+        { itemId: servico, tipo: 'SERVICO', descricao: 'Visita técnica', valorUnitario: '150' },
+        { itemId: peca, tipo: 'PRODUTO', descricao: 'SSD 480 GB', quantidade: '2', valorUnitario: '250' },
+      ],
+    });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({
+      dataAbertura: '2026-12-01',
+      previsao: '2026-12-05',
+      garantiaDias: 90,
+      equipamento: 'Notebook',
+      numeroSerie: 'ABC123',
+      condicaoPagamento: 'À vista no Pix',
+      totalServicos: '150.00',
+      totalProdutos: '500.00',
+      total: '650.00',
+      anexos: [],
+    });
+    // Data da OS e garantia podem ser mudadas; busca acha pelo número de série.
+    const alt = await como(tokenTecnico).patch(`/ordens-servico/${r.body.id}`, { dataAbertura: '2026-11-30', garantiaDias: null, solucao: 'Troca do SSD' });
+    expect(alt.body).toMatchObject({ dataAbertura: '2026-11-30', garantiaDias: null, solucao: 'Troca do SSD' });
+    expect((await como(tokenTecnico).patch(`/ordens-servico/${r.body.id}`, { garantiaDias: -1 })).status).toBe(400);
+    expect((await como(A).get('/ordens-servico?busca=abc123')).body.dados[0].id).toBe(r.body.id);
+    await como(A).patch('/empresa', { segmento: 'GERAL', garantiaPadraoDias: null });
+  });
+
+  it('anexa, mostra e remove fotos da OS só da própria empresa', async () => {
+    const os = (await como(A).get('/ordens-servico?busca=abc123')).body.dados[0];
+    // PNG de 1x1 pixel.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const a = await como(tokenTecnico).post(`/ordens-servico/${os.id}/anexos`, { nome: 'chegada.png', conteudoBase64: `data:image/png;base64,${png}` });
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ nome: 'chegada.png', tipoConteudo: 'image/png' });
+    expect((await como(A).get(`/ordens-servico/${os.id}`)).body.anexos).toHaveLength(1);
+    const img = await como(A).get(`/ordens-servico/${os.id}/anexos/${a.body.id}`);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    expect(Buffer.from(img.body).toString('base64')).toBe(png);
+    // Arquivo que não é imagem é recusado, mesmo com nome de imagem.
+    const falso = await como(A).post(`/ordens-servico/${os.id}/anexos`, { nome: 'x.png', conteudoBase64: Buffer.from('<script>').toString('base64') });
+    expect(falso.status).toBe(400);
+    // Outra empresa não vê nem apaga.
+    expect((await como(B).get(`/ordens-servico/${os.id}/anexos/${a.body.id}`)).status).toBe(404);
+    expect((await como(B).delete(`/ordens-servico/${os.id}/anexos/${a.body.id}`)).status).toBe(404);
+    expect((await como(tokenTecnico).delete(`/ordens-servico/${os.id}/anexos/${a.body.id}`)).status).toBe(200);
+    expect((await como(A).get(`/ordens-servico/${os.id}`)).body.anexos).toHaveLength(0);
   });
 });

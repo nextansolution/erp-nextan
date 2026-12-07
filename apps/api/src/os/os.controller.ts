@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
-import { AlterarOs, alterarOsSchema, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
+import { AlterarOs, alterarOsSchema, anexoSchema, NovoAnexo, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
 import { OsService } from './os.service';
 
 @Controller('ordens-servico')
@@ -47,5 +48,30 @@ export class OsController {
   @Perfis('FINANCEIRO')
   faturar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(faturarSchema)) d: Faturar) {
     return this.service.faturar(u, id, d);
+  }
+
+  /** Fotos da OS: quem pode alterar a OS pode anexar e remover; todos veem. */
+  @Post(':id/anexos')
+  @Perfis('OPERACIONAL', 'FINANCEIRO')
+  anexar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(anexoSchema)) d: NovoAnexo) {
+    return this.service.adicionarAnexo(u, id, d);
+  }
+
+  @Get(':id/anexos/:anexoId')
+  async anexo(
+    @Usuario() u: UsuarioLogado,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('anexoId', ParseUUIDPipe) anexoId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const a = await this.service.obterAnexo(u, id, anexoId);
+    res.set({ 'Content-Type': a.tipoConteudo, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    return new StreamableFile(a.conteudo);
+  }
+
+  @Delete(':id/anexos/:anexoId')
+  @Perfis('OPERACIONAL', 'FINANCEIRO')
+  removerAnexo(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Param('anexoId', ParseUUIDPipe) anexoId: string) {
+    return this.service.removerAnexo(u, id, anexoId);
   }
 }

@@ -12,6 +12,8 @@ const alterarEmpresaSchema = z.object({
   nomeFantasia: z.string().trim().max(200).nullable().optional(),
   email: z.email().nullable().optional(),
   telefone: z.string().max(20).nullable().optional(),
+  segmento: z.enum(['GERAL', 'INFORMATICA'], 'Escolha o tipo de empresa').optional(),
+  garantiaPadraoDias: z.number().int('Garantia em dias inteiros').min(0).max(3650).nullable().optional(),
 });
 
 /** Dados da própria empresa (o CNPJ não muda depois do cadastro). */

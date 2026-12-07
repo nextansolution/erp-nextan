@@ -59,6 +59,14 @@ export async function api<T = any>(caminho: string, opcoes: { metodo?: string; c
   return dados as T;
 }
 
+/** Baixa um arquivo protegido (ex.: foto da OS) e devolve um endereço local para <img>. */
+export async function apiArquivo(caminho: string): Promise<string> {
+  const sessao = lerSessao();
+  const r = await fetch(`/api${caminho}`, { headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {} });
+  if (!r.ok) throw new ErroApi('Não foi possível abrir o arquivo', r.status);
+  return URL.createObjectURL(await r.blob());
+}
+
 export const somenteDigitos = (v: string) => (v ?? '').replace(/\D/g, '');
 
 export function formatarDocumento(v?: string | null) {
