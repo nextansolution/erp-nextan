@@ -8,6 +8,10 @@ export const config = {
   permitirCadastro: (process.env.PERMITIR_CADASTRO ?? 'true') === 'true',
   corsOrigem: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
   brasilApiUrl: process.env.BRASILAPI_URL ?? 'https://brasilapi.com.br/api',
+  /** Consultas de reserva, usadas quando a BrasilAPI falha ou bloqueia o servidor. */
+  cnpjaUrl: process.env.CNPJA_URL ?? 'https://open.cnpja.com',
+  cnpjWsUrl: process.env.CNPJWS_URL ?? 'https://publica.cnpj.ws',
+  viaCepUrl: process.env.VIACEP_URL ?? 'https://viacep.com.br/ws',
   /** Séries temporais do Banco Central (IPCA = 433, IGP-M = 189). */
   bcbUrl: process.env.BCB_URL ?? 'https://api.bcb.gov.br/dados/serie',
   /** Não envia nem lê e-mail de verdade: guarda em memória (desenvolvimento e testes). */
