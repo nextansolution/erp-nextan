@@ -3,10 +3,11 @@
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
+import { ObservacoesExtras } from '@/components/ObservacoesExtras';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
-import { STATUS_PEDIDO } from '@/lib/os';
+import { CampoObservacao, STATUS_PEDIDO } from '@/lib/os';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const daquiA = (dias: number) => {
@@ -25,13 +26,14 @@ export default function FormPedido() {
   const pode = perfil !== 'LEITURA';
   const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
 
-  const [f, setF] = useState<any>({ clienteId: '', vendedorId: '', validade: daquiA(15), previsaoEntrega: '', condicaoPagamento: '', desconto: '0,00', frete: '0,00', observacoes: '' });
+  const [f, setF] = useState<any>({ clienteId: '', vendedorId: '', validade: daquiA(15), previsaoEntrega: '', condicaoPagamento: '', desconto: '0,00', frete: '0,00', observacoes: '', observacoesExtras: {} });
   const [itens, setItens] = useState<ItemLinha[]>([{ ...LINHA_VAZIA }]);
   const [pedido, setPedido] = useState<any>(null);
   const [clientes, setClientes] = useState<any[]>([]);
   const [vendedores, setVendedores] = useState<any[]>([]);
   const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
+  const [camposObs, setCamposObs] = useState<CampoObservacao[]>([]);
   const [fat, setFat] = useState<any>(null);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
@@ -49,6 +51,7 @@ export default function FormPedido() {
       desconto: moedaBr(p.desconto),
       frete: moedaBr(p.frete),
       observacoes: p.observacoes ?? '',
+      observacoesExtras: p.observacoesExtras ?? {},
     });
     setItens(p.itens.map((i: any) => ({ itemId: i.itemId, descricao: i.descricao, quantidade: Number(i.quantidade).toLocaleString('pt-BR'), valorUnitario: moedaBr(i.valorUnitario) })));
   };
@@ -57,6 +60,7 @@ export default function FormPedido() {
     api('/pedidos/vendedores').then(setVendedores);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+    api('/empresa').then((e) => setCamposObs((e.camposObservacao ?? []).filter((c: CampoObservacao) => c.emPedido)));
     if (!novo) api(`/pedidos/${id}`).then(aplicar);
     else setF((x: any) => ({ ...x, vendedorId: lerSessao()?.usuario.id ?? '' }));
   }, [id, novo]);
@@ -80,6 +84,7 @@ export default function FormPedido() {
         desconto: f.desconto || '0',
         frete: f.frete || '0',
         observacoes: f.observacoes,
+        observacoesExtras: f.observacoesExtras,
         itens: itens.filter((i) => i.descricao.trim()),
       };
       if (novo) {
@@ -299,6 +304,8 @@ export default function FormPedido() {
           </ul>
         </section>
       )}
+
+      <ObservacoesExtras campos={camposObs} valores={f.observacoesExtras} aoMudar={(v) => set('observacoesExtras', v)} travado={travado} />
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
         <Campo rotulo="Observações (saem na impressão)" disabled={travado} value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} />

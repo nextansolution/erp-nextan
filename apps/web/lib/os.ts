@@ -20,7 +20,7 @@ export const SEGMENTOS: Record<string, { rotulo: string; efeito: string }> = {
   GERAL: { rotulo: 'Geral (serviços e vendas)', efeito: 'A OS mostra solicitação do cliente, serviço realizado, itens, datas, garantia e pagamento.' },
   INFORMATICA: {
     rotulo: 'Informática / assistência técnica',
-    efeito: 'A OS ganha os campos do equipamento (qual é, marca/modelo, nº de série, acessórios), problema relatado e laudo técnico.',
+    efeito: 'A OS ganha o campo Equipamentos, problema relatado e laudo técnico.',
   },
 };
 
@@ -35,3 +35,6 @@ export function garantiaAte(dias: number | null | undefined, base?: string | nul
   d.setDate(d.getDate() + Number(dias));
   return d.toLocaleDateString('pt-BR');
 }
+
+/** Observação criada pela empresa em Configurações. */
+export type CampoObservacao = { id: string; rotulo: string; emOs: boolean; emPedido: boolean; imprimir: boolean };

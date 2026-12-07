@@ -16,9 +16,12 @@ import {
   LucideIcon,
   Mail,
   Menu,
+  NotebookPen,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
+  Settings,
   ShoppingCart,
   UserCog,
   Users,
@@ -51,12 +54,20 @@ const MENU: (Item | Grupo)[] = [
       { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
       { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
       { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
-      { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
+      { href: '/contas-bancarias', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
     ],
   },
-  { href: '/empresa', rotulo: 'Dados da empresa', icone: Building2, admin: true },
-  { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
-  { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
+  {
+    grupo: 'Configurações',
+    icone: Settings,
+    itens: [
+      { href: '/empresa', rotulo: 'Dados da empresa', icone: Building2, admin: true },
+      { href: '/observacoes', rotulo: 'Observações', icone: NotebookPen, admin: true },
+      { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
+      { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
+      { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
+    ],
+  },
 ];
 
 /** Guarda neste navegador se o menu fica recolhido (só ícones) no computador. */

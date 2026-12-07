@@ -1,0 +1,99 @@
+'use client';
+
+import Link from 'next/link';
+import { Bot, FileText, Landmark, LucideIcon, Mail, MessageCircle, Search } from 'lucide-react';
+import { ReactNode, useEffect, useState } from 'react';
+import { Cabecalho, Selo } from '@/components/ui';
+import { api } from '@/lib/api';
+
+type Estado = { texto: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul' };
+const LIGADO: Estado = { texto: 'Ligado', cor: 'verde' };
+const PENDENTE: Estado = { texto: 'Falta configurar', cor: 'vermelho' };
+const EM_BREVE: Estado = { texto: 'Em breve', cor: 'cinza' };
+const NOMES_BANCO: Record<string, string> = { CORA: 'Cora', C6: 'C6 Bank', SIMULADO: 'Simulado (testes)', MANUAL: 'Manual' };
+
+function Cartao({ icone: Icone, titulo, estado, children, href, acao }: { icone: LucideIcon; titulo: string; estado?: Estado; children: ReactNode; href?: string; acao?: string }) {
+  return (
+    <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <span className="rounded-lg bg-marca-clara p-2 text-marca">
+            <Icone className="h-5 w-5" aria-hidden />
+          </span>
+          <h2 className="font-medium">{titulo}</h2>
+        </div>
+        <span className="shrink-0 whitespace-nowrap">{estado ? <Selo texto={estado.texto} cor={estado.cor} /> : <span className="text-xs text-slate-400">verificando…</span>}</span>
+      </div>
+      <div className="mt-3 flex-1 text-sm text-slate-600">{children}</div>
+      {href && (
+        <Link href={href} className="mt-3 self-start text-sm font-medium text-marca underline">
+          {acao ?? 'Configurar'}
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/** Painel com todos os serviços de fora que o ERP usa (ou vai usar), e se estão ligados. */
+export default function Integracoes() {
+  const [bancos, setBancos] = useState<any[] | null>(null);
+  const [email, setEmail] = useState<any>(undefined);
+  const [claude, setClaude] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    api('/contas-bancarias').then((r) => setBancos(r.filter((c: any) => c.ativo))).catch(() => setBancos([]));
+    api('/email/conta').then((c) => setEmail(c ?? null)).catch(() => setEmail(null));
+    api('/assistente/status').then((r) => setClaude(!!r.ativo)).catch(() => setClaude(false));
+  }, []);
+
+  const bancosReais = (bancos ?? []).filter((b) => b.provedor === 'CORA' || b.provedor === 'C6');
+  const estadoBancos: Estado | undefined = bancos === null ? undefined : bancosReais.some((b) => b.credenciaisConfiguradas) ? LIGADO : PENDENTE;
+
+  return (
+    <>
+      <Cabecalho titulo="Integrações" />
+      <p className="mb-4 text-sm text-slate-600">Os serviços de fora que o ERP usa para cobrar, mandar mensagens e consultar dados. Cada um mostra se já está ligado.</p>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Cartao icone={Landmark} titulo="Bancos de cobrança (Cora, C6)" estado={estadoBancos} href="/contas-bancarias" acao="Ver contas bancárias">
+          {bancos?.length ? (
+            <ul className="space-y-1">
+              {bancos.map((b) => (
+                <li key={b.id} className="flex justify-between gap-2">
+                  <span>
+                    {b.nome} · {NOMES_BANCO[b.provedor] ?? b.provedor}
+                  </span>
+                  <span className={b.credenciaisConfiguradas || b.provedor === 'MANUAL' || b.provedor === 'SIMULADO' ? 'text-green-700' : 'text-red-700'}>
+                    {b.provedor === 'MANUAL' ? 'sem integração' : b.provedor === 'SIMULADO' ? 'testes' : b.credenciaisConfiguradas ? 'ligado' : 'credenciais pendentes'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            'Nenhuma conta bancária cadastrada.'
+          )}
+          <p className="mt-2 text-xs text-slate-500">Emite boleto e Pix e recebe o aviso de pagamento. A Cora será ligada assim que as credenciais chegarem.</p>
+        </Cartao>
+
+        <Cartao icone={Mail} titulo="E-mail da empresa" estado={email === undefined ? undefined : email ? LIGADO : PENDENTE} href="/email">
+          {email ? `Enviando por ${email.endereco}${email.imapHost ? ', e lendo as respostas' : ''}.` : 'Ainda sem caixa de e-mail. Os boletos e avisos saem por ela.'}
+        </Cartao>
+
+        <Cartao icone={MessageCircle} titulo="WhatsApp" estado={EM_BREVE}>
+          Pela API oficial da Meta, só para clientes que aceitaram receber mensagens. Vai mandar boletos e a régua de cobrança.
+        </Cartao>
+
+        <Cartao icone={Bot} titulo="Assistente Claude" estado={claude === null ? undefined : claude ? LIGADO : PENDENTE} href={claude ? '/assistente' : undefined} acao="Abrir assistente">
+          {claude ? 'Respondendo perguntas sobre os dados da empresa. Nada é feito sem a sua confirmação.' : 'Falta cadastrar a chave da Anthropic no servidor (Coolify).'}
+        </Cartao>
+
+        <Cartao icone={Search} titulo="Consulta de CNPJ e CEP" estado={LIGADO}>
+          Preenche o cadastro pela Receita (BrasilAPI, com reservas) e o endereço pelo CEP. Não precisa configurar.
+        </Cartao>
+
+        <Cartao icone={FileText} titulo="Nota fiscal (NF-e / NFS-e)" estado={EM_BREVE}>
+          Emissão de nota pelo próprio ERP, depois do MVP.
+        </Cartao>
+      </div>
+    </>
+  );
+}

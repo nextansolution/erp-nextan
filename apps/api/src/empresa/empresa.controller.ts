@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
+import { camposObservacaoSchema } from '../common/observacoes';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { empresas } from '../db/schema';
@@ -14,6 +15,7 @@ const alterarEmpresaSchema = z.object({
   telefone: z.string().max(20).nullable().optional(),
   segmento: z.enum(['GERAL', 'INFORMATICA'], 'Escolha o tipo de empresa').optional(),
   garantiaPadraoDias: z.number().int('Garantia em dias inteiros').min(0).max(3650).nullable().optional(),
+  camposObservacao: camposObservacaoSchema.optional(),
 });
 
 /** Dados da própria empresa (o CNPJ não muda depois do cadastro). */

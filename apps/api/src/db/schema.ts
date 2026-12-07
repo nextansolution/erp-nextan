@@ -45,6 +45,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 /** Ramo da empresa: liga campos próprios do setor (ex.: equipamento e laudo na OS de informática). */
 export const segmentoEmpresaEnum = pgEnum('segmento_empresa', ['GERAL', 'INFORMATICA']);
 
+export type CampoObservacao = { id: string; rotulo: string; emOs: boolean; emPedido: boolean; imprimir: boolean };
+
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 const atualizadoEm = () => timestamp('atualizado_em', { withTimezone: true }).notNull().defaultNow();
 
@@ -58,6 +60,8 @@ export const empresas = pgTable('empresas', {
   segmento: segmentoEmpresaEnum('segmento').notNull().default('GERAL'),
   /** Garantia que já vem preenchida em cada OS nova (dias). */
   garantiaPadraoDias: integer('garantia_padrao_dias'),
+  /** Observações que a própria empresa cria (ex.: "Senha do equipamento") e que aparecem na OS e/ou no pedido. */
+  camposObservacao: jsonb('campos_observacao').$type<CampoObservacao[]>().notNull().default([]),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),
@@ -478,11 +482,10 @@ export const ordensServico = pgTable(
     previsao: date('previsao'),
     condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
     garantiaDias: integer('garantia_dias'),
-    /** Equipamento deixado pelo cliente (empresas de informática). */
-    equipamento: varchar('equipamento', { length: 200 }),
-    marcaModelo: varchar('marca_modelo', { length: 200 }),
-    numeroSerie: varchar('numero_serie', { length: 100 }),
-    acessorios: varchar('acessorios', { length: 500 }),
+    /** Equipamentos deixados pelo cliente (empresas de informática), em texto livre. */
+    equipamento: text('equipamento'),
+    /** Respostas das observações criadas pela empresa: { idDoCampo: texto }. */
+    observacoesExtras: jsonb('observacoes_extras').$type<Record<string, string>>().notNull().default({}),
     concluidaEm: timestamp('concluida_em', { withTimezone: true }),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoes: text('observacoes'),
@@ -546,6 +549,7 @@ export const pedidos = pgTable(
     condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     frete: numeric('frete', { precision: 14, scale: 2 }).notNull().default('0'),
+    observacoesExtras: jsonb('observacoes_extras').$type<Record<string, string>>().notNull().default({}),
     observacoes: text('observacoes'),
     aprovadoEm: timestamp('aprovado_em', { withTimezone: true }),
     criadoEm: criadoEm(),
