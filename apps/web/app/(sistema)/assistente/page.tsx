@@ -183,7 +183,7 @@ export default function Assistente() {
       </div>
 
       {/* Caixa de pergunta fixa no rodapé, no celular e no computador. */}
-      <form onSubmit={enviarForm} className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white p-3 md:left-60 md:px-8">
+      <form onSubmit={enviarForm} className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white p-3 md:left-[var(--menu)] md:px-8">
         <div className="mx-auto flex max-w-6xl gap-2">
           <textarea
             value={texto}

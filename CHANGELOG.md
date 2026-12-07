@@ -8,6 +8,7 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Menu com ícones.** Cada item do menu ganhou um ícone. No computador, o botão "Recolher menu" (no fim do menu) deixa só os ícones e dá mais espaço para a tela; o sistema lembra a sua escolha. No celular o menu continua igual, abrindo por cima da tela.
 - **Cadastro: vendedor e técnico.** Além de cliente e fornecedor, o cadastro agora pode ser marcado como vendedor e técnico (pode marcar mais de um). A tela de cadastros ganhou as abas Vendedores e Técnicos, e o assistente também sabe procurar por eles.
 
 ## Versão 1.0.0 (07/12/2026, em produção)
