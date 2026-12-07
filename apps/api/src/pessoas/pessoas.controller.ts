@@ -21,6 +21,11 @@ export class PessoasController {
     return this.service.listar(u, f);
   }
 
+  @Get(':id/resumo')
+  resumo(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.resumo(u, id);
+  }
+
   @Get(':id')
   obter(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.obter(u, id);

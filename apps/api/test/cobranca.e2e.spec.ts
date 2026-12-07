@@ -14,6 +14,7 @@ import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { hoje, somarDias } from '../src/common/datas';
 import { rodarMigracoes } from '../src/db/migrate';
 
 describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
@@ -246,5 +247,27 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     expect(nada.status).toBe(400);
     // Outra empresa não vê.
     expect((await como(B).get('/pessoas?papel=tecnico')).body.dados).toEqual([]);
+  });
+
+  it('mostra o histórico do cliente e quanto ele deve', async () => {
+    const c = (await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '74389612069', nome: 'Cliente Devedor' })).body;
+    const atr = await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId: c.id, descricao: 'Atrasada', valor: 100, vencimento: somarDias(hoje(), -5) });
+    await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId: c.id, descricao: 'Futura', valor: 50, vencimento: somarDias(hoje(), 5) });
+    expect(atr.status).toBe(201);
+    const naLista = (await como(A).get('/pessoas?papel=cliente&busca=Devedor')).body.dados[0];
+    expect(naLista.vencido).toBe('100.00');
+    const r = (await como(A).get(`/pessoas/${c.id}/resumo`)).body;
+    expect(r.receber).toMatchObject({ aberto: '150.00', vencido: '100.00', qtdeVencidos: 1 });
+    expect(r.pagar.vencido).toBe('0.00');
+    expect(r.lancamentos).toHaveLength(2);
+    expect(r.totais).toEqual({ contratos: 0, os: 0, pedidos: 0 });
+    // Outra empresa não enxerga.
+    expect((await como(B).get(`/pessoas/${c.id}/resumo`)).status).toBe(404);
+    // Serviços contratados aparecem com itens e valor.
+    const ct = (await como(A).get('/contratos?status=ATIVO')).body.dados[0];
+    const rc = (await como(A).get(`/pessoas/${ct.cliente.id}/resumo`)).body;
+    expect(rc.contratos[0]).toMatchObject({ status: 'ATIVO' });
+    expect(rc.contratos[0].itens.length).toBeGreaterThan(0);
+    expect(Number(rc.contratos[0].valor)).toBeGreaterThan(0);
   });
 });
