@@ -37,6 +37,8 @@ import { OsController } from './os/os.controller';
 import { OsService } from './os/os.service';
 import { PedidosController } from './pedidos/pedidos.controller';
 import { PedidosService } from './pedidos/pedidos.service';
+import { RelatoriosController } from './relatorios/relatorios.controller';
+import { RelatoriosService } from './relatorios/relatorios.service';
 import { IndicesService } from './indices/indices.service';
 import { ReajusteService } from './contratos/reajuste.service';
 
@@ -54,7 +56,7 @@ import { ReajusteService } from './contratos/reajuste.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService],
+    RotinasController, OsController, PedidosController, RelatoriosController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService],
 })
 export class AppModule {}
