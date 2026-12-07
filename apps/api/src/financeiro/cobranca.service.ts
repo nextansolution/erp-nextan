@@ -8,6 +8,7 @@ import { DbService, Tx } from '../db/db.service';
 import { cobrancas, contasBancarias, contratos, lancamentos, pessoas, webhookEventos } from '../db/schema';
 import { valorDoContrato } from '../contratos/contratos.service';
 import { ReajusteService } from '../contratos/reajuste.service';
+import { BoletoEmailService } from './boleto-email';
 import { calcularParcela } from './faturamento';
 
 type Autor = { id: string | null; empresaId: string };
@@ -25,6 +26,7 @@ export class CobrancaService {
     private readonly bancos: BancosRegistro,
     private readonly auditoria: AuditoriaService,
     private readonly reajuste: ReajusteService,
+    private readonly boletoEmail: BoletoEmailService,
   ) {}
 
   /** Cria os lançamentos a receber dos contratos para a competência (idempotente). */
@@ -90,7 +92,15 @@ export class CobrancaService {
    * Emite boleto/Pix de um lançamento. Grava PENDENTE antes de chamar o banco,
    * para nunca perder o rastro de uma cobrança criada lá fora.
    */
-  async emitir(autor: Autor, lancamentoId: string, contaBancariaId?: string | null) {
+  async emitir(autor: Autor, lancamentoId: string, contaBancariaId?: string | null, opcoes: { enviarEmail?: boolean } = {}) {
+    const c = await this.emitirNoBanco(autor, lancamentoId, contaBancariaId);
+    // Boleto novo vai por e-mail para o cliente (se a empresa ligou o envio automático).
+    if (!c.novo || c.cobranca.status !== 'EMITIDA' || opcoes.enviarEmail === false) return c.cobranca;
+    const envio = await this.boletoEmail.enviar(autor, c.cobranca.id, { automatico: true });
+    return { ...c.cobranca, envioEmail: envio && { id: envio.id, status: envio.status, para: envio.para, erro: envio.erro } };
+  }
+
+  private async emitirNoBanco(autor: Autor, lancamentoId: string, contaBancariaId?: string | null): Promise<{ cobranca: typeof cobrancas.$inferSelect; novo: boolean }> {
     const preparo = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
       const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, lancamentoId)).for('update');
       if (!l) throw new NotFoundException('Lançamento não encontrado');
@@ -112,7 +122,7 @@ export class CobrancaService {
         .returning();
       return { l, conta, pagador, nova, anteriores: vivas };
     });
-    if ('jaExiste' in preparo) return preparo.jaExiste;
+    if ('jaExiste' in preparo) return { cobranca: preparo.jaExiste!, novo: false };
     const { l, conta, pagador, nova, anteriores } = preparo;
 
     let resultado: Partial<typeof cobrancas.$inferInsert>;
@@ -151,7 +161,7 @@ export class CobrancaService {
       await this.auditoria.registrar(tx, autor, 'EMITIR', 'cobranca', c.id, null, c);
       // Trocou de banco ou de valor: cancela as cobranças antigas para o cliente não pagar duas vezes.
       if (c.status === 'EMITIDA') for (const a of anteriores) await this.cancelarCobranca(tx, autor, a);
-      return c;
+      return { cobranca: c, novo: true };
     });
   }
 

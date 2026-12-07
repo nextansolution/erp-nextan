@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
+  bigint,
   bigserial,
   boolean,
   date,
@@ -303,6 +304,93 @@ export const webhookEventos = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [uniqueIndex('webhook_eventos_chave_uq').on(t.contaBancariaId, t.chave)],
+);
+
+/**
+ * Caixa de e-mail da empresa (hospedagem/cPanel): o ERP envia pelo SMTP e lê as
+ * respostas dos clientes pelo IMAP. Uma por empresa. A senha fica cifrada.
+ */
+export const contasEmail = pgTable(
+  'contas_email',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    nomeRemetente: varchar('nome_remetente', { length: 150 }).notNull(),
+    endereco: varchar('endereco', { length: 200 }).notNull(),
+    usuario: varchar('usuario', { length: 200 }).notNull(),
+    senhaCifrada: text('senha_cifrada'),
+    smtpHost: varchar('smtp_host', { length: 200 }).notNull(),
+    smtpPorta: integer('smtp_porta').notNull().default(465),
+    smtpSeguro: boolean('smtp_seguro').notNull().default(true),
+    /** Vazio = não lê respostas. */
+    imapHost: varchar('imap_host', { length: 200 }),
+    imapPorta: integer('imap_porta').notNull().default(993),
+    imapSeguro: boolean('imap_seguro').notNull().default(true),
+    pastaEntrada: varchar('pasta_entrada', { length: 100 }).notNull().default('INBOX'),
+    /** Onde guardar uma cópia do que o ERP envia (ex.: INBOX.Sent no cPanel). Vazio = não guarda. */
+    pastaEnviados: varchar('pasta_enviados', { length: 100 }),
+    /** Manda o boleto sozinho quando ele é emitido. */
+    enviarBoletoAutomatico: boolean('enviar_boleto_automatico').notNull().default(true),
+    /** Até onde a caixa de entrada já foi lida (IMAP UID e UIDVALIDITY). */
+    imapUltimoUid: bigint('imap_ultimo_uid', { mode: 'number' }),
+    imapUidValidity: bigint('imap_uid_validity', { mode: 'number' }),
+    ultimaLeituraEm: timestamp('ultima_leitura_em', { withTimezone: true }),
+    ultimoErro: text('ultimo_erro'),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('contas_email_empresa_uq').on(t.empresaId)],
+);
+
+export const canalMensagemEnum = pgEnum('canal_mensagem', ['EMAIL', 'WHATSAPP']);
+export const direcaoMensagemEnum = pgEnum('direcao_mensagem', ['SAIDA', 'ENTRADA']);
+export const statusMensagemEnum = pgEnum('status_mensagem', ['PENDENTE', 'ENVIADA', 'ERRO', 'SEM_DESTINATARIO', 'RECEBIDA']);
+
+/**
+ * Histórico de conversas com o cliente: boletos enviados, respostas recebidas e
+ * respostas dadas pelo ERP. E-mail agora, WhatsApp na Fase 3.
+ */
+export const mensagens = pgTable(
+  'mensagens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    pessoaId: uuid('pessoa_id')
+      .notNull()
+      .references(() => pessoas.id),
+    lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
+    cobrancaId: uuid('cobranca_id').references(() => cobrancas.id),
+    canal: canalMensagemEnum('canal').notNull(),
+    direcao: direcaoMensagemEnum('direcao').notNull(),
+    status: statusMensagemEnum('status').notNull(),
+    de: varchar('de', { length: 300 }),
+    /** Endereços separados por vírgula. */
+    para: varchar('para', { length: 600 }),
+    assunto: varchar('assunto', { length: 300 }),
+    /** Só texto: HTML de e-mail recebido nunca é exibido no ERP. */
+    texto: text('texto'),
+    /** Cabeçalhos que costuram a conversa (Message-ID, In-Reply-To, References). */
+    idMensagem: varchar('id_mensagem', { length: 300 }),
+    emRespostaA: varchar('em_resposta_a', { length: 300 }),
+    referencias: text('referencias'),
+    /** Mensagem do ERP a que esta responde. */
+    respostaDeId: uuid('resposta_de_id').references((): AnyPgColumn => mensagens.id),
+    erro: text('erro'),
+    /** Vazio = enviada pelo sistema. */
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    /** Mensagens recebidas: quando alguém abriu. Vazio = não lida (gera o aviso). */
+    lidaEm: timestamp('lida_em', { withTimezone: true }),
+    lidaPor: uuid('lida_por').references(() => usuarios.id),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    uniqueIndex('mensagens_empresa_id_mensagem_uq').on(t.empresaId, t.idMensagem),
+    index('mensagens_pessoa_idx').on(t.empresaId, t.pessoaId, t.criadoEm),
+    index('mensagens_lancamento_idx').on(t.lancamentoId),
+    index('mensagens_nao_lidas_idx').on(t.empresaId).where(sql`${t.direcao} = 'ENTRADA' and ${t.lidaEm} is null`),
+  ],
 );
 
 export type Perfil = (typeof perfilEnum.enumValues)[number];

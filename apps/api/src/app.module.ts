@@ -39,6 +39,10 @@ import { PedidosController } from './pedidos/pedidos.controller';
 import { PedidosService } from './pedidos/pedidos.service';
 import { IndicesService } from './indices/indices.service';
 import { ReajusteService } from './contratos/reajuste.service';
+import { EmailController, LeituraEmails, MensagensController } from './email/email.controller';
+import { EmailService } from './email/email.service';
+import { TransporteEmail, TransporteReal, TransporteSimulado } from './email/transporte';
+import { BoletoEmailService } from './financeiro/boleto-email';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -54,7 +58,12 @@ import { ReajusteService } from './contratos/reajuste.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController],
+  providers: [
+    { provide: APP_GUARD, useClass: AuthGuard },
+    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService,
+    { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
+    EmailService, BoletoEmailService, LeituraEmails,
+  ],
 })
 export class AppModule {}
