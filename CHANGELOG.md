@@ -8,7 +8,9 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
-- **Menu Financeiro.** Contratos, Cobranças, Contas a pagar, Relatórios e Contas bancárias agora ficam juntos no grupo Financeiro do menu, que abre e fecha com um toque. Com o menu recolhido, o grupo aparece separado por uma linha.
+- **Menu Financeiro.** Contratos, Contas a receber, Cobrança, Contas a pagar e Contas bancárias agora ficam juntos no grupo Financeiro do menu, que abre e fecha com um toque. Com o menu recolhido, o grupo aparece separado por uma linha. Relatórios continua fora do grupo.
+- **Nova tela Contas a receber.** Mostra tudo o que a empresa tem a receber, de qualquer origem (contrato, OS, pedido ou lançado à mão), com busca, categoria, resumo do mês, lançamento manual (com parcelas), registro de recebimento, edição, cancelamento e emissão do boleto.
+- **Cobrança só com o que precisa de ação.** A tela de Cobrança agora mostra apenas as contas vencidas e as que vencem em 7 ou 30 dias, com os dias de atraso, o total vencido e quantos clientes estão em atraso. Pagas e canceladas ficam em Contas a receber. A régua de cobrança automática (WhatsApp e e-mail) vem nas próximas etapas.
 - **Menu com ícones.** Cada item do menu ganhou um ícone. No computador, o botão "Recolher menu" (no fim do menu) deixa só os ícones e dá mais espaço para a tela; o sistema lembra a sua escolha. No celular o menu continua igual, abrindo por cima da tela.
 - **Cadastro: vendedor e técnico.** Além de cliente e fornecedor, o cadastro agora pode ser marcado como vendedor e técnico (pode marcar mais de um). A tela de cadastros ganhou as abas Vendedores e Técnicos, e o assistente também sabe procurar por eles.
 

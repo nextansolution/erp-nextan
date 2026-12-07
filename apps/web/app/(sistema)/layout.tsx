@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BellRing,
   Bot,
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
   FileText,
+  HandCoins,
   House,
   Landmark,
   LucideIcon,
@@ -16,7 +18,6 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  Receipt,
   ShoppingCart,
   UserCog,
   Users,
@@ -40,14 +41,15 @@ const MENU: (Item | Grupo)[] = [
   { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
   { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
+  { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
   {
     grupo: 'Financeiro',
     icone: CircleDollarSign,
     itens: [
       { href: '/contratos', rotulo: 'Contratos', icone: FileText },
-      { href: '/cobrancas', rotulo: 'Cobranças', icone: Receipt },
+      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
+      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
       { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
-      { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
       { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
     ],
   },

@@ -36,7 +36,7 @@ export default function Inicio() {
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">A receber</h2>
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Numero rotulo="Vencido" valor={formatarMoeda(r.receber.vencido)} detalhe={`${r.receber.qtdeVencidos} conta(s) · ${r.inadimplentes} cliente(s)`} href="/relatorios?aba=inadimplencia" cor={Number(r.receber.vencido) > 0 ? 'text-red-700' : ''} />
-            <Numero rotulo="Vence em 7 dias" valor={formatarMoeda(r.receber.proximos7)} href="/cobrancas" />
+            <Numero rotulo="Vence em 7 dias" valor={formatarMoeda(r.receber.proximos7)} href="/cobrancas?filtro=SEMANA" />
             <Numero rotulo="Total em aberto" valor={formatarMoeda(r.receber.aberto)} href="/relatorios?aba=receber" />
             <Numero rotulo={`Recebido em ${mesNome}`} valor={formatarMoeda(r.receber.realizadoMes)} detalhe={`previsto ${formatarMoeda(r.receber.previstoMes)}`} href="/relatorios?aba=fluxo" cor="text-green-700" />
           </div>
