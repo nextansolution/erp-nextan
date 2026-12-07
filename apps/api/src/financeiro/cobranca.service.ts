@@ -116,6 +116,8 @@ export class CobrancaService {
       if (vivas.some((c) => c.status === 'PENDENTE')) throw new BadRequestException('Já existe uma emissão em andamento para este lançamento');
 
       const [pagador] = await tx.select().from(pessoas).where(eq(pessoas.id, l.pessoaId));
+      // Cadastro sem CPF é aceito, mas o banco exige o documento do pagador.
+      if (!pagador.documento) throw new BadRequestException(`Cadastre o ${pagador.tipoPessoa === 'PF' ? 'CPF' : 'CNPJ'} de ${pagador.nome} antes de emitir o boleto`);
       const [nova] = await tx
         .insert(cobrancas)
         .values({ empresaId: autor.empresaId, lancamentoId: l.id, contaBancariaId: conta.id, provedor: conta.provedor, valor: l.valor, vencimento: l.vencimento })
@@ -139,7 +141,7 @@ export class CobrancaService {
           jurosMesPercentual: conta.jurosMesPercentual,
           pagador: {
             nome: pagador.nome,
-            documento: pagador.documento,
+            documento: pagador.documento!,
             email: pagador.emailCobranca ?? pagador.email,
             endereco: { cep: pagador.cep, logradouro: pagador.logradouro, numero: pagador.numero, complemento: pagador.complemento, bairro: pagador.bairro, cidade: pagador.cidade, uf: pagador.uf },
           },

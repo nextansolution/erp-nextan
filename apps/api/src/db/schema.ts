@@ -77,7 +77,8 @@ export const pessoas = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
     tipoPessoa: tipoPessoaEnum('tipo_pessoa').notNull(),
-    documento: varchar('documento', { length: 14 }).notNull(),
+    /** CPF/CNPJ. Pessoa física pode ficar sem CPF até precisar de boleto. Único por empresa quando preenchido. */
+    documento: varchar('documento', { length: 14 }),
     nome: varchar('nome', { length: 200 }).notNull(),
     nomeFantasia: varchar('nome_fantasia', { length: 200 }),
     ehCliente: boolean('eh_cliente').notNull().default(true),

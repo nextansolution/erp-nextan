@@ -20,7 +20,12 @@ const digitos = (max: number) =>
 
 const base = z.object({
   tipoPessoa: z.enum(['PF', 'PJ']),
-  documento: z.string().transform(somenteDigitos),
+  /** Vazio vira null: pessoa física pode ser cadastrada sem CPF. */
+  documento: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v ? somenteDigitos(v) || null : null)),
   nome: z.string().trim().min(2, 'Informe o nome').max(200),
   nomeFantasia: opcional(200),
   ehCliente: z.boolean().default(true),
@@ -58,8 +63,12 @@ const base = z.object({
   observacoes: opcional(5000),
 });
 
-const validarDocumento = (d: { tipoPessoa?: 'PF' | 'PJ'; documento?: string }, ctx: z.RefinementCtx) => {
-  if (d.documento === undefined || d.tipoPessoa === undefined) return;
+const validarDocumento = (d: { tipoPessoa?: 'PF' | 'PJ'; documento?: string | null }, ctx: z.RefinementCtx) => {
+  if (d.tipoPessoa === undefined) return;
+  if (!d.documento) {
+    if (d.tipoPessoa === 'PJ') ctx.addIssue({ code: 'custom', path: ['documento'], message: 'Informe o CNPJ' });
+    return;
+  }
   const ok = d.tipoPessoa === 'PF' ? cpfValido(d.documento) : cnpjValido(d.documento);
   if (!ok) ctx.addIssue({ code: 'custom', path: ['documento'], message: d.tipoPessoa === 'PF' ? 'CPF inválido' : 'CNPJ inválido' });
 };
@@ -74,7 +83,7 @@ export type CriarPessoa = z.infer<typeof criarPessoaSchema>;
 
 export const alterarPessoaSchema = parcial(base)
   .superRefine((d, ctx) => {
-    if ((d.documento === undefined) !== (d.tipoPessoa === undefined))
+    if (d.tipoPessoa === undefined && d.documento)
       ctx.addIssue({ code: 'custom', path: ['documento'], message: 'Envie tipoPessoa e documento juntos' });
     validarDocumento(d, ctx);
     exigirPapel(d, ctx);

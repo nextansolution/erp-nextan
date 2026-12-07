@@ -178,7 +178,7 @@ function FormPessoa() {
           <option value="PF">Pessoa física</option>
         </Selecao>
         <div className="flex items-end gap-2 md:col-span-2">
-          <Campo className="flex-1" rotulo={f.tipoPessoa === 'PJ' ? 'CNPJ' : 'CPF'} required {...txt('documento')} />
+          <Campo className="flex-1" rotulo={f.tipoPessoa === 'PJ' ? 'CNPJ' : 'CPF (opcional; exigido só para boleto)'} required={f.tipoPessoa === 'PJ'} {...txt('documento')} />
           {f.tipoPessoa === 'PJ' && (
             <Botao type="button" variante="secundario" onClick={buscarCnpj} disabled={buscando}>
               {buscando ? 'Buscando…' : 'Buscar na Receita'}

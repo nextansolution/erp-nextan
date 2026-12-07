@@ -249,6 +249,27 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     expect((await como(B).get('/pessoas?papel=tecnico')).body.dados).toEqual([]);
   });
 
+  it('aceita pessoa física sem CPF, mas exige o CPF para emitir boleto', async () => {
+    const r = await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '', nome: 'Cliente Sem CPF', whatsapp: '41999998888' });
+    expect(r.status).toBe(201);
+    expect(r.body.documento).toBeNull();
+    // Dois cadastros sem CPF convivem (o CPF só é único quando preenchido).
+    expect((await como(A).post('/pessoas', { tipoPessoa: 'PF', nome: 'Outro Sem CPF' })).status).toBe(201);
+    // Empresa continua precisando de CNPJ.
+    const pj = await como(A).post('/pessoas', { tipoPessoa: 'PJ', documento: '', nome: 'Empresa Sem CNPJ' });
+    expect(pj.status).toBe(400);
+    expect(JSON.stringify(pj.body)).toContain('Informe o CNPJ');
+    // Editar só o nome não apaga nada.
+    expect((await como(A).patch(`/pessoas/${r.body.id}`, { nome: 'Cliente Sem CPF Ltda' })).status).toBe(200);
+    const l = (await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId: r.body.id, descricao: 'Serviço', valor: 80, vencimento: somarDias(hoje(), 3) })).body;
+    const boleto = await como(A).post(`/lancamentos/${l.parcelas?.[0]?.id ?? l.id}/cobrar`, {});
+    expect(boleto.status).toBe(400);
+    expect(boleto.body.message).toContain('Cadastre o CPF');
+    // Com o CPF preenchido, emite.
+    expect((await como(A).patch(`/pessoas/${r.body.id}`, { tipoPessoa: 'PF', documento: '12345678062' })).status).toBe(200);
+    expect((await como(A).post(`/lancamentos/${l.parcelas?.[0]?.id ?? l.id}/cobrar`, {})).status).toBe(201);
+  });
+
   it('mostra o histórico do cliente e quanto ele deve', async () => {
     const c = (await como(A).post('/pessoas', { tipoPessoa: 'PF', documento: '74389612069', nome: 'Cliente Devedor' })).body;
     const atr = await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId: c.id, descricao: 'Atrasada', valor: 100, vencimento: somarDias(hoje(), -5) });
