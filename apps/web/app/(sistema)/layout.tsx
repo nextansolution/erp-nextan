@@ -2,27 +2,50 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import {
+  Bot,
+  ChartColumn,
+  FileText,
+  House,
+  Landmark,
+  LucideIcon,
+  Mail,
+  Menu,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Receipt,
+  ShoppingCart,
+  UserCog,
+  Users,
+  Wallet,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { AvisosMensagens } from '@/components/AvisosMensagens';
 import { Logo } from '@/components/Logo';
 import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
 
-const MENU = [
-  { href: '/inicio', rotulo: 'Início' },
-  { href: '/assistente', rotulo: 'Assistente' },
-  { href: '/pessoas?papel=cliente', rotulo: 'Clientes', base: '/pessoas' },
-  { href: '/contratos', rotulo: 'Contratos' },
-  { href: '/os', rotulo: 'Ordens de serviço' },
-  { href: '/pedidos', rotulo: 'Pedidos de venda' },
-  { href: '/cobrancas', rotulo: 'Cobranças' },
-  { href: '/pagar', rotulo: 'Contas a pagar' },
-  { href: '/relatorios', rotulo: 'Relatórios' },
-  { href: '/itens', rotulo: 'Produtos e serviços' },
-  { href: '/configuracoes', rotulo: 'Contas bancárias', admin: true },
-  { href: '/email', rotulo: 'E-mail da empresa', admin: true },
-  { href: '/usuarios', rotulo: 'Usuários', admin: true },
+const MENU: { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean }[] = [
+  { href: '/inicio', rotulo: 'Início', icone: House },
+  { href: '/assistente', rotulo: 'Assistente', icone: Bot },
+  { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
+  { href: '/contratos', rotulo: 'Contratos', icone: FileText },
+  { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
+  { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
+  { href: '/cobrancas', rotulo: 'Cobranças', icone: Receipt },
+  { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
+  { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
+  { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
+  { href: '/configuracoes', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
+  { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
+  { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
 ];
+
+/** Guarda neste navegador se o menu fica recolhido (só ícones) no computador. */
+const CHAVE_MENU = 'erp-nextan-menu-recolhido';
 
 
 export default function LayoutSistema({ children }: { children: React.ReactNode }) {
@@ -30,6 +53,21 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   const caminho = usePathname();
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [recolhido, setRecolhido] = useState(false);
+
+  useEffect(() => {
+    try {
+      setRecolhido(localStorage.getItem(CHAVE_MENU) === '1');
+    } catch {}
+  }, []);
+
+  function alternarRecolhido() {
+    const novo = !recolhido;
+    setRecolhido(novo);
+    try {
+      localStorage.setItem(CHAVE_MENU, novo ? '1' : '0');
+    } catch {}
+  }
 
   useEffect(() => {
     const s = lerSessao();
@@ -40,35 +78,56 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   if (!sessao) return null;
 
   return (
-    <div className="min-h-screen md:flex">
+    // --menu: largura do menu no computador; barras fixas no rodapé (ex.: assistente) usam para não ficar por baixo dele.
+    <div className="min-h-screen md:flex" style={{ '--menu': recolhido ? '4.5rem' : '15rem' } as CSSProperties}>
       {/* Celular: o menu abre como gaveta por cima da tela, com fundo escurecido. */}
       {menuAberto && <div className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setMenuAberto(false)} />}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-slate-200 bg-white shadow-xl transition-transform md:static md:block md:min-h-screen md:w-60 md:shrink-0 md:translate-x-0 md:shadow-none ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-slate-200 bg-white shadow-xl transition-transform md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:translate-x-0 md:flex-col md:shadow-none md:transition-[width] ${recolhido ? 'md:w-[4.5rem]' : 'md:w-60'} ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="px-6 pb-6 pt-6">
-          <Logo className="h-9" />
+        <div className={`flex h-[5.25rem] items-center ${recolhido ? 'md:justify-center md:px-0' : ''} px-6`}>
+          {/* Recolhido: só o "n" da marca; no celular a gaveta mostra sempre o logo inteiro. */}
+          <Logo className={`h-9 ${recolhido ? 'md:hidden' : ''}`} />
+          {recolhido && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/icone.png" alt="NEXTAN" className="hidden h-9 w-9 rounded-lg md:block" />
+          )}
         </div>
-        <nav className="space-y-1 px-3">
+        <nav className="flex-1 space-y-1 px-3">
           {MENU.filter((m) => !m.admin || sessao.usuario.perfil === 'ADMIN').map((m) => {
             const ativo = caminho.startsWith(m.base ?? m.href);
+            const Icone = m.icone;
             return (
               <Link
                 key={m.href}
                 href={m.href}
                 onClick={() => setMenuAberto(false)}
-                className={`block rounded-lg px-3 py-3 text-base md:py-2 md:text-sm ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                title={recolhido ? m.rotulo : undefined}
+                aria-label={m.rotulo}
+                className={`flex items-center gap-3 rounded-lg px-3 py-3 text-base md:py-2 md:text-sm ${recolhido ? 'md:justify-center md:px-0' : ''} ${ativo ? 'bg-marca-clara font-semibold text-marca' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
               >
-                {m.rotulo}
+                <Icone className="h-5 w-5 shrink-0" strokeWidth={ativo ? 2.25 : 1.75} aria-hidden />
+                <span className={recolhido ? 'md:hidden' : ''}>{m.rotulo}</span>
               </Link>
             );
           })}
         </nav>
+        {/* Só no computador: recolhe o menu para ficar apenas com os ícones. */}
+        <div className="hidden border-t border-slate-200 p-3 md:block">
+          <button
+            onClick={alternarRecolhido}
+            title={recolhido ? 'Expandir menu' : 'Recolher menu'}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-900 ${recolhido ? 'justify-center px-0' : ''}`}
+          >
+            {recolhido ? <PanelLeftOpen className="h-5 w-5" aria-hidden /> : <PanelLeftClose className="h-5 w-5" aria-hidden />}
+            {!recolhido && <span>Recolher menu</span>}
+          </button>
+        </div>
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:static md:px-8">
           <button className="-ml-2 px-2 py-1 text-xl md:hidden" onClick={() => setMenuAberto(!menuAberto)} aria-label="Menu">
-            {menuAberto ? '✕' : '☰'}
+            {menuAberto ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
           <span className="truncate px-2 text-sm font-medium text-slate-600">{sessao.empresa.nome}</span>
           <div className="flex items-center gap-3 text-sm">
