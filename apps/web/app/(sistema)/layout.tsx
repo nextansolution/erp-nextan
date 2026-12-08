@@ -9,6 +9,7 @@ import {
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
+  FileCheck,
   FileText,
   HandCoins,
   House,
@@ -21,6 +22,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
+  Receipt,
+  ReceiptText,
+  ScanBarcode,
   Settings,
   ShoppingCart,
   UserCog,
@@ -55,6 +59,15 @@ const MENU: (Item | Grupo)[] = [
       { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
       { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
       { href: '/contas-bancarias', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
+    ],
+  },
+  {
+    grupo: 'Fiscal',
+    icone: FileCheck,
+    itens: [
+      { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText },
+      { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt },
+      { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode },
     ],
   },
   {

@@ -64,6 +64,8 @@ export class OsService {
           criadoEm: ordensServico.criadoEm,
           tecnicoId: ordensServico.tecnicoId,
           total: sql<string>`(${subtotalOs}::numeric - ${ordensServico.desconto})::numeric(14,2)::text`,
+          /** Tem peça/produto: pede NF-e além da NFS-e. */
+          temProduto: sql<boolean>`exists(select 1 from os_itens i where i.os_id = "ordens_servico"."id" and i.tipo = 'PRODUTO')`,
           cliente: { id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia },
         })
         .from(ordensServico)
