@@ -1,11 +1,12 @@
 'use client';
 
-import { FileText, HandCoins, Printer, Receipt, ReceiptText, Wallet } from 'lucide-react';
+import { Ban, FileText, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Dialogo } from '@/components/Dialogo';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
-import { Aviso, BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 import { PRIORIDADE, STATUS_OS } from '@/lib/os';
 
@@ -23,6 +24,12 @@ export default function OrdensServico() {
   const pode = perfil !== 'LEITURA';
   const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
   const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+  const [recarga, setRecarga] = useState(0);
+  /** Ação que pede confirmação (cancelar, estornar, excluir). */
+  const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
+  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('EM_ABERTO');
   const [pagina, setPagina] = useState(1);
@@ -34,7 +41,7 @@ export default function OrdensServico() {
       api(`/ordens-servico?${q}`).then(setRes);
     }, 250);
     return () => clearTimeout(t);
-  }, [busca, status, pagina]);
+  }, [busca, status, pagina, recarga]);
 
   /** Opções do botão Ações de cada OS. */
   function acoes(o: any): Acao[] {
@@ -52,13 +59,121 @@ export default function OrdensServico() {
                 ? { rotulo: 'Concluir e faturar', icone: HandCoins, dica: 'Conclui a OS e lança no Financeiro', aoClicar: () => concluirEFaturar(o) }
                 : { rotulo: 'Faturar', icone: HandCoins, dica: 'Lança as contas a receber no Financeiro', aoClicar: () => router.push(`/os/${o.id}?faturar=1`) };
     const nota = (rotulo: string, dica: string, tipo: string): Acao => ({ rotulo, icone: tipo === 'nfse' ? ReceiptText : Receipt, dica, selo: 'em breve', aoClicar: () => router.push(`/fiscal/${tipo}?os=${o.id}`) });
-    return [
+    const nome = `OS ${o.numero}`;
+    const lista: Acao[] = [
       { rotulo: 'Abrir', icone: FileText, aoClicar: () => router.push(`/os/${o.id}`) },
       { rotulo: 'Imprimir', icone: Printer, aoClicar: () => window.open(`/imprimir/os/${o.id}`, '_blank') },
+      { rotulo: 'Enviar por e-mail', icone: Mail, dica: 'Você revisa o texto antes de enviar', desabilitada: !pode, aoClicar: () => prepararEmail(o) },
+      { rotulo: 'Enviar por WhatsApp', icone: MessageCircle, selo: 'em breve', dica: 'Pela API oficial do WhatsApp', aoClicar: () => router.push('/integracoes') },
       faturar,
       nota('Emitir NFS-e', 'Nota fiscal de serviço', 'nfse'),
       ...(o.temProduto ? [nota('Emitir NF-e', 'Nota fiscal dos produtos da OS', 'nfe')] : []),
     ];
+    if (o.status === 'FATURADA' && financeiro)
+      lista.push({
+        rotulo: 'Estornar faturamento',
+        icone: Undo2,
+        dica: 'Cancela as contas a receber e os boletos',
+        aoClicar: () =>
+          setConfirmar({
+            titulo: `Estornar o faturamento da ${nome}?`,
+            texto: 'As contas a receber desta OS são canceladas, os boletos/Pix ainda abertos são cancelados no banco e a OS volta para concluída. Se o cliente já pagou alguma parcela, estorne o recebimento em Contas a receber antes.',
+            botao: 'Sim, estornar',
+            executar: () => api(`/ordens-servico/${o.id}/estornar`, { metodo: 'POST' }),
+          }),
+      });
+    if (emAberto && pode)
+      lista.push({
+        rotulo: 'Cancelar OS',
+        icone: Ban,
+        aoClicar: () =>
+          setConfirmar({
+            titulo: `Cancelar a ${nome}?`,
+            texto: 'A OS fica como cancelada e não pode mais ser alterada nem faturada. Não dá para desfazer.',
+            botao: 'Sim, cancelar',
+            executar: () => api(`/ordens-servico/${o.id}/status`, { metodo: 'POST', corpo: { status: 'CANCELADA' } }),
+          }),
+      });
+    if (perfil === 'ADMIN')
+      lista.push({
+        rotulo: 'Excluir',
+        icone: Trash2,
+        desabilitada: o.status === 'FATURADA',
+        dica: o.status === 'FATURADA' ? 'Estorne o faturamento antes' : 'Some das listas; fica guardada no histórico',
+        aoClicar: () =>
+          setConfirmar({
+            titulo: `Excluir a ${nome}?`,
+            texto: 'A OS some das listas e do histórico do cliente. Ela continua guardada no banco e na auditoria, e o número não é reaproveitado.',
+            botao: 'Sim, excluir',
+            executar: () => api(`/ordens-servico/${o.id}`, { metodo: 'DELETE' }),
+          }),
+      });
+    return lista;
+  }
+
+  async function executarConfirmado() {
+    if (!confirmar) return;
+    setErro('');
+    setOk('');
+    setOcupado(true);
+    try {
+      await confirmar.executar();
+      setOk('Pronto.');
+      setConfirmar(null);
+      setRecarga((n) => n + 1);
+    } catch (e: any) {
+      setErro(e.message);
+      setConfirmar(null);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  /** Monta o e-mail da OS para o usuário revisar; nada sai sem ele clicar em Enviar. */
+  async function prepararEmail(o: any) {
+    setErro('');
+    try {
+      const [d, cliente, empresa] = await Promise.all([api(`/ordens-servico/${o.id}`), api(`/pessoas/${o.cliente.id}`), api('/empresa')]);
+      const moeda = (v: string) => formatarMoeda(v);
+      const linhas = [
+        `Olá, ${cliente.nomeFantasia || cliente.nome}.`,
+        '',
+        `Segue a ordem de serviço nº ${d.numero}, de ${new Date(d.dataAbertura + 'T12:00').toLocaleDateString('pt-BR')}.`,
+        '',
+        ...(d.equipamento ? [`Equipamentos: ${d.equipamento}`] : []),
+        `${empresa.segmento === 'INFORMATICA' ? 'Problema relatado' : 'Solicitação'}: ${d.solicitacao}`,
+        ...(d.solucao ? [`${empresa.segmento === 'INFORMATICA' ? 'Laudo técnico' : 'Serviço realizado'}: ${d.solucao}`] : []),
+        '',
+        ...d.itens.map((i: any) => `- ${Number(i.quantidade).toLocaleString('pt-BR')}x ${i.descricao}: ${moeda(String(Number(i.quantidade) * Number(i.valorUnitario)))}`),
+        ...(Number(d.desconto) > 0 ? [`Desconto: -${moeda(d.desconto)}`] : []),
+        `Total: ${moeda(d.total)}`,
+        ...(d.condicaoPagamento ? [`Pagamento: ${d.condicaoPagamento}`] : []),
+        ...(d.garantiaDias != null ? [`Garantia: ${d.garantiaDias} dias a partir da entrega`] : []),
+        '',
+        'Qualquer dúvida, é só responder este e-mail.',
+        '',
+        empresa.nomeFantasia || empresa.razaoSocial,
+      ];
+      setEmail({ os: o, para: cliente.email || cliente.emailCobranca || '', assunto: `Ordem de serviço nº ${d.numero} - ${empresa.nomeFantasia || empresa.razaoSocial}`, texto: linhas.join('\n') });
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  }
+
+  async function enviarEmail() {
+    if (!email) return;
+    setErro('');
+    setOcupado(true);
+    try {
+      const m = await api('/mensagens', { metodo: 'POST', corpo: { pessoaId: email.os.cliente.id, para: email.para, assunto: email.assunto, texto: email.texto } });
+      if (m.status === 'ERRO') throw new Error(`O servidor de e-mail recusou: ${m.erro}`);
+      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}.`);
+      setEmail(null);
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setOcupado(false);
+    }
   }
 
   async function concluirEFaturar(o: any) {
@@ -98,6 +213,46 @@ export default function OrdensServico() {
         className="mb-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
       />
       {erro && <Aviso>{erro}</Aviso>}
+      {ok && <Aviso tipo="ok">{ok}</Aviso>}
+      {confirmar && (
+        <Dialogo titulo={confirmar.titulo} aoFechar={() => setConfirmar(null)}>
+          <p className="text-sm text-slate-600">{confirmar.texto}</p>
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Botao type="button" variante="secundario" onClick={() => setConfirmar(null)}>
+              Voltar
+            </Botao>
+            <Botao type="button" variante="perigo" disabled={ocupado} onClick={executarConfirmado}>
+              {ocupado ? 'Aguarde…' : confirmar.botao}
+            </Botao>
+          </div>
+        </Dialogo>
+      )}
+      {email && (
+        <Dialogo titulo={`Enviar a OS ${email.os.numero} por e-mail`} aoFechar={() => setEmail(null)}>
+          <div className="space-y-3">
+            <Campo rotulo="Para" type="email" value={email.para} onChange={(e) => setEmail({ ...email, para: e.target.value })} placeholder="e-mail do cliente" />
+            <Campo rotulo="Assunto" value={email.assunto} onChange={(e) => setEmail({ ...email, assunto: e.target.value })} />
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Mensagem</span>
+              <textarea
+                rows={12}
+                value={email.texto}
+                onChange={(e) => setEmail({ ...email, texto: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
+              />
+            </label>
+            <p className="text-xs text-slate-500">Sai pela caixa de e-mail da empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão no e-mail.</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Botao type="button" variante="secundario" onClick={() => setEmail(null)}>
+                Voltar
+              </Botao>
+              <Botao type="button" disabled={ocupado || !email.para.trim()} onClick={enviarEmail}>
+                {ocupado ? 'Enviando…' : 'Enviar'}
+              </Botao>
+            </div>
+          </div>
+        </Dialogo>
+      )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="tabela-cartoes w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">

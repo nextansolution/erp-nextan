@@ -490,6 +490,8 @@ export const ordensServico = pgTable(
     /** Respostas das observações criadas pela empresa: { idDoCampo: texto }. */
     observacoesExtras: jsonb('observacoes_extras').$type<Record<string, string>>().notNull().default({}),
     concluidaEm: timestamp('concluida_em', { withTimezone: true }),
+    /** Excluída pelo administrador: some das listas, mas continua no banco (nada é apagado de verdade). */
+    excluidaEm: timestamp('excluida_em', { withTimezone: true }),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),

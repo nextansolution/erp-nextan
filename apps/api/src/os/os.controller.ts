@@ -50,6 +50,21 @@ export class OsController {
     return this.service.faturar(u, id, d);
   }
 
+  /** Desfaz o faturamento (só o financeiro). */
+  @Post(':id/estornar')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  estornar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.estornar(u, id);
+  }
+
+  /** Tira a OS das listas (só o administrador; nada é apagado de verdade). */
+  @Delete(':id')
+  @Perfis()
+  excluir(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.excluir(u, id);
+  }
+
   /** Fotos da OS: quem pode alterar a OS pode anexar e remover; todos veem. */
   @Post(':id/anexos')
   @Perfis('OPERACIONAL', 'FINANCEIRO')
