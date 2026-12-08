@@ -307,10 +307,11 @@ describe('NFS-e Nacional', () => {
     expect(r.body.status).toBe('EMITIDA');
     expect(sefin.ultimaDps()).not.toContain('<IM>');
     expect(sefin.ultimaDps()).toContain('<pTotTribSN>6.50</pTotTribSN>');
-    // ME/EPP sem o percentual do Simples: o governo recusaria (E0712), então o ERP pede antes.
+    // ME/EPP sem o percentual: não trava a emissão, a nota vai com 6% (1ª faixa do Simples para serviços).
     const sem = await como(A).put('/nfse/config', { percentualTributosSimples: '' });
-    expect(sem.body.pendencias.join()).toMatch(/Simples/);
-    expect((await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação', valor: 10 })).status).toBe(400);
+    expect(sem.body.pendencias).toEqual([]);
+    expect((await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação', valor: 10 })).body.status).toBe('EMITIDA');
+    expect(sefin.ultimaDps()).toContain('<pTotTribSN>6.00</pTotTribSN>');
     await como(A).put('/nfse/config', { percentualTributosSimples: '6,5' });
   });
 
