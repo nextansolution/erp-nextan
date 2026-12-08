@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { PixImpresso } from '@/components/QrPix';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
 import { blocosImpressos } from '@/components/CampoTexto';
 
@@ -116,6 +117,8 @@ export default function ImprimirPedido() {
           <p className="mt-1 whitespace-pre-wrap">{b.texto}</p>
         </section>
       ))}
+
+      {p.status !== 'CANCELADO' && <PixImpresso meioPagamentoId={p.meioPagamentoId} total={Number(p.total)} txid={`PED${p.numero}`} />}
 
       {orcamento && (
         <section className="mt-16 grid grid-cols-1 text-center text-xs text-slate-600 sm:grid-cols-2 sm:gap-12">

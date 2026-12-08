@@ -360,6 +360,7 @@ export default function FormPedido() {
         <Campo rotulo="Previsão de entrega" type="date" disabled={travado} value={f.previsaoEntrega} onChange={(e) => set('previsaoEntrega', e.target.value)} />
         <div className="col-span-2">
           <EscolherPagamento
+            referencia={pedido ? `PED${pedido.numero}` : undefined}
             meios={meios}
             meioId={f.meioPagamentoId}
             vencimentos={f.vencimentos}

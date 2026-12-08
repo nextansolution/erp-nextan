@@ -2,6 +2,7 @@
 
 import { CalendarDays, Plus, X } from 'lucide-react';
 import Link from 'next/link';
+import { QrPix } from '@/components/QrPix';
 import { Campo, Selecao } from '@/components/ui';
 import { formatarMoeda } from '@/lib/api';
 import { dataCurta, datasDoMeio, dividirValor, FORMAS, hojeIso, MeioPagamento, somarDias } from '@/lib/pagamento';
@@ -76,8 +77,15 @@ function PreviaMeio({ meio, total }: { meio: MeioPagamento; total: number }) {
  * Pagamento da OS/pedido: escolhe um meio cadastrado (as parcelas saem dele) ou marca
  * as datas no calendário. O texto que sai na impressão é preenchido sozinho, mas pode ser mudado.
  */
+/** Valor que entra no Pix na hora: à vista ou a entrada (parcela do dia 0) de um meio Pix. */
+export function valorPixNaHora(meio: MeioPagamento | undefined, total: number) {
+  if (!meio || meio.forma !== 'PIX' || meio.dias[0] !== 0 || !(total > 0)) return 0;
+  return dividirValor(total, meio.dias.length)[0];
+}
+
 export function EscolherPagamento({
   meios,
+  referencia,
   meioId,
   vencimentos,
   texto,
@@ -93,6 +101,8 @@ export function EscolherPagamento({
   total: number;
   travado: boolean;
   admin: boolean;
+  /** Identificação no extrato do Pix (ex.: OS12). */
+  referencia?: string;
   aoMudar: (v: { meioPagamentoId: string; vencimentos: string[] | null; condicaoPagamento: string }) => void;
 }) {
   const meio = meios.find((m) => m.id === meioId);
@@ -134,6 +144,9 @@ export function EscolherPagamento({
         </p>
       )}
       {meio && <PreviaMeio meio={meio} total={total} />}
+      {meio && valorPixNaHora(meio, total) > 0 && (
+        <QrPix valor={valorPixNaHora(meio, total)} txid={referencia} rotulo={meio.dias.length > 1 ? 'Entrada no Pix' : 'Pix à vista'} admin={admin} />
+      )}
       {valor === CALENDARIO && vencimentos && (
         <div className="rounded-lg bg-slate-50 p-3">
           <p className="mb-2 flex items-center gap-1 text-xs text-slate-500">
