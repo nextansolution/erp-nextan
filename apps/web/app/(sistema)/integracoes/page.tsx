@@ -54,7 +54,7 @@ export default function Integracoes() {
       <Cabecalho titulo="Integrações" />
       <p className="mb-4 text-sm text-slate-600">Os serviços de fora que o ERP usa para cobrar, mandar mensagens e consultar dados. Cada um mostra se já está ligado.</p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Cartao icone={Landmark} titulo="Bancos de cobrança (Cora, C6)" estado={estadoBancos} href="/contas-bancarias" acao="Ver contas bancárias">
+        <Cartao icone={Landmark} titulo="Bancos de cobrança (Cora, C6)" estado={estadoBancos} href="/contas-bancarias" acao="Cadastrar bancos e API">
           {bancos?.length ? (
             <ul className="space-y-1">
               {bancos.map((b) => (

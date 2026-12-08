@@ -4,11 +4,13 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
-import { cifrar } from '../common/cripto';
+import { cifrar, decifrar } from '../common/cripto';
 import { parcial, ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { contasBancarias } from '../db/schema';
 import { chavePixSchema } from '../pagamento/pix';
+import { bancoDoCatalogo, CATALOGO } from './catalogo';
+import { PedirToken, pedirTokenHttps, testarConexao } from './conexao';
 
 const percentual = z.union([z.number(), z.string()]).transform(String).refine((v) => Number(v) >= 0 && Number(v) <= 100, 'Percentual inválido');
 const base = z.object({
@@ -31,12 +33,44 @@ const base = z.object({
 const criarSchema = base;
 const alterarSchema = parcial(base);
 
-/** O que sai da API: sem credenciais, com a URL do webhook pronta para colar no banco. */
+function lerCredenciais(cifradas: string | null): Record<string, string> {
+  if (!cifradas) return {};
+  try {
+    return decifrar(cifradas);
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Junta as credenciais novas com as que já estavam guardadas: campo em branco
+ * mantém o valor antigo (a tela nunca recebe os valores de volta para reenviar).
+ * Só entram os campos que o banco usa.
+ */
+function juntarCredenciais(provedor: string, antigas: Record<string, string>, novas: Record<string, string>) {
+  const campos = bancoDoCatalogo(provedor)?.campos.map((c) => c.chave) ?? [];
+  const r: Record<string, string> = {};
+  for (const k of campos) {
+    const v = novas[k]?.trim();
+    if (v) r[k] = v;
+    else if (antigas[k]) r[k] = antigas[k];
+  }
+  return r;
+}
+
+/** Credenciais completas = todos os campos obrigatórios do banco preenchidos. */
+function situacaoCredenciais(provedor: string, cred: Record<string, string>) {
+  const campos = bancoDoCatalogo(provedor)?.campos ?? [];
+  const preenchidas = campos.filter((c) => cred[c.chave]).map((c) => c.chave);
+  return { credenciaisPreenchidas: preenchidas, credenciaisConfiguradas: campos.length > 0 && campos.every((c) => !c.obrigatorio || cred[c.chave]) };
+}
+
+/** O que sai da API: sem credenciais (só quais campos estão preenchidos), com a URL do webhook pronta para colar no banco. */
 function publica(c: typeof contasBancarias.$inferSelect) {
   const { credenciaisCifradas, webhookToken, ...resto } = c;
   return {
     ...resto,
-    credenciaisConfiguradas: !!credenciaisCifradas,
+    ...situacaoCredenciais(c.provedor, lerCredenciais(credenciaisCifradas)),
     webhookCaminho: `/api/webhooks/bancos/${c.empresaId}/${c.id}/${webhookToken}`,
   };
 }
@@ -44,10 +78,31 @@ function publica(c: typeof contasBancarias.$inferSelect) {
 /** Contas bancárias de cobrança (Cora, C6...). Só administradores mexem. */
 @Controller('contas-bancarias')
 export class ContasBancariasController {
+  /** Como o teste pede o token ao banco (trocado nos testes automáticos). */
+  pedirToken: PedirToken = pedirTokenHttps;
+
   constructor(
     private readonly dbs: DbService,
     private readonly auditoria: AuditoriaService,
   ) {}
+
+  /** Bancos disponíveis e o que cada um pede para a integração. */
+  @Get('bancos')
+  bancos() {
+    return CATALOGO.map(({ token, ...b }) => b);
+  }
+
+  /** Testa a conexão com o banco usando as credenciais guardadas. Não altera nada. */
+  @Post(':id/testar')
+  @Perfis('ADMIN')
+  async testar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    const c = await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [c] = await tx.select().from(contasBancarias).where(eq(contasBancarias.id, id));
+      if (!c) throw new NotFoundException('Conta não encontrada');
+      return c;
+    });
+    return testarConexao(c.provedor, c.ambiente as 'homologacao' | 'producao', lerCredenciais(c.credenciaisCifradas), this.pedirToken);
+  }
 
   @Get()
   listar(@Usuario() u: UsuarioLogado) {
@@ -71,7 +126,7 @@ export class ContasBancariasController {
           padrao,
           empresaId: u.empresaId,
           webhookToken: randomBytes(24).toString('hex'),
-          credenciaisCifradas: credenciais ? cifrar(credenciais) : null,
+          credenciaisCifradas: credenciais ? cifrar(juntarCredenciais(d.provedor, {}, credenciais)) : null,
         })
         .returning();
       await this.auditoria.registrar(tx, u, 'CRIAR', 'conta_bancaria', c.id, null, publica(c));
@@ -87,9 +142,17 @@ export class ContasBancariasController {
       if (!antes) throw new NotFoundException('Conta não encontrada');
       const { credenciais, ...campos } = d;
       if (d.padrao) await this.tirarPadrao(tx, id);
+      const provedor = d.provedor ?? antes.provedor;
+      // Trocou de banco: as credenciais do banco antigo não servem mais.
+      const antigas = provedor === antes.provedor ? lerCredenciais(antes.credenciaisCifradas) : {};
+      const novasCred = credenciais || provedor !== antes.provedor ? juntarCredenciais(provedor, antigas, credenciais ?? {}) : null;
       const [depois] = await tx
         .update(contasBancarias)
-        .set({ ...campos, ...(credenciais ? { credenciaisCifradas: cifrar(credenciais) } : {}), atualizadoEm: new Date() })
+        .set({
+          ...campos,
+          ...(novasCred ? { credenciaisCifradas: Object.keys(novasCred).length ? cifrar(novasCred) : null } : {}),
+          atualizadoEm: new Date(),
+        })
         .where(eq(contasBancarias.id, id))
         .returning();
       await this.auditoria.registrar(tx, u, 'ALTERAR', 'conta_bancaria', id, publica(antes), {
