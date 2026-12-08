@@ -113,6 +113,8 @@ ${c.urlPdf ? `<p style="margin-top:16px"><a href="${esc(c.urlPdf)}" style="backg
       assunto,
       texto: linhas.join('\n'),
       html,
+      // XML da NFS-e da mesma parcela, quando já autorizada.
+      anexos: nf?.xmlNfse ? [{ nome: `NFSe-${nf.numero}-${nf.chaveAcesso}.xml`, conteudo: nf.xmlNfse, tipo: 'application/xml' }] : undefined,
     });
   }
 }

@@ -272,7 +272,13 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
             {res.dados.map((n) => (
               <tr key={n.id} data-doc={n.id} className={`border-t align-top ${destaque === n.id ? CLASSE_DESTAQUE : ''}`}>
                 <td className="p-3">
-                  <div className="font-medium">{n.numero ?? `DPS ${n.numeroDps}`}</div>
+                  {n.status === 'EMITIDA' ? (
+                    <button className="font-medium text-marca underline" title="Imprimir, baixar, enviar ou cancelar" onClick={() => setEmitida({ ...n, jaExistia: true })}>
+                      {n.numero}
+                    </button>
+                  ) : (
+                    <div className="font-medium">{n.numero ?? `DPS ${n.numeroDps}`}</div>
+                  )}
                   <div className="text-xs text-slate-500">{dataHora(n.emitidaEm ?? n.criadoEm)}</div>
                   {n.ambiente !== 'producao' && <div className="text-xs text-amber-700">teste, sem valor fiscal</div>}
                 </td>
@@ -341,7 +347,14 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
       </div>
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
 
-      {emitida && <NotaEmitida nota={emitida} aoFechar={() => setEmitida(null)} aoCancelar={() => abrirCancelamento(emitida)} />}
+      {emitida && (
+        <NotaEmitida
+          nota={emitida}
+          titulo={emitida.jaExistia ? `NFS-e nº ${emitida.numero}` : 'NFS-e emitida'}
+          aoFechar={() => setEmitida(null)}
+          aoCancelar={() => abrirCancelamento(emitida)}
+        />
+      )}
       {cancelando && (
         <Dialogo titulo={cancelando.status === 'ERRO' ? 'Descartar nota recusada' : `Cancelar a NFS-e ${cancelando.numero}`} aoFechar={() => setCancelando(null)}>
           <form onSubmit={cancelar} className="space-y-3">

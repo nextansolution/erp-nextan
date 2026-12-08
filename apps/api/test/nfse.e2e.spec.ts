@@ -200,6 +200,11 @@ describe('NFS-e Nacional', () => {
     const email = caixa.enviados.slice(antes).at(-1)!.mensagem;
     expect(email.texto).toContain('Nota fiscal de serviço (NFS-e) nº 101 (ambiente de testes, sem valor fiscal)');
     expect(email.texto).toContain(lista[0].chaveAcesso);
+    // O XML da nota vai anexado ao e-mail do boleto.
+    expect(email.anexos?.[0]).toMatchObject({ nome: expect.stringMatching(/^NFSe-101-.+\.xml$/), tipo: 'application/xml' });
+    // A conta a receber mostra a nota (no lugar de "Emitir nota fiscal").
+    const contas = (await como(A).get(`/lancamentos?contratoId=${contrato.id}&porPagina=50`)).body.dados;
+    expect(contas.find((x: any) => x.nota)?.nota).toMatchObject({ id: lista[0].id, numero: '101', status: 'EMITIDA' });
 
     // Rodar de novo não gera nota em dobro.
     await como(A).post('/rotinas/cobranca', { hoje: '2026-02-01' });
@@ -341,6 +346,19 @@ describe('NFS-e Nacional', () => {
     expect(d.body.servico.descricao).toBeTruthy();
     expect(d.body.tributosAproximados).toMatch(/Simples Nacional/);
     expect((await como(B).get(`/nfse/notas/${n.id}/danfse`)).status).toBe(404);
+  });
+
+  it('envia a nota autorizada por e-mail com o XML anexado', async () => {
+    const [n] = await notas('?status=EMITIDA');
+    const antes = caixa.enviados.length;
+    const r = await como(A).post(`/nfse/notas/${n.id}/email`, { para: ['cliente@exemplo.com'] });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: 'ENVIADA', para: 'cliente@exemplo.com' });
+    const m = caixa.enviados.slice(antes).at(-1)!.mensagem;
+    expect(m.assunto).toContain(`nota fiscal de serviço nº ${n.numero}`);
+    expect(m.anexos?.[0].nome).toMatch(/\.xml$/);
+    expect(String(m.anexos?.[0].conteudo)).toContain('<nNFSe>');
+    expect((await como(A).post(`/nfse/notas/${n.id}/email`, { para: ['x'] })).status).toBe(400);
   });
 
   it('cancela a nota no governo com motivo', async () => {

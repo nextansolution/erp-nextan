@@ -4,6 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { cifrar, decifrar } from '../common/cripto';
 import { hoje } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
+import { EmailService, listaDeEmails, Mensagem } from '../email/email.service';
 import { configNfse, contratoItens, contratos, empresas, itens, lancamentos, notasServico, ordensServico, osItens, pedidos, pessoas } from '../db/schema';
 import { abrirCertificado, assinarXml, CertificadoA1 } from './certificado';
 import { Leiaute, lerNfse, montarCancelamento, montarDps } from './dps';
@@ -84,6 +85,7 @@ export class NfseService {
     private readonly dbs: DbService,
     private readonly auditoria: AuditoriaService,
     private readonly sefin: TransporteSefin,
+    private readonly email: EmailService,
   ) {}
 
   // ---------------------------------------------------------------- configuração
@@ -218,6 +220,47 @@ export class NfseService {
       if (!n) throw new NotFoundException('Nota não encontrada');
       const [p] = await tx.select({ id: pessoas.id, nome: pessoas.nome, documento: pessoas.documento }).from(pessoas).where(eq(pessoas.id, n.pessoaId));
       return { ...n, cliente: p };
+    });
+  }
+
+  // ---------------------------------------------------------------- envio
+
+  /** Manda a NFS-e autorizada para o cliente por e-mail, com o XML anexado. */
+  async enviarEmail(autor: Autor, id: string, d: { para?: string[] } = {}): Promise<Mensagem> {
+    const { n, p, e } = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
+      const [n] = await tx.select().from(notasServico).where(eq(notasServico.id, id));
+      if (!n) throw new NotFoundException('Nota não encontrada');
+      if (n.status !== 'EMITIDA' || !n.xmlNfse) throw new BadRequestException('Só dá para enviar notas autorizadas pelo governo');
+      const [p] = await tx.select().from(pessoas).where(eq(pessoas.id, n.pessoaId));
+      const [e] = await tx.select().from(empresas).where(eq(empresas.id, autor.empresaId));
+      return { n, p, e };
+    });
+    const empresa = e.nomeFantasia || e.razaoSocial;
+    const cliente = p.nomeFantasia || p.nome;
+    const teste = n.ambiente !== 'producao';
+    const valor = Number(n.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ');
+    const linhas = [
+      `Olá, ${cliente}.`,
+      '',
+      `Segue a nota fiscal de serviço (NFS-e) nº ${n.numero}${teste ? ' (ambiente de testes, sem valor fiscal)' : ''}.`,
+      '',
+      `Referente a: ${n.descricao}`,
+      `Valor: ${valor}`,
+      `Chave de acesso: ${n.chaveAcesso}`,
+      ...(teste ? [] : [`Consulte a nota em: ${urlConsultaPublica(n.chaveAcesso!)}`]),
+      '',
+      'O arquivo XML da nota vai anexado.',
+      'Qualquer dúvida, é só responder este e-mail.',
+      '',
+      empresa,
+    ];
+    return this.email.enviar(autor, {
+      pessoaId: p.id,
+      lancamentoId: n.lancamentoId,
+      para: d.para?.length ? d.para : listaDeEmails(p.emailCobranca || p.email),
+      assunto: `${empresa}: nota fiscal de serviço nº ${n.numero}`,
+      texto: linhas.join('\n'),
+      anexos: [{ nome: `NFSe-${n.numero}-${n.chaveAcesso}.xml`, conteudo: n.xmlNfse!, tipo: 'application/xml' }],
     });
   }
 

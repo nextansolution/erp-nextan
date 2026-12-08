@@ -26,3 +26,10 @@ export async function baixarXmlNota(n: { id: string; numero?: string | null; num
 /** Lista de notas emitidas com a nota destacada (e, se pedido, já com o cancelamento aberto). */
 export const urlNotaNaLista = (n: { id: string; status: string; numero?: string | null }, cancelar = false) =>
   `/fiscal/nfse?${new URLSearchParams({ salvo: n.id, status: n.status, numero: String(n.numero ?? ''), ...(cancelar ? { cancelar: '1' } : {}) })}`;
+
+/** Texto do resultado de um envio por e-mail (mensagem gravada pela API). */
+export function resultadoEmail(m: { status: string; para?: string | null; erro?: string | null }, oQue: string): { tipo: 'ok' | 'erro'; texto: string } {
+  if (m.status === 'SEM_DESTINATARIO') return { tipo: 'erro', texto: 'O cliente não tem e-mail cadastrado. Coloque o e-mail no cadastro dele e envie de novo.' };
+  if (m.status === 'ERRO') return { tipo: 'erro', texto: `O servidor de e-mail recusou: ${m.erro}` };
+  return { tipo: 'ok', texto: `${oQue} enviado para ${m.para}.` };
+}

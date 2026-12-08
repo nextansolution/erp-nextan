@@ -6,7 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { decifrar } from '../common/cripto';
 import { DbService, Tx } from '../db/db.service';
 import { contasEmail, mensagens } from '../db/schema';
-import { AcessoEmail, TransporteEmail } from './transporte';
+import { AcessoEmail, Anexo, TransporteEmail } from './transporte';
 
 type Autor = { id: string | null; empresaId: string };
 type ContaEmail = typeof contasEmail.$inferSelect;
@@ -22,6 +22,8 @@ export interface NovoEmail {
   html?: string;
   /** Mensagem (recebida) que está sendo respondida: costura a conversa. */
   respostaDe?: Mensagem | null;
+  /** Arquivos anexados (ex.: XML da NFS-e). Vão no e-mail, mas não ficam guardados em `mensagens`. */
+  anexos?: Anexo[];
 }
 
 const MAX_TEXTO = 100_000;
@@ -119,6 +121,7 @@ export class EmailService {
         idMensagem: m.idMensagem!,
         emRespostaA: m.emRespostaA,
         referencias,
+        anexos: d.anexos,
       });
       resultado = { status: 'ENVIADA', erro: null };
     } catch (e: any) {
