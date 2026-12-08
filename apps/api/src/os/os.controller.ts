@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import type { Response } from 'express';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
-import { AlterarOs, alterarOsSchema, anexoSchema, NovoAnexo, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
+import { Agrupar, agruparSchema, AlterarOs, alterarOsSchema, anexoSchema, NovoAnexo, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
 import { OsService } from './os.service';
 
 @Controller('ordens-servico')
@@ -17,6 +17,13 @@ export class OsController {
   @Get('tecnicos')
   tecnicos(@Usuario() u: UsuarioLogado) {
     return this.service.tecnicos(u);
+  }
+
+  /** Junta várias OS do mesmo cliente numa OS nova; as originais ficam como "agrupada". */
+  @Post('agrupar')
+  @Perfis('OPERACIONAL', 'FINANCEIRO')
+  agrupar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(agruparSchema)) d: Agrupar) {
+    return this.service.agrupar(u, d);
   }
 
   @Get(':id')

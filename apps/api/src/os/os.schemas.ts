@@ -53,7 +53,7 @@ export const alterarOsSchema = z.object(campos).partial();
 export type CriarOs = z.infer<typeof criarOsSchema>;
 export type AlterarOs = z.infer<typeof alterarOsSchema>;
 
-export const STATUS_OS = ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA'] as const;
+export const STATUS_OS = ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'AGRUPADA'] as const;
 export type StatusOs = (typeof STATUS_OS)[number];
 
 export const mudarStatusSchema = z.object({ status: z.enum(['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'CANCELADA']) });
@@ -85,6 +85,7 @@ export const TRANSICOES: Record<StatusOs, StatusOs[]> = {
   CONCLUIDA: ['EM_ANDAMENTO'],
   FATURADA: [],
   CANCELADA: [],
+  AGRUPADA: [],
 };
 
 /** Foto enviada pela tela (já reduzida no navegador), em base64. */
@@ -93,3 +94,13 @@ export const anexoSchema = z.object({
   conteudoBase64: z.string().min(1).max(8_000_000, 'Imagem grande demais (máx. 5 MB)'),
 });
 export type NovoAnexo = z.infer<typeof anexoSchema>;
+
+/** Junta várias OS do mesmo cliente numa OS nova. */
+export const agruparSchema = z.object({
+  ids: z
+    .array(z.uuid())
+    .min(2, 'Escolha pelo menos duas OS')
+    .max(50, 'Agrupe até 50 OS de uma vez')
+    .refine((l) => new Set(l).size === l.length, 'OS repetida na lista'),
+});
+export type Agrupar = z.infer<typeof agruparSchema>;

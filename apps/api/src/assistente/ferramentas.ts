@@ -42,7 +42,7 @@ export const entradas = {
     busca: z.string().trim().max(100).optional(),
   }),
   listar_os: z.object({
-    status: z.enum(['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'EM_ABERTO']).optional(),
+    status: z.enum(['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'AGRUPADA', 'EM_ABERTO']).optional(),
     clienteId: z.uuid().optional(),
     busca: z.string().trim().max(100).optional(),
   }),
@@ -154,7 +154,7 @@ export const definicoes: Anthropic.Tool[] = [
     name: 'listar_os',
     description: 'Lista ordens de serviço. EM_ABERTO traz todas que não foram concluídas, faturadas nem canceladas.',
     input_schema: objeto({
-      status: enumeracao('Situação', ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'EM_ABERTO']),
+      status: enumeracao('Situação', ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'AGRUPADA', 'EM_ABERTO']),
       clienteId: uuid('Id do cliente'),
       busca: str('Texto a procurar'),
     }),
