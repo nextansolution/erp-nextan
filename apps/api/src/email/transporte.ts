@@ -27,6 +27,14 @@ export interface MensagemParaEnviar {
   idMensagem: string;
   emRespostaA?: string | null;
   referencias?: string[];
+  /** Arquivos anexados (ex.: XML da NFS-e). */
+  anexos?: Anexo[];
+}
+
+export interface Anexo {
+  nome: string;
+  conteudo: string | Buffer;
+  tipo?: string;
 }
 
 /** Onde parou a leitura da caixa de entrada. */
@@ -63,6 +71,7 @@ export async function montarBruto(m: MensagemParaEnviar): Promise<Buffer> {
     messageId: m.idMensagem,
     inReplyTo: m.emRespostaA ?? undefined,
     references: m.referencias?.length ? m.referencias : undefined,
+    attachments: m.anexos?.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo })),
     date: new Date(),
   })
     .compile()

@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { Dialogo } from '@/components/Dialogo';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
-import { mensagemNota } from '@/lib/nfse';
+import { mensagemNota, resultadoEmail } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
@@ -60,6 +60,8 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
   const [pagando, setPagando] = useState<any>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
   const [notaDe, setNotaDe] = useState<any>(null);
+  /** Conta escolhida para enviar boleto e nota ao cliente. */
+  const [enviarDe, setEnviarDe] = useState<any>(null);
   const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [pessoaId, setPessoaId] = useState<string | null | undefined>(undefined);
@@ -146,6 +148,34 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     }
   }
 
+  /** Abre o aviso da nota (imprimir, XML, enviar, cancelar). */
+  async function abrirNota(id: string) {
+    try {
+      setNotaEmitida({ ...(await api(`/nfse/notas/${id}`)), jaExistia: true });
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    }
+  }
+
+  /** Envia ao cliente por e-mail: o boleto (com a nota junto, se houver) ou só a nota. */
+  async function enviarEmail(l: any, oQue: 'boleto' | 'nota') {
+    setEnviarDe(null);
+    setAviso(null);
+    setOcupado(true);
+    try {
+      const m =
+        oQue === 'boleto'
+          ? await api(`/lancamentos/${l.id}/enviar-email`, { metodo: 'POST', corpo: {} })
+          : await api(`/nfse/notas/${l.nota.id}/email`, { metodo: 'POST', corpo: {} });
+      setAviso(resultadoEmail(m, oQue === 'boleto' ? (l.nota?.status === 'EMITIDA' ? 'Boleto e NFS-e' : 'Boleto') : `NFS-e nº ${l.nota.numero}`));
+      carregar();
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   /** NFS-e da conta: mostra o número autorizado ou o motivo da recusa do governo. */
   async function emitirNfse(id: string) {
     setAviso(null);
@@ -167,7 +197,17 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
 
   return (
     <>
-      {notaEmitida && <NotaEmitida nota={notaEmitida} aoFechar={() => setNotaEmitida(null)} />}
+      {notaEmitida && (
+        <NotaEmitida
+          nota={notaEmitida}
+          titulo={notaEmitida.jaExistia ? `NFS-e nº ${notaEmitida.numero}` : 'NFS-e emitida'}
+          irParaLista={!notaEmitida.jaExistia}
+          aoFechar={() => {
+            setNotaEmitida(null);
+            carregar();
+          }}
+        />
+      )}
       <Cabecalho titulo={T.titulo}>
         {pode && !form && <Botao onClick={() => setForm({ ...VAZIO, contaBancariaId: contas.find((c) => c.padrao)?.id ?? '' })}>Nova conta</Botao>}
       </Cabecalho>
@@ -415,6 +455,11 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                         </Botao>
                       </div>
                     )}
+                    {receber && l.nota && l.status !== 'ABERTO' && (
+                      <div className="flex justify-end text-sm">
+                        <BotaoNota nota={l.nota} abrir={abrirNota} />
+                      </div>
+                    )}
                     {pode && l.status === 'ABERTO' && pagando?.id !== l.id && cancelando !== l.id && (
                       <div className="flex flex-wrap justify-end gap-3 text-sm">
                         <button className="font-medium text-green-700 underline" onClick={() => setPagando({ id: l.id, pagoEm: hoje(), valorPago: l.valor.replace('.', ','), contaBancariaId: l.contaBancariaId ?? '' })}>
@@ -429,9 +474,15 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                             Emitir boleto
                           </button>
                         )}
-                        {receber && (
+                        {receber && !l.nota && (
                           <button className="text-marca underline" disabled={ocupado} onClick={() => setNotaDe(l)}>
                             Emitir nota fiscal
+                          </button>
+                        )}
+                        {receber && l.nota && <BotaoNota nota={l.nota} abrir={abrirNota} />}
+                        {receber && (l.cobranca?.status === 'EMITIDA' || l.nota?.status === 'EMITIDA') && (
+                          <button className="text-marca underline" onClick={() => setEnviarDe(l)}>
+                            Enviar
                           </button>
                         )}
                         <button className="text-marca underline" onClick={() => setForm({ ...VAZIO, ...l, valor: l.valor.replace('.', ',') })}>
@@ -472,6 +523,32 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
         </p>
       )}
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
+      {enviarDe && (
+        <Dialogo titulo="Enviar para o cliente" aoFechar={() => setEnviarDe(null)}>
+          <p className="mb-3 text-sm text-slate-600">
+            {enviarDe.pessoa?.nome} · {enviarDe.descricao} · {formatarMoeda(enviarDe.valor)}
+          </p>
+          <div className="grid gap-2">
+            {enviarDe.cobranca?.status === 'EMITIDA' && (
+              <Botao className="py-3 text-left" disabled={ocupado} onClick={() => enviarEmail(enviarDe, 'boleto')}>
+                E-mail: boleto{enviarDe.nota?.status === 'EMITIDA' ? ' e nota fiscal (com o XML)' : ''}
+              </Botao>
+            )}
+            {enviarDe.nota?.status === 'EMITIDA' && (
+              <Botao variante={enviarDe.cobranca?.status === 'EMITIDA' ? 'secundario' : 'primario'} className="py-3 text-left" disabled={ocupado} onClick={() => enviarEmail(enviarDe, 'nota')}>
+                E-mail: só a nota fiscal nº {enviarDe.nota.numero}
+              </Botao>
+            )}
+            <Botao variante="secundario" disabled className="py-3 text-left">
+              WhatsApp, em breve (API oficial do WhatsApp)
+            </Botao>
+            <p className="text-xs text-slate-500">O e-mail vai para o endereço de cobrança do cadastro do cliente.</p>
+            <Botao variante="secundario" className="mt-2" onClick={() => setEnviarDe(null)}>
+              Voltar
+            </Botao>
+          </div>
+        </Dialogo>
+      )}
       {notaDe && (
         <Dialogo titulo="Emitir nota fiscal" aoFechar={() => setNotaDe(null)}>
           <p className="mb-3 text-sm text-slate-600">
@@ -502,5 +579,20 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
         </Dialogo>
       )}
     </>
+  );
+}
+
+/** "NFS-e nº X" na conta a receber: abre o aviso da nota; pendente leva à lista de notas. */
+function BotaoNota({ nota, abrir }: { nota: { id: string; numero: string | null; status: string }; abrir: (id: string) => void }) {
+  if (nota.status === 'PENDENTE')
+    return (
+      <a href="/fiscal/nfse" className="text-amber-700 underline">
+        NFS-e aguardando o governo
+      </a>
+    );
+  return (
+    <button className="inline-flex items-center gap-1 font-medium text-emerald-700 underline" onClick={() => abrir(nota.id)}>
+      ✓ NFS-e nº {nota.numero}
+    </button>
   );
 }

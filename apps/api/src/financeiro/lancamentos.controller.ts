@@ -115,6 +115,11 @@ export class LancamentosController {
           email: sql<any>`(select json_build_object('id', m.id, 'status', m.status, 'para', m.para, 'erro', m.erro, 'criadoEm', m.criado_em)
                      from mensagens m where m.lancamento_id = ${lancamentos.id} and m.direcao = 'SAIDA' and m.canal = 'EMAIL' order by m.criado_em desc limit 1)`,
           respostasNaoLidas: sql<number>`(select count(*)::int from mensagens m where m.lancamento_id = ${lancamentos.id} and m.direcao = 'ENTRADA' and m.lida_em is null)`,
+          // NFS-e viva da conta (ou da OS que gerou a conta): a lista mostra "NFS-e nº X" no lugar de "Emitir nota fiscal".
+          nota: sql<any>`(select json_build_object('id', n.id, 'numero', n.numero, 'status', n.status, 'numeroDps', n.numero_dps)
+                     from notas_servico n where n.status in ('EMITIDA', 'PENDENTE')
+                       and (n.lancamento_id = ${lancamentos.id} or (${lancamentos.origem} = 'OS' and n.os_id = ${lancamentos.origemId}))
+                     order by n.criado_em desc limit 1)`,
         })
         .from(lancamentos)
         .innerJoin(pessoas, eq(pessoas.id, lancamentos.pessoaId))
@@ -123,7 +128,7 @@ export class LancamentosController {
         .limit(f.porPagina)
         .offset((f.pagina - 1) * f.porPagina);
       return {
-        dados: dados.map((d) => ({ ...d.l, pessoa: d.pessoa, cobranca: d.cobranca, email: d.email, respostasNaoLidas: d.respostasNaoLidas })),
+        dados: dados.map((d) => ({ ...d.l, pessoa: d.pessoa, cobranca: d.cobranca, email: d.email, respostasNaoLidas: d.respostasNaoLidas, nota: d.nota })),
         total: tot.total,
         soma: tot.soma,
         pagina: f.pagina,

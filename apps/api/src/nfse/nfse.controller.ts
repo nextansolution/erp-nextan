@@ -76,6 +76,8 @@ const avulsaSchema = z.object({
 /** Nota da OS: vazio = dados da OS; da tela de emissão, os campos revisados. */
 const osSchema = z.object({ descricao: descricaoSchema.optional(), valor: valorSchema.optional(), codigoTributacao: codigoSchema });
 
+const emailSchema = z.object({ para: z.array(z.string().email('E-mail inválido')).max(10).optional() });
+
 const cancelarSchema = z.object({
   codigoMotivo: z.enum(['1', '2', '9']).default('9'),
   motivo: z.string().trim().min(15, 'Explique o motivo com pelo menos 15 letras').max(255),
@@ -157,6 +159,14 @@ export class NfseController {
   @Perfis('ADMIN', 'FINANCEIRO')
   emitirDaOs(@Usuario() u: UsuarioLogado, @Param('osId', ParseUUIDPipe) id: string, @Body(new ZodPipe(osSchema)) d: z.infer<typeof osSchema>) {
     return this.nfse.emitirDaOs(u, id, d);
+  }
+
+  /** Manda a nota autorizada para o cliente por e-mail (XML anexado). */
+  @Post('notas/:id/email')
+  @HttpCode(200)
+  @Perfis('ADMIN', 'FINANCEIRO')
+  enviarEmail(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(emailSchema)) d: z.infer<typeof emailSchema>) {
+    return this.nfse.enviarEmail(u, id, d);
   }
 
   /** Nota sem resposta do governo: confere lá e conclui. */
