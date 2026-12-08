@@ -29,6 +29,8 @@ const base = z.object({
   proximoReajuste: dataIso.nullable().optional(),
   contaCobrancaId: z.uuid().nullable().optional(),
   diasParaSuspensao: z.number().int().min(1).max(365).nullable().optional(),
+  /** Emite a NFS-e junto com o boleto de cada mensalidade. */
+  emitirNfse: z.boolean().optional(),
   observacoes: z.string().max(5000).nullable().optional(),
   itens: z.array(itemContratoSchema).min(1, 'Inclua pelo menos um item'),
 });

@@ -23,6 +23,7 @@ export default function FormContrato() {
     diaVencimento: 10,
     periodicidade: 'MENSAL',
     cobrarProporcional: true,
+    emitirNfse: true,
     indiceReajuste: 'NENHUM',
     percentualFixo: '',
     contaCobrancaId: '',
@@ -69,6 +70,7 @@ export default function FormContrato() {
       diaVencimento: Number(f.diaVencimento),
       periodicidade: f.periodicidade,
       cobrarProporcional: f.cobrarProporcional,
+      emitirNfse: f.emitirNfse,
       indiceReajuste: f.indiceReajuste,
       percentualFixo: f.indiceReajuste === 'FIXO' ? f.percentualFixo : null,
       contaCobrancaId: f.contaCobrancaId || null,
@@ -146,6 +148,16 @@ export default function FormContrato() {
         )}
         <div className="flex items-end md:col-span-2">
           <Caixa rotulo="Cobrar proporcional no primeiro mês" marcado={f.cobrarProporcional} onChange={(v) => setF({ ...f, cobrarProporcional: v })} />
+        </div>
+        <div className="md:col-span-2">
+          <Caixa rotulo="Emitir a NFS-e junto com o boleto" marcado={f.emitirNfse} onChange={(v) => setF({ ...f, emitirNfse: v })} />
+          <p className="mt-1 text-xs text-slate-500">
+            Vale quando a emissão automática estiver ligada em{' '}
+            <a href="/fiscal/nfse" className="underline">
+              Fiscal › NFS-e
+            </a>
+            .
+          </p>
         </div>
       </section>
 

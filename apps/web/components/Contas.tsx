@@ -140,6 +140,22 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     }
   }
 
+  /** NFS-e da conta: mostra o número autorizado ou o motivo da recusa do governo. */
+  async function emitirNfse(id: string) {
+    setAviso(null);
+    setOcupado(true);
+    try {
+      const n = await api(`/nfse/lancamentos/${id}`, { metodo: 'POST' });
+      if (n.status === 'EMITIDA') setAviso({ tipo: 'ok', texto: `NFS-e nº ${n.numero} autorizada${n.ambiente !== 'producao' ? ' (teste, sem valor fiscal)' : ''}. Ela fica em Fiscal › NFS-e.` });
+      else if (n.status === 'ERRO') setAviso({ tipo: 'erro', texto: `O governo recusou a nota: ${n.erro}` });
+      else setAviso({ tipo: 'ok', texto: 'A nota foi enviada e está aguardando o governo. Confira em Fiscal › NFS-e.' });
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   const copiar = (t: string, oque = 'Código de barras') => navigator.clipboard.writeText(t).then(() => setAviso({ tipo: 'ok', texto: `${oque} copiado.` }));
   const parcelas = Number(form?.parcelas) || 1;
 
@@ -404,6 +420,11 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                             onClick={() => acao(() => api(`/lancamentos/${l.id}/cobrar`, { metodo: 'POST', corpo: {} }), 'Boleto emitido.')}
                           >
                             Emitir boleto
+                          </button>
+                        )}
+                        {receber && (
+                          <button className="text-marca underline" disabled={ocupado} onClick={() => emitirNfse(l.id)}>
+                            Emitir NFS-e
                           </button>
                         )}
                         <button className="text-marca underline" onClick={() => setForm({ ...VAZIO, ...l, valor: l.valor.replace('.', ',') })}>

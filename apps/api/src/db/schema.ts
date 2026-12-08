@@ -293,6 +293,8 @@ export const contratos = pgTable(
     contaCobrancaId: uuid('conta_cobranca_id').references(() => contasBancarias.id),
     /** Dias de atraso para suspender automaticamente (vazio = não suspende). */
     diasParaSuspensao: integer('dias_para_suspensao'),
+    /** Emite a NFS-e junto com o boleto de cada mensalidade (quando a NFS-e da empresa estiver ligada). */
+    emitirNfse: boolean('emitir_nfse').notNull().default(true),
     status: statusContratoEnum('status').notNull().default('ATIVO'),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),
@@ -661,3 +663,94 @@ export const pedidoItens = pgTable('pedido_itens', {
   quantidade: numeric('quantidade', { precision: 12, scale: 3 }).notNull().default('1'),
   valorUnitario: numeric('valor_unitario', { precision: 14, scale: 2 }).notNull(),
 });
+
+/**
+ * NFS-e no padrão nacional (nfse.gov.br): dados fiscais da empresa e o certificado A1.
+ * Uma por empresa. O certificado (.pfx e senha) fica cifrado e nunca volta para a tela.
+ */
+export const configNfse = pgTable(
+  'config_nfse',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    /** homologacao = produção restrita do governo (nota sem valor fiscal); producao = nota de verdade. */
+    ambiente: varchar('ambiente', { length: 12 }).notNull().default('homologacao'),
+    /** Emite sozinha a NFS-e das mensalidades dos contratos, junto com o boleto. */
+    emitirComBoleto: boolean('emitir_com_boleto').notNull().default(false),
+    /** JSON cifrado { pfx (base64), senha }. */
+    certificadoCifrado: text('certificado_cifrado'),
+    certificadoTitular: varchar('certificado_titular', { length: 200 }),
+    certificadoDocumento: varchar('certificado_documento', { length: 14 }),
+    certificadoValidade: timestamp('certificado_validade', { withTimezone: true }),
+    inscricaoMunicipal: varchar('inscricao_municipal', { length: 15 }),
+    /** Município da empresa (código IBGE, 7 dígitos): onde a nota é emitida. */
+    codigoMunicipio: varchar('codigo_municipio', { length: 7 }),
+    cidade: varchar('cidade', { length: 100 }),
+    uf: varchar('uf', { length: 2 }),
+    /** Simples Nacional: 1 não optante, 2 MEI, 3 ME/EPP. */
+    opcaoSimples: varchar('opcao_simples', { length: 1 }).notNull().default('3'),
+    /** ME/EPP (regApTribSN): 1 tudo pelo Simples, 2 federais pelo Simples e ISS por fora, 3 tudo por fora. */
+    regimeApuracaoSimples: varchar('regime_apuracao_simples', { length: 1 }).default('1'),
+    /** Regime especial de tributação municipal (0 = nenhum). */
+    regimeEspecial: varchar('regime_especial', { length: 1 }).notNull().default('0'),
+    /** Código de tributação nacional (cTribNac, 6 dígitos) usado quando o serviço não tem o seu. */
+    codigoTributacao: varchar('codigo_tributacao', { length: 6 }),
+    /** Código NBS do serviço (opcional, 9 dígitos). */
+    codigoNbs: varchar('codigo_nbs', { length: 9 }),
+    /** Alíquota do ISS (%). Vazio = a prefeitura calcula pela tabela dela. */
+    aliquotaIss: numeric('aliquota_iss', { precision: 4, scale: 2 }),
+    /** % aproximado de tributos no Simples (pTotTribSN). Vazio = não informa (indTotTrib = 0). */
+    percentualTributosSimples: numeric('percentual_tributos_simples', { precision: 5, scale: 2 }),
+    /** ISS retido pelo tomador (cliente). */
+    issRetido: boolean('iss_retido').notNull().default(false),
+    serie: varchar('serie', { length: 5 }).notNull().default('1'),
+    /** Próximo número de DPS (cada ambiente tem a sua sequência). */
+    proximoNumeroHomologacao: integer('proximo_numero_homologacao').notNull().default(1),
+    proximoNumeroProducao: integer('proximo_numero_producao').notNull().default(1),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('config_nfse_empresa_uq').on(t.empresaId)],
+);
+
+export const statusNotaEnum = pgEnum('status_nota', ['PENDENTE', 'EMITIDA', 'ERRO', 'CANCELADA']);
+
+/** NFS-e emitidas (ou tentadas). O XML assinado e o XML da nota ficam guardados. */
+export const notasServico = pgTable(
+  'notas_servico',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
+    contratoId: uuid('contrato_id').references(() => contratos.id),
+    pessoaId: uuid('pessoa_id')
+      .notNull()
+      .references(() => pessoas.id),
+    ambiente: varchar('ambiente', { length: 12 }).notNull(),
+    serie: varchar('serie', { length: 5 }).notNull(),
+    numeroDps: integer('numero_dps').notNull(),
+    idDps: varchar('id_dps', { length: 45 }).notNull(),
+    /** Chave de acesso (50 caracteres) e número da NFS-e, devolvidos pelo governo. */
+    chaveAcesso: varchar('chave_acesso', { length: 50 }),
+    numero: varchar('numero', { length: 13 }),
+    valor: numeric('valor', { precision: 14, scale: 2 }).notNull(),
+    descricao: text('descricao').notNull(),
+    codigoTributacao: varchar('codigo_tributacao', { length: 6 }).notNull(),
+    status: statusNotaEnum('status').notNull().default('PENDENTE'),
+    erro: text('erro'),
+    xmlDps: text('xml_dps'),
+    xmlNfse: text('xml_nfse'),
+    emitidaEm: timestamp('emitida_em', { withTimezone: true }),
+    canceladaEm: timestamp('cancelada_em', { withTimezone: true }),
+    motivoCancelamento: text('motivo_cancelamento'),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    uniqueIndex('notas_servico_dps_uq').on(t.empresaId, t.ambiente, t.serie, t.numeroDps),
+    /** Uma nota viva por parcela: evita nota em dobro se a rotina rodar duas vezes. */
+    uniqueIndex('notas_servico_lancamento_viva_uq').on(t.lancamentoId, t.ambiente).where(sql`${t.status} in ('PENDENTE', 'EMITIDA')`),
+    index('notas_servico_empresa_idx').on(t.empresaId, t.criadoEm),
+  ],
+);

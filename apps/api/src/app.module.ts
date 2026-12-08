@@ -54,6 +54,9 @@ import { FiscalController } from './fiscal/fiscal.controller';
 import { NcmService } from './fiscal/ncm.service';
 import { PerfisFiscaisController } from './fiscal/perfis.controller';
 import { SugestaoFiscalService } from './fiscal/sugestao.service';
+import { NfseController } from './nfse/nfse.controller';
+import { NfseService } from './nfse/nfse.service';
+import { TransporteSefin } from './nfse/sefin';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -69,13 +72,14 @@ import { SugestaoFiscalService } from './fiscal/sugestao.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
     EmailService, BoletoEmailService, LeituraEmails,
     AssistenteService, NcmService, SugestaoFiscalService,
+    NfseService, TransporteSefin,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
   ],
 })
