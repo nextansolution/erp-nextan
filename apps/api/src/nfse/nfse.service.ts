@@ -51,6 +51,13 @@ function publica(c: Config | undefined) {
   };
 }
 
+/** Dica em português para os erros do governo que o próprio usuário resolve na configuração. */
+export function comoResolver(erro: string): string {
+  if (/E0120/.test(erro)) return `${erro}. Como resolver: apague a inscrição municipal em Fiscal › NFS-e › Configuração e emita de novo.`;
+  if (/E0712|E0713/.test(erro)) return `${erro}. Como resolver: confira o regime e os tributos aproximados % em Fiscal › NFS-e › Configuração e emita de novo.`;
+  return erro;
+}
+
 /** O que falta para conseguir emitir (mostrado na tela, em português). */
 export function pendencias(c: Config | undefined): string[] {
   const p: string[] = [];
@@ -58,6 +65,9 @@ export function pendencias(c: Config | undefined): string[] {
   else if (c.certificadoValidade && c.certificadoValidade < new Date()) p.push('O certificado digital venceu: envie o novo');
   if (!c?.codigoMunicipio) p.push('Informar o município da empresa');
   if (!c?.codigoTributacao) p.push('Informar o código de tributação nacional do serviço');
+  // ME/EPP do Simples e não optante precisam do percentual de tributos (o governo recusa a nota sem ele).
+  if (c && c.opcaoSimples === '3' && !c.percentualTributosSimples) p.push('Informar os tributos aproximados % do Simples (a alíquota efetiva do DAS; o contador informa)');
+  if (c && c.opcaoSimples === '1' && !c.percentualTributosSimples) p.push('Informar os tributos federais aproximados % (o contador informa)');
   return p;
 }
 
@@ -386,7 +396,9 @@ export class NfseService {
         competencia: hoje(),
         prestador: {
           cnpj: empresa.cnpj,
-          inscricaoMunicipal: c.inscricaoMunicipal || empresa.inscricaoMunicipal,
+          // Só a IM da tela da NFS-e: a maioria dos municípios não tem cadastro no CNC NFS-e e
+          // recusa a nota com IM (E0120). Por isso não usamos a IM do cadastro da empresa.
+          inscricaoMunicipal: c.inscricaoMunicipal,
           codigoMunicipio: c.codigoMunicipio!,
           telefone: empresa.telefone,
           email: empresa.email,
@@ -462,7 +474,7 @@ export class NfseService {
     // A DPS já tinha entrado (ex.: resposta perdida da primeira vez): busca a nota.
     if (/E0014|já existe|ja existe/i.test(mensagensDeErro(r))) return this.atualizar(autor, nota.id);
     if (r.status >= 500) return this.gravar(autor, nota, { erro: `O governo teve uma falha (${mensagensDeErro(r)}). Use "Atualizar" para tentar de novo.` });
-    return this.gravar(autor, nota, { status: 'ERRO', erro: mensagensDeErro(r).slice(0, 2000) });
+    return this.gravar(autor, nota, { status: 'ERRO', erro: comoResolver(mensagensDeErro(r)).slice(0, 2000) });
   }
 
   private dadosEmitida(corpo: any): Partial<Nota> {

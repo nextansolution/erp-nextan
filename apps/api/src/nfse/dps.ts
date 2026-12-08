@@ -159,8 +159,17 @@ export function montarDps(d: DadosDps): { id: string; xml: string } {
 
   const v = d.valores;
   const simples = p.opcaoSimples !== '1';
+  // Total aproximado de tributos (Lei 12.741), com regra própria para cada tipo de empresa:
+  // ME/EPP do Simples: só o percentual do Simples (pTotTribSN); o indicador "não informar" é recusado (E0712).
+  // Não optante: nem o indicador nem o percentual do Simples (E0713); vão os percentuais federal, estadual e municipal.
+  // MEI: o indicador "não informar" (indTotTrib = 0).
+  const pct = (x: string | null | undefined) => Number(x ?? 0).toFixed(2);
   const totTrib =
-    simples && v.percentualTributosSimples ? `<totTrib>${tag('pTotTribSN', Number(v.percentualTributosSimples).toFixed(2))}</totTrib>` : '<totTrib><indTotTrib>0</indTotTrib></totTrib>';
+    p.opcaoSimples === '3'
+      ? `<totTrib>${tag('pTotTribSN', pct(v.percentualTributosSimples))}</totTrib>`
+      : p.opcaoSimples === '1'
+        ? `<totTrib><pTotTrib>${tag('pTotTribFed', pct(v.percentualTributosSimples))}${tag('pTotTribEst', '0.00')}${tag('pTotTribMun', pct(v.aliquotaIss))}</pTotTrib></totTrib>`
+        : '<totTrib><indTotTrib>0</indTotTrib></totTrib>';
   const valores =
     '<valores>' +
     `<vServPrest>${tag('vServ', Number(v.valor).toFixed(2))}</vServPrest>` +
