@@ -11,6 +11,7 @@ import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/co
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { mensagemNota } from '@/lib/nfse';
+import { NotaEmitida } from '@/components/NotaEmitida';
 import { PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const ABAS = [
@@ -36,6 +37,7 @@ export default function OrdensServico() {
   const [ocupado, setOcupado] = useState(false);
   /** NFS-e da OS: dados que a nota vai levar, para o usuário escolher entre emitir agora ou revisar. */
   const [notaOs, setNotaOs] = useState<{ os: any; dados: any } | null>(null);
+  const [notaEmitida, setNotaEmitida] = useState<any>(null);
   /** OS marcadas para agrupar (vale entre páginas e abas). */
   const [marcadas, setMarcadas] = useState<Record<string, { numero: number; clienteId: string; cliente: string }>>({});
   const [busca, setBusca] = useState('');
@@ -193,7 +195,7 @@ export default function OrdensServico() {
     setOcupado(true);
     try {
       const n = await api<any>(`/nfse/os/${notaOs.os.id}`, { metodo: 'POST', corpo: {} });
-      if (n.status === 'EMITIDA') setOk(`NFS-e${n.numero ? ` nº ${n.numero}` : ''} da OS ${notaOs.os.numero} autorizada.`);
+      if (n.status === 'EMITIDA') setNotaEmitida(n);
       else if (n.status === 'PENDENTE') setOk(`A nota da OS ${notaOs.os.numero} foi enviada, mas o governo ainda não respondeu. Confira em Fiscal › NFS-e (botão Atualizar).`);
       else setErro(mensagemNota(n));
       setNotaOs(null);
@@ -268,6 +270,7 @@ export default function OrdensServico() {
 
   return (
     <>
+      {notaEmitida && <NotaEmitida nota={notaEmitida} aoFechar={() => setNotaEmitida(null)} />}
       <Cabecalho titulo="Ordens de serviço">{pode && <BotaoLink href="/os/novo">Nova OS</BotaoLink>}</Cabecalho>
       <div className="-mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 md:mx-0 md:px-0">
         {ABAS.map((a) => (

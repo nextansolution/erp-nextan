@@ -7,6 +7,7 @@ import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/comp
 import { Dialogo } from '@/components/Dialogo';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { mensagemNota } from '@/lib/nfse';
+import { NotaEmitida } from '@/components/NotaEmitida';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -44,6 +45,8 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
   const receber = tipo === 'RECEBER';
   const pode = ['ADMIN', 'FINANCEIRO'].includes(lerSessao()?.usuario.perfil ?? '');
   const [status, setStatus] = useState('ABERTO');
+  /** NFS-e recém-autorizada: aviso com imprimir, XML e cancelar. */
+  const [notaEmitida, setNotaEmitida] = useState<any>(null);
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('');
   const [pagina, setPagina] = useState(1);
@@ -149,7 +152,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     setOcupado(true);
     try {
       const n = await api(`/nfse/lancamentos/${id}`, { metodo: 'POST' });
-      if (n.status === 'EMITIDA') setAviso({ tipo: 'ok', texto: `NFS-e nº ${n.numero} autorizada${n.ambiente !== 'producao' ? ' (teste, sem valor fiscal)' : ''}. Ela fica em Fiscal › NFS-e.` });
+      if (n.status === 'EMITIDA') setNotaEmitida(n);
       else if (n.status === 'ERRO') setAviso({ tipo: 'erro', texto: mensagemNota(n) });
       else setAviso({ tipo: 'ok', texto: 'A nota foi enviada e está aguardando o governo. Confira em Fiscal › NFS-e.' });
     } catch (e: any) {
@@ -164,6 +167,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
 
   return (
     <>
+      {notaEmitida && <NotaEmitida nota={notaEmitida} aoFechar={() => setNotaEmitida(null)} />}
       <Cabecalho titulo={T.titulo}>
         {pode && !form && <Botao onClick={() => setForm({ ...VAZIO, contaBancariaId: contas.find((c) => c.padrao)?.id ?? '' })}>Nova conta</Botao>}
       </Cabecalho>
