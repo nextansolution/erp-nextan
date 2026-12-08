@@ -1,0 +1,1 @@
+ALTER TABLE "ordens_servico" ADD COLUMN "status_antes_agrupar" "status_os";
