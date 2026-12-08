@@ -24,6 +24,9 @@ const alterarEmpresaSchema = z.object({
   camposObservacao: camposObservacaoSchema.optional(),
   ordemCamposOs: ordemCampos.optional(),
   ordemCamposPedido: ordemCampos.optional(),
+  regimeTributario: z.enum(['MEI', 'SIMPLES', 'SIMPLES_EXCESSO', 'PRESUMIDO', 'REAL'], 'Escolha o regime tributário').nullable().optional(),
+  inscricaoEstadual: z.string().trim().max(20).nullable().optional(),
+  inscricaoMunicipal: z.string().trim().max(20).nullable().optional(),
 });
 
 /** Dados da própria empresa (o CNPJ não muda depois do cadastro). */

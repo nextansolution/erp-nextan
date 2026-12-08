@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao } from '@/components/ui';
 import { api, ErroApi, formatarDocumento } from '@/lib/api';
 import { SEGMENTOS } from '@/lib/os';
+import { REGIMES } from '@/lib/fiscal';
 
 export default function DadosEmpresa() {
   const [f, setF] = useState<any>(null);
@@ -12,7 +13,7 @@ export default function DadosEmpresa() {
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
-  const aplicar = (e: any) => setF({ ...e, nomeFantasia: e.nomeFantasia ?? '', email: e.email ?? '', telefone: e.telefone ?? '', garantiaPadraoDias: e.garantiaPadraoDias ?? '' });
+  const aplicar = (e: any) => setF({ ...e, nomeFantasia: e.nomeFantasia ?? '', email: e.email ?? '', telefone: e.telefone ?? '', garantiaPadraoDias: e.garantiaPadraoDias ?? '', regimeTributario: e.regimeTributario ?? '', inscricaoEstadual: e.inscricaoEstadual ?? '', inscricaoMunicipal: e.inscricaoMunicipal ?? '' });
   useEffect(() => {
     api('/empresa').then(aplicar);
   }, []);
@@ -32,6 +33,9 @@ export default function DadosEmpresa() {
           telefone: f.telefone || null,
           segmento: f.segmento,
           garantiaPadraoDias: f.garantiaPadraoDias === '' ? null : Number(f.garantiaPadraoDias),
+          regimeTributario: f.regimeTributario || null,
+          inscricaoEstadual: f.inscricaoEstadual.trim() || null,
+          inscricaoMunicipal: f.inscricaoMunicipal.trim() || null,
         },
       });
       aplicar(r);
@@ -59,6 +63,23 @@ export default function DadosEmpresa() {
         <Campo rotulo="CNPJ" disabled value={formatarDocumento(f.cnpj)} />
         <Campo rotulo="Telefone" inputMode="tel" value={f.telefone} onChange={(e) => set('telefone', e.target.value)} />
         <Campo rotulo="E-mail" type="email" className="md:col-span-2" value={f.email} onChange={(e) => set('email', e.target.value)} erro={campos.email} />
+      </section>
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
+        <h2 className="font-medium md:col-span-3">Dados fiscais</h2>
+        <div>
+          <Selecao rotulo="Regime tributário" value={f.regimeTributario} onChange={(e) => set('regimeTributario', e.target.value)}>
+            <option value="">Escolha…</option>
+            {REGIMES.map((r) => (
+              <option key={r.codigo} value={r.codigo}>
+                {r.descricao}
+              </option>
+            ))}
+          </Selecao>
+          <p className="mt-1 text-xs text-slate-500">Com o regime, o ERP já preenche a parte fiscal dos produtos sozinho. Na dúvida, pergunte ao seu contador.</p>
+        </div>
+        <Campo rotulo="Inscrição estadual" inputMode="numeric" placeholder="Para emitir NF-e" value={f.inscricaoEstadual} onChange={(e) => set('inscricaoEstadual', e.target.value)} erro={campos.inscricaoEstadual} />
+        <Campo rotulo="Inscrição municipal" inputMode="numeric" placeholder="Para emitir NFS-e" value={f.inscricaoMunicipal} onChange={(e) => set('inscricaoMunicipal', e.target.value)} erro={campos.inscricaoMunicipal} />
       </section>
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
