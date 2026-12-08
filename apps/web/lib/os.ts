@@ -5,6 +5,7 @@ export const STATUS_OS: Record<string, { rotulo: string; cor: 'verde' | 'vermelh
   CONCLUIDA: { rotulo: 'Concluída', cor: 'verde' },
   FATURADA: { rotulo: 'Faturada', cor: 'verde' },
   CANCELADA: { rotulo: 'Cancelada', cor: 'vermelho' },
+  AGRUPADA: { rotulo: 'Agrupada', cor: 'cinza' },
 };
 export const PRIORIDADE: Record<string, string> = { BAIXA: 'Baixa', NORMAL: 'Normal', ALTA: 'Alta', URGENTE: 'Urgente' };
 

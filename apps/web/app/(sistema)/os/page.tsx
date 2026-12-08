@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, FileText, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
+import { Ban, CheckSquare, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -15,6 +15,7 @@ const ABAS = [
   { v: 'CONCLUIDA', r: 'Concluídas (a faturar)' },
   { v: 'FATURADA', r: 'Faturadas' },
   { v: 'CANCELADA', r: 'Canceladas' },
+  { v: 'AGRUPADA', r: 'Agrupadas' },
   { v: '', r: 'Todas' },
 ];
 
@@ -30,6 +31,9 @@ export default function OrdensServico() {
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
   const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** OS marcadas para agrupar (vale entre páginas e abas). */
+  const [marcadas, setMarcadas] = useState<Record<string, { numero: number; clienteId: string; cliente: string }>>({});
+  const [agrupar, setAgrupar] = useState(false);
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('EM_ABERTO');
   const [pagina, setPagina] = useState(1);
@@ -42,6 +46,36 @@ export default function OrdensServico() {
     }, 250);
     return () => clearTimeout(t);
   }, [busca, status, pagina, recarga]);
+
+  const agrupavel = (o: any) => pode && ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA'].includes(o.status);
+  function marcar(o: any) {
+    setMarcadas((m) => {
+      const n = { ...m };
+      if (n[o.id]) delete n[o.id];
+      else n[o.id] = { numero: o.numero, clienteId: o.cliente.id, cliente: o.cliente.nomeFantasia || o.cliente.nome };
+      return n;
+    });
+  }
+  const listaMarcadas = Object.entries(marcadas)
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => a.numero - b.numero);
+  const clientesMarcados = new Set(listaMarcadas.map((m) => m.clienteId));
+
+  async function agruparMarcadas() {
+    setErro('');
+    setOcupado(true);
+    try {
+      const nova = await api('/ordens-servico/agrupar', { metodo: 'POST', corpo: { ids: listaMarcadas.map((m) => m.id) } });
+      setMarcadas({});
+      setAgrupar(false);
+      router.push(`/os/${nova.id}`);
+    } catch (e: any) {
+      setErro(e.message);
+      setAgrupar(false);
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   /** Opções do botão Ações de cada OS. */
   function acoes(o: any): Acao[] {
@@ -65,6 +99,9 @@ export default function OrdensServico() {
       { rotulo: 'Imprimir', icone: Printer, aoClicar: () => window.open(`/imprimir/os/${o.id}`, '_blank') },
       { rotulo: 'Enviar por e-mail', icone: Mail, dica: 'Você revisa o texto antes de enviar', desabilitada: !pode, aoClicar: () => prepararEmail(o) },
       { rotulo: 'Enviar por WhatsApp', icone: MessageCircle, selo: 'em breve', dica: 'Pela API oficial do WhatsApp', aoClicar: () => router.push('/integracoes') },
+      ...(agrupavel(o)
+        ? [{ rotulo: marcadas[o.id] ? 'Desmarcar do agrupamento' : 'Agrupar com outras OS', icone: Layers, dica: 'Marque outras OS do mesmo cliente', aoClicar: () => marcar(o) }]
+        : []),
       faturar,
       nota('Emitir NFS-e', 'Nota fiscal de serviço', 'nfse'),
       ...(o.temProduto ? [nota('Emitir NF-e', 'Nota fiscal dos produtos da OS', 'nfe')] : []),
@@ -273,9 +310,20 @@ export default function OrdensServico() {
             {res.dados.map((o) => (
               <tr key={o.id} className="border-t hover:bg-slate-50">
                 <td className="p-3">
-                  <Link href={`/os/${o.id}`} className="font-medium text-marca">
-                    {o.numero}
-                  </Link>
+                  <span className="inline-flex items-center gap-2">
+                    {agrupavel(o) && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Marcar a OS ${o.numero} para agrupar`}
+                        checked={!!marcadas[o.id]}
+                        onChange={() => marcar(o)}
+                        className="h-5 w-5 accent-marca md:h-4 md:w-4"
+                      />
+                    )}
+                    <Link href={`/os/${o.id}`} className="font-medium text-marca">
+                      {o.numero}
+                    </Link>
+                  </span>
                 </td>
                 <td className="p-3">{o.cliente.nomeFantasia || o.cliente.nome}</td>
                 <td className="max-w-sm truncate p-3">
@@ -303,6 +351,48 @@ export default function OrdensServico() {
         </table>
       </div>
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
+      {listaMarcadas.length > 0 && (
+        <>
+          <div className="h-24" aria-hidden />
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur md:left-[var(--menu)]">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2">
+              <CheckSquare className="h-5 w-5 text-marca" aria-hidden />
+              <span className="text-sm">
+                <b>{listaMarcadas.length}</b> OS marcada{listaMarcadas.length > 1 ? 's' : ''}: {listaMarcadas.map((m) => m.numero).join(', ')}
+                {clientesMarcados.size > 1 && <span className="block text-xs text-red-700">Marque só OS do mesmo cliente.</span>}
+                {listaMarcadas.length === 1 && <span className="block text-xs text-slate-500">Marque mais uma OS do mesmo cliente.</span>}
+              </span>
+              <div className="ml-auto flex gap-2">
+                <Botao type="button" variante="secundario" onClick={() => setMarcadas({})}>
+                  Limpar
+                </Botao>
+                <Botao type="button" disabled={listaMarcadas.length < 2 || clientesMarcados.size > 1} onClick={() => setAgrupar(true)}>
+                  Agrupar
+                </Botao>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+      {agrupar && (
+        <Dialogo titulo={`Agrupar ${listaMarcadas.length} OS de ${listaMarcadas[0]?.cliente}?`} aoFechar={() => setAgrupar(false)}>
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>
+              Uma OS nova é aberta com tudo das OS {listaMarcadas.map((m) => m.numero).join(', ')}: itens, equipamentos, textos, observações e fotos.
+            </p>
+            <p>As OS originais não são apagadas: ficam com a situação "Agrupada", com um link para a nova, e não podem mais ser alteradas.</p>
+            <p>Se todas já estiverem concluídas, a nova já fica pronta para faturar.</p>
+          </div>
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Botao type="button" variante="secundario" onClick={() => setAgrupar(false)}>
+              Voltar
+            </Botao>
+            <Botao type="button" disabled={ocupado} onClick={agruparMarcadas}>
+              {ocupado ? 'Agrupando…' : 'Sim, agrupar'}
+            </Botao>
+          </div>
+        </Dialogo>
+      )}
     </>
   );
 }

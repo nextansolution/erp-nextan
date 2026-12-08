@@ -457,7 +457,7 @@ export const reajustes = pgTable(
   (t) => [index('reajustes_contrato_idx').on(t.contratoId)],
 );
 
-export const statusOsEnum = pgEnum('status_os', ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA']);
+export const statusOsEnum = pgEnum('status_os', ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'FATURADA', 'CANCELADA', 'AGRUPADA']);
 export const prioridadeEnum = pgEnum('prioridade', ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE']);
 
 /** Ordem de serviço: atendimento ao cliente, do chamado ao faturamento. */
@@ -492,6 +492,8 @@ export const ordensServico = pgTable(
     concluidaEm: timestamp('concluida_em', { withTimezone: true }),
     /** Excluída pelo administrador: some das listas, mas continua no banco (nada é apagado de verdade). */
     excluidaEm: timestamp('excluida_em', { withTimezone: true }),
+    /** OS nova que juntou esta (situação AGRUPADA): a original fica guardada como estava. */
+    agrupadaNaOsId: uuid('agrupada_na_os_id').references((): AnyPgColumn => ordensServico.id),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),

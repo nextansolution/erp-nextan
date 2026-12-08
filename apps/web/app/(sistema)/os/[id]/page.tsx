@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
@@ -141,7 +142,7 @@ export default function FormOs() {
     else setContratos([]);
   }, [f.clienteId]);
 
-  const travado = !!os && ['FATURADA', 'CANCELADA'].includes(os.status);
+  const travado = !!os && ['FATURADA', 'CANCELADA', 'AGRUPADA'].includes(os.status);
   const informatica = empresa?.segmento === 'INFORMATICA';
   const camposObs: CampoObservacao[] = (empresa?.camposObservacao ?? []).filter((c: CampoObservacao) => c.emOs);
   const admin = perfil === 'ADMIN';
@@ -321,6 +322,27 @@ export default function FormOs() {
             OS de {dataBr(os.dataAbertura)}
             {os.concluidaEm && ` · concluída em ${dataBr(os.concluidaEm)}`}
           </span>
+          {os.agrupadaNa && (
+            <span className="text-sm text-slate-700">
+              Agrupada na{' '}
+              <Link href={`/os/${os.agrupadaNa.id}`} className="font-medium text-marca underline">
+                OS {os.agrupadaNa.numero}
+              </Link>
+            </span>
+          )}
+          {os.agrupadas?.length > 0 && (
+            <span className="text-sm text-slate-700">
+              Junta as OS{' '}
+              {os.agrupadas.map((a: any, i: number) => (
+                <span key={a.id}>
+                  {i > 0 && ', '}
+                  <Link href={`/os/${a.id}`} className="font-medium text-marca underline">
+                    {a.numero}
+                  </Link>
+                </span>
+              ))}
+            </span>
+          )}
           <div className="ml-auto flex flex-wrap gap-2">
             {pode &&
               !confirmarStatus &&
