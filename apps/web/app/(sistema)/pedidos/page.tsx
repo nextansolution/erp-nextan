@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { Aviso, BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 import { STATUS_PEDIDO } from '@/lib/os';
+import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 
 const ABAS = [
   { v: 'ORCAMENTO', r: 'Orçamentos' },
@@ -21,6 +22,18 @@ export default function Pedidos() {
   const [status, setStatus] = useState('ORCAMENTO');
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 50 });
+  /** Pedido que acabou de ser salvo: a lista abre na aba dele, com ele destacado. */
+  const [destaque, setDestaque] = useState<{ id: string; numero: string } | null>(null);
+
+  useEffect(() => {
+    const d = lerDestaque();
+    if (!d) return;
+    setDestaque(d);
+    setStatus(ABAS.some((a) => a.v === d.status) ? d.status : '');
+  }, []);
+  useEffect(() => {
+    if (destaque && res.dados.some((p) => p.id === destaque.id)) rolarAte(destaque.id);
+  }, [res, destaque]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -59,11 +72,21 @@ export default function Pedidos() {
         className="mb-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 md:text-sm"
       />
 
+      {destaque && (
+        <div className="mb-4">
+          <Aviso tipo="ok">Pedido {destaque.numero} salvo.</Aviso>
+        </div>
+      )}
+
       {/* Celular: cartões. */}
       <ul className="space-y-2 md:hidden">
         {res.dados.map((p) => (
           <li key={p.id}>
-            <Link href={`/pedidos/${p.id}`} className="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm active:bg-slate-50">
+            <Link
+              href={`/pedidos/${p.id}`}
+              data-doc={p.id}
+              className={`block rounded-xl border border-slate-200 p-4 shadow-sm active:bg-slate-50 ${destaque?.id === p.id ? CLASSE_DESTAQUE : 'bg-white'}`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-marca">Pedido {p.numero}</span>
                 <Selo texto={STATUS_PEDIDO[p.status].rotulo} cor={STATUS_PEDIDO[p.status].cor} />
@@ -95,7 +118,7 @@ export default function Pedidos() {
           </thead>
           <tbody>
             {res.dados.map((p) => (
-              <tr key={p.id} className="border-t hover:bg-slate-50">
+              <tr key={p.id} data-doc={p.id} className={`border-t ${destaque?.id === p.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
                 <td className="p-3">
                   <Link href={`/pedidos/${p.id}`} className="font-medium text-marca">
                     {p.numero}

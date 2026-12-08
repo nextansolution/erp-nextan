@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { Conversa } from '@/components/Conversa';
@@ -155,7 +156,6 @@ function FormPessoa() {
         <Botao type="button" variante="secundario" onClick={() => router.back()}>
           Voltar
         </Botao>
-        <Botao>Salvar</Botao>
       </Cabecalho>
       {!novo && resumo && (
         <a
@@ -250,13 +250,12 @@ function FormPessoa() {
         </label>
       </section>
 
-      {/* Botões também no fim do cadastro: fixos no rodapé enquanto rola a tela. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-xl md:border md:px-6 md:shadow-sm">
-        <Botao type="button" variante="secundario" onClick={() => router.back()} className="flex-1 py-3 md:flex-none md:py-2">
+      <BarraSalvar>
+        <Botao type="button" variante="secundario" onClick={() => router.back()}>
           Voltar
         </Botao>
-        <Botao className="flex-1 py-3 md:flex-none md:py-2">Salvar</Botao>
-      </div>
+        <Botao>Salvar</Botao>
+      </BarraSalvar>
     </form>
     {!novo && <Conversa pessoaId={id} />}
     </div>

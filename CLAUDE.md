@@ -19,3 +19,5 @@
 - Migrações: altere `apps/api/src/db/schema.ts`, rode `npx drizzle-kit generate --name <nome>` em `apps/api`, revise o SQL.
 - Entrega: PRs vão para a branch `homologacao` (ERP de testes). Só depois do "pode liberar" do Cleverson abre-se o PR `homologacao` → `main`.
 - Todo pedido que muda o que o usuário vê ganha uma linha em `CHANGELOG.md`, na seção "Próxima versão (em testes)", em linguagem simples. Ao liberar para a produção, a seção vira uma versão numerada com data.
+- Telas com formulário: o botão Salvar fica na `BarraSalvar` (`apps/web/components/BarraSalvar.tsx`) no fim do formulário, presa no rodapé enquanto a tela rola (use `embutida` em formulário dentro de cartão). Não repita o Salvar no cabeçalho.
+- Ao salvar uma OS ou um pedido, a tela volta para a lista com o documento destacado (`urlComDestaque` / `lerDestaque` em `apps/web/lib/destaque.ts`). Documentos novos seguem o mesmo caminho.

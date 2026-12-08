@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao } from '@/components/ui';
 import { api, ErroApi, formatarDocumento } from '@/lib/api';
@@ -49,7 +50,6 @@ export default function DadosEmpresa() {
   return (
     <form onSubmit={salvar} className="space-y-6">
       <Cabecalho titulo="Dados da empresa">
-        <Botao disabled={ocupado}>Salvar</Botao>
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
 
@@ -88,6 +88,10 @@ export default function DadosEmpresa() {
           <p className="mt-1 text-xs text-slate-500">Já vem preenchida em cada OS nova. Dá para mudar em cada OS.</p>
         </div>
       </section>
+
+      <BarraSalvar>
+          <Botao disabled={ocupado}>Salvar</Botao>
+      </BarraSalvar>
     </form>
   );
 }

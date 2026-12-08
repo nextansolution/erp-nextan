@@ -9,6 +9,7 @@ import { valorPixNaHora } from '@/components/EscolherPagamento';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
 import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
+import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const ABAS = [
@@ -38,6 +39,19 @@ export default function OrdensServico() {
   const [status, setStatus] = useState('EM_ABERTO');
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 50 });
+  /** OS que acabou de ser salva: a lista abre na aba dela, com ela destacada. */
+  const [destaque, setDestaque] = useState<string | null>(null);
+
+  useEffect(() => {
+    const d = lerDestaque();
+    if (!d) return;
+    setDestaque(d.id);
+    setStatus(['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO'].includes(d.status) ? 'EM_ABERTO' : ABAS.some((a) => a.v === d.status) ? d.status : '');
+    setOk(`OS ${d.numero} salva.`);
+  }, []);
+  useEffect(() => {
+    if (destaque && res.dados.some((o) => o.id === destaque)) rolarAte(destaque);
+  }, [res, destaque]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -301,7 +315,7 @@ export default function OrdensServico() {
           </thead>
           <tbody>
             {res.dados.map((o) => (
-              <tr key={o.id} className="border-t hover:bg-slate-50">
+              <tr key={o.id} data-doc={o.id} className={`border-t ${destaque === o.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
                 <td className="p-3">
                   <span className="inline-flex items-center gap-2">
                     {agrupavel(o) && (

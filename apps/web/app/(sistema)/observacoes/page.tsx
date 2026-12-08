@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
@@ -60,12 +61,8 @@ export default function Observacoes() {
   const sugestoes = SUGESTOES.filter((s) => !lista.some((c) => c.rotulo.toLowerCase() === s.toLowerCase()));
 
   return (
-    <div className="space-y-4 pb-24 md:pb-0">
-      <Cabecalho titulo="Observações da OS e do pedido">
-        <Botao className="hidden md:block" disabled={ocupado} onClick={salvar}>
-          Salvar
-        </Botao>
-      </Cabecalho>
+    <div className="space-y-4">
+      <Cabecalho titulo="Observações da OS e do pedido" />
       <p className="text-sm text-slate-600">
         Crie os campos de observação que a sua equipe precisa preencher. Cada um vira uma caixa de texto na OS, no pedido ou nos dois. Desmarque &quot;Sai na impressão&quot; para deixar só para a equipe. Arraste pela
         alça ⋮⋮ para mudar a ordem.
@@ -110,11 +107,11 @@ export default function Observacoes() {
       </div>
       <p className="text-xs text-slate-500">Remover uma observação só tira o campo das telas: o que já foi escrito nas OS e pedidos fica guardado.</p>
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-        <Botao className="w-full py-3" disabled={ocupado} onClick={salvar}>
+      <BarraSalvar>
+        <Botao disabled={ocupado} onClick={salvar}>
           Salvar
         </Botao>
-      </div>
+      </BarraSalvar>
     </div>
   );
 }

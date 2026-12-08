@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
@@ -239,12 +240,12 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
             </Selecao>
             <Campo className="md:col-span-4" rotulo="Observações" value={form.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} />
           </div>
-          <div className="flex gap-2">
-            <Botao disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar'}</Botao>
+          <BarraSalvar embutida>
             <Botao type="button" variante="secundario" onClick={() => setForm(null)}>
               Cancelar
             </Botao>
-          </div>
+            <Botao disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar'}</Botao>
+          </BarraSalvar>
         </form>
       )}
 

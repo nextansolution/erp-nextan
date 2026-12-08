@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
@@ -11,6 +12,7 @@ import { FotosOs } from '@/components/FotosOs';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { urlComDestaque } from '@/lib/destaque';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { CampoObservacao, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
@@ -291,10 +293,10 @@ export default function FormOs() {
           metodo: 'POST',
           corpo: { ...corpo, clienteId: f.clienteId, ...(agrupa ? { agruparIds: agrupa.ids } : {}) },
         });
-        router.replace(`/os/${o.id}`);
+        router.push(urlComDestaque('/os', o));
       } else {
-        aplicar(await api(`/ordens-servico/${id}`, { metodo: 'PATCH', corpo }));
-        setAviso({ tipo: 'ok', texto: 'OS salva.' });
+        const o = await api(`/ordens-servico/${id}`, { metodo: 'PATCH', corpo });
+        router.push(urlComDestaque('/os', o));
       }
     } catch (e: any) {
       if (e instanceof ErroApi) setCampos(e.campos);
@@ -373,7 +375,6 @@ export default function FormOs() {
             Imprimir
           </Botao>
         )}
-        {pode && !travado && <Botao disabled={ocupado}>Salvar</Botao>}
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
       {agrupa && (
@@ -647,6 +648,21 @@ export default function FormOs() {
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-6">
         <CampoTexto rotulo="Observação interna" dica="Só a equipe vê. Não aparece na impressão nem para o cliente." linhas={3} disabled={travado} valor={f.observacoes} aoMudar={(v) => set('observacoes', v)} />
       </section>
+
+      {pode && !travado && (
+        <BarraSalvar
+          resumo={
+            <>
+              Total <strong className="text-base">{formatarMoeda(total)}</strong>
+            </>
+          }
+        >
+          <Botao type="button" variante="secundario" onClick={() => router.push('/os')}>
+            Voltar
+          </Botao>
+          <Botao disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar'}</Botao>
+        </BarraSalvar>
+      )}
     </form>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
@@ -9,6 +10,7 @@ import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto'
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { urlComDestaque } from '@/lib/destaque';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { CampoObservacao, STATUS_PEDIDO } from '@/lib/os';
 
@@ -164,10 +166,10 @@ export default function FormPedido() {
           metodo: 'POST',
           corpo: { ...corpo, clienteId: f.clienteId },
         });
-        router.replace(`/pedidos/${p.id}`);
+        router.push(urlComDestaque('/pedidos', p));
       } else {
-        aplicar(await api(`/pedidos/${id}`, { metodo: 'PATCH', corpo }));
-        setAviso({ tipo: 'ok', texto: 'Pedido salvo.' });
+        const p = await api(`/pedidos/${id}`, { metodo: 'PATCH', corpo });
+        router.push(urlComDestaque('/pedidos', p));
       }
     } catch (e: any) {
       if (e instanceof ErroApi) setCampos(e.campos);
@@ -223,8 +225,7 @@ export default function FormPedido() {
 
   const cliente = pedido?.cliente ?? clientes.find((c) => c.id === f.clienteId);
   return (
-    // pb-24: espaço para a barra fixa de salvar no celular.
-    <form onSubmit={salvar} className="space-y-4 pb-24 md:space-y-6 md:pb-0">
+    <form onSubmit={salvar} className="space-y-4 md:space-y-6">
       <Cabecalho titulo={novo ? 'Novo orçamento' : `Pedido ${pedido?.numero ?? ''}`}>
         <Botao type="button" variante="secundario" onClick={() => router.push('/pedidos')}>
           Voltar
@@ -232,11 +233,6 @@ export default function FormPedido() {
         {!novo && (
           <Botao type="button" variante="secundario" onClick={() => window.open(`/imprimir/pedido/${id}`, '_blank')}>
             Imprimir
-          </Botao>
-        )}
-        {!travado && (
-          <Botao disabled={ocupado} className="hidden md:block">
-            Salvar
           </Botao>
         )}
       </Cabecalho>
@@ -412,16 +408,20 @@ export default function FormPedido() {
         )}
       </ListaArrastavel>
 
-      {/* Celular: total e salvar sempre à mão, fixos no rodapé. */}
+      {/* Total e salvar sempre à mão, presos no rodapé enquanto rola a tela. */}
       {!travado && (
-        <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] md:hidden">
-          <span className="text-sm">
-            Total <strong className="text-base">{formatarMoeda(total)}</strong>
-          </span>
-          <Botao disabled={ocupado} className="px-6 py-3">
-            {novo ? 'Criar orçamento' : 'Salvar'}
+        <BarraSalvar
+          resumo={
+            <>
+              Total <strong className="text-base">{formatarMoeda(total)}</strong>
+            </>
+          }
+        >
+          <Botao type="button" variante="secundario" onClick={() => router.push('/pedidos')}>
+            Voltar
           </Botao>
-        </div>
+          <Botao disabled={ocupado}>{ocupado ? 'Salvando…' : novo ? 'Criar orçamento' : 'Salvar'}</Botao>
+        </BarraSalvar>
       )}
     </form>
   );
