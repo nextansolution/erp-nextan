@@ -59,7 +59,9 @@ export class TransporteSefin {
   }
 }
 
-export const compactar = (xml: string) => gzipSync(Buffer.from(xml, 'utf8')).toString('base64');
+/** O governo exige a declaração UTF-8 no começo do XML (erro E1229 sem ela). */
+export const comDeclaracao = (xml: string) => (xml.trimStart().startsWith('<?xml') ? xml : `<?xml version="1.0" encoding="UTF-8"?>${xml}`);
+export const compactar = (xml: string) => gzipSync(Buffer.from(comDeclaracao(xml), 'utf8')).toString('base64');
 export const descompactar = (b64: string) => gunzipSync(Buffer.from(b64, 'base64')).toString('utf8');
 
 /** Junta as mensagens de erro da Sefin num texto que a pessoa entenda. */

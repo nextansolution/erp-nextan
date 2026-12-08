@@ -21,7 +21,6 @@ export const leiauteDo = (ambiente: Ambiente): Leiaute => (ambiente === 'homolog
 
 export interface DadosConfig {
   ambiente?: Ambiente;
-  emitirComBoleto?: boolean;
   certificado?: { pfx: string; senha: string } | null;
   inscricaoMunicipal?: string | null;
   codigoMunicipio?: string | null;
@@ -209,18 +208,16 @@ export class NfseService {
   // ---------------------------------------------------------------- emissão
 
   /**
-   * Chamado junto com o boleto do contrato. Só emite se a empresa ligou a emissão automática
-   * e o contrato não desligou a nota. Nunca lança erro: a falha fica registrada na nota.
+   * Chamado junto com o boleto do contrato. Só emite se o contrato pede a nota (escolha feita
+   * no cadastro de cada contrato). Nunca lança erro: a falha fica registrada na nota ou no log.
    */
   async emitirAutomatica(empresaId: string, lancamentoId: string): Promise<Nota | null> {
     try {
       const deve = await this.dbs.comEmpresa(empresaId, async (tx) => {
-        const [c] = await tx.select().from(configNfse);
-        if (!c?.emitirComBoleto) return false;
         const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, lancamentoId));
         if (!l || l.origem !== 'CONTRATO' || !l.contratoId) return false;
-        const [ct] = await tx.select({ emitir: contratos.emitirNfse }).from(contratos).where(eq(contratos.id, l.contratoId));
-        return !!ct?.emitir;
+        const [ct] = await tx.select({ nota: contratos.notaFiscal }).from(contratos).where(eq(contratos.id, l.contratoId));
+        return ct?.nota === 'NFSE';
       });
       if (!deve) return null;
       return await this.emitir({ id: null, empresaId }, lancamentoId);
@@ -230,29 +227,57 @@ export class NfseService {
     }
   }
 
-  /**
-   * Emite a NFS-e de uma conta a receber. Grava a nota como PENDENTE (com o XML assinado)
-   * antes de chamar o governo, para nunca perder uma nota que tenha sido gerada lá.
-   */
+  /** Emite a NFS-e de uma conta a receber (mensalidade, OS faturada, conta lançada à mão). */
   async emitir(autor: Autor, lancamentoId: string): Promise<Nota> {
-    const preparo = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
+    return this.emitirNota(autor, async (tx) => {
       const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, lancamentoId)).for('update');
       if (!l) throw new NotFoundException('Lançamento não encontrado');
       if (l.tipo !== 'RECEBER' || l.status === 'CANCELADO') throw new BadRequestException('Só dá para emitir nota de contas a receber que não foram canceladas');
+      return { lancamentoId: l.id, contratoId: l.contratoId, pessoaId: l.pessoaId, valor: l.valor, descricao: l.descricao, servico: await this.codigoDoServico(tx, l.contratoId) };
+    });
+  }
+
+  /** Nota avulsa: sem conta a receber nem contrato (cliente, serviço, descrição e valor na hora). */
+  async emitirAvulsa(autor: Autor, d: { pessoaId: string; itemId?: string | null; descricao: string; valor: string; codigoTributacao?: string | null }): Promise<Nota> {
+    return this.emitirNota(autor, async (tx) => {
+      const [p] = await tx.select({ id: pessoas.id }).from(pessoas).where(eq(pessoas.id, d.pessoaId));
+      if (!p) throw new BadRequestException('Cliente não encontrado');
+      let servico: { codigo: string; nbs: string | null } | null = null;
+      if (d.itemId) {
+        const [it] = await tx.select({ codigo: itens.codigoServico, nbs: itens.nbs }).from(itens).where(eq(itens.id, d.itemId));
+        if (!it) throw new BadRequestException('Serviço não encontrado');
+        servico = this.lerCodigo(it);
+      }
+      if (d.codigoTributacao) servico = { codigo: d.codigoTributacao, nbs: servico?.nbs ?? null };
+      return { lancamentoId: null, contratoId: null, pessoaId: p.id, valor: d.valor, descricao: d.descricao, servico };
+    });
+  }
+
+  /**
+   * Monta, assina e grava a nota como PENDENTE (com o XML assinado) antes de chamar o governo,
+   * para nunca perder uma nota que tenha sido gerada lá. Depois transmite.
+   */
+  private async emitirNota(
+    autor: Autor,
+    origem: (tx: Tx) => Promise<{ lancamentoId: string | null; contratoId: string | null; pessoaId: string; valor: string; descricao: string; servico: { codigo: string; nbs: string | null } | null }>,
+  ): Promise<Nota> {
+    const preparo = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
+      const o = await origem(tx);
       const [c] = await tx.select().from(configNfse).for('update');
       const falta = pendencias(c);
       if (falta.length) throw new BadRequestException(`Configure a NFS-e antes de emitir: ${falta.join('; ')}.`);
       const ambiente = c.ambiente as Ambiente;
-      const [viva] = await tx
-        .select()
-        .from(notasServico)
-        .where(and(eq(notasServico.lancamentoId, l.id), eq(notasServico.ambiente, ambiente), inArray(notasServico.status, [...LIVRES])));
-      if (viva) return { jaExiste: viva };
+      if (o.lancamentoId) {
+        const [viva] = await tx
+          .select()
+          .from(notasServico)
+          .where(and(eq(notasServico.lancamentoId, o.lancamentoId), eq(notasServico.ambiente, ambiente), inArray(notasServico.status, [...LIVRES])));
+        if (viva) return { jaExiste: viva };
+      }
 
       const [empresa] = await tx.select().from(empresas).where(eq(empresas.id, autor.empresaId));
-      const [tomador] = await tx.select().from(pessoas).where(eq(pessoas.id, l.pessoaId));
-      const doServico = await this.codigoDoServico(tx, l.contratoId);
-      const codigoTributacao = doServico?.codigo ?? c.codigoTributacao!;
+      const [tomador] = await tx.select().from(pessoas).where(eq(pessoas.id, o.pessoaId));
+      const codigoTributacao = o.servico?.codigo ?? c.codigoTributacao!;
 
       // Reserva o número da DPS (cada ambiente tem a sua sequência).
       const campoNumero = ambiente === 'producao' ? configNfse.proximoNumeroProducao : configNfse.proximoNumeroHomologacao;
@@ -290,33 +315,39 @@ export class NfseService {
               email: tomador.emailCobranca || tomador.email,
             }
           : null,
-        servico: { codigoMunicipioPrestacao: c.codigoMunicipio!, codigoTributacao, codigoNbs: doServico?.nbs || c.codigoNbs, descricao: l.descricao },
-        valores: { valor: l.valor, issRetido: c.issRetido, aliquotaIss: c.aliquotaIss, percentualTributosSimples: c.percentualTributosSimples },
+        servico: { codigoMunicipioPrestacao: c.codigoMunicipio!, codigoTributacao, codigoNbs: o.servico?.nbs || c.codigoNbs, descricao: o.descricao },
+        valores: { valor: o.valor, issRetido: c.issRetido, aliquotaIss: c.aliquotaIss, percentualTributosSimples: c.percentualTributosSimples },
       });
       const xmlDps = assinarXml(dps.xml, 'infDPS', cert);
       const [nota] = await tx
         .insert(notasServico)
         .values({
           empresaId: autor.empresaId,
-          lancamentoId: l.id,
-          contratoId: l.contratoId,
-          pessoaId: l.pessoaId,
+          lancamentoId: o.lancamentoId,
+          contratoId: o.contratoId,
+          pessoaId: o.pessoaId,
           ambiente,
           serie: c.serie,
           numeroDps: numero,
           idDps: dps.id,
-          valor: l.valor,
-          descricao: l.descricao,
+          valor: o.valor,
+          descricao: o.descricao,
           codigoTributacao,
           xmlDps,
           usuarioId: autor.id,
         })
         .returning();
-      await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: l.valor, ambiente });
+      await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: o.valor, ambiente, avulsa: !o.lancamentoId });
       return { nota, cert };
     });
     if ('jaExiste' in preparo) return preparo.jaExiste!;
     return this.transmitir(autor, preparo.nota, preparo.cert);
+  }
+
+  private lerCodigo(x: { codigo: string | null; nbs: string | null }) {
+    const codigo = (x.codigo ?? '').replace(/\D/g, '');
+    const nbs = (x.nbs ?? '').replace(/\D/g, '');
+    return codigo.length === 6 ? { codigo, nbs: nbs.length === 9 ? nbs : null } : null;
   }
 
   /** Código de tributação (6 dígitos) e NBS do primeiro serviço do contrato que tiver o código. */
@@ -327,8 +358,7 @@ export class NfseService {
       .from(contratoItens)
       .innerJoin(itens, eq(itens.id, contratoItens.itemId))
       .where(eq(contratoItens.contratoId, contratoId));
-    const achado = r.map((x) => ({ codigo: (x.codigo ?? '').replace(/\D/g, ''), nbs: (x.nbs ?? '').replace(/\D/g, '') || null })).find((x) => x.codigo.length === 6);
-    return achado ? { ...achado, nbs: achado.nbs?.length === 9 ? achado.nbs : null } : null;
+    return r.map((x) => this.lerCodigo(x)).find(Boolean) ?? null;
   }
 
   /** Manda a DPS assinada e grava o resultado. Sem resposta do governo, a nota fica PENDENTE. */

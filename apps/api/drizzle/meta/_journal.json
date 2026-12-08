@@ -141,6 +141,20 @@
       "when": 1796752572807,
       "tag": "0019_nfse_nacional",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796753558407,
+      "tag": "0020_nota_fiscal_no_contrato",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796753561263,
+      "tag": "0021_remove_emitir_nfse",
+      "breakpoints": true
     }
   ]
 }

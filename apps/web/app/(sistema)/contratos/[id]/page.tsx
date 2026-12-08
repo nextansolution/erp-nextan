@@ -23,7 +23,7 @@ export default function FormContrato() {
     diaVencimento: 10,
     periodicidade: 'MENSAL',
     cobrarProporcional: true,
-    emitirNfse: true,
+    notaFiscal: 'NENHUMA',
     indiceReajuste: 'NENHUM',
     percentualFixo: '',
     contaCobrancaId: '',
@@ -39,6 +39,12 @@ export default function FormContrato() {
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
+  const [nfsePendente, setNfsePendente] = useState(false);
+  useEffect(() => {
+    api('/nfse/config')
+      .then((c) => setNfsePendente(!!c.pendencias?.length))
+      .catch(() => undefined);
+  }, []);
 
   const [versao, setVersao] = useState(0);
   const podeAlterar = ['ADMIN', 'FINANCEIRO'].includes(lerSessao()?.usuario.perfil ?? '');
@@ -70,7 +76,7 @@ export default function FormContrato() {
       diaVencimento: Number(f.diaVencimento),
       periodicidade: f.periodicidade,
       cobrarProporcional: f.cobrarProporcional,
-      emitirNfse: f.emitirNfse,
+      notaFiscal: f.notaFiscal,
       indiceReajuste: f.indiceReajuste,
       percentualFixo: f.indiceReajuste === 'FIXO' ? f.percentualFixo : null,
       contaCobrancaId: f.contaCobrancaId || null,
@@ -150,14 +156,27 @@ export default function FormContrato() {
           <Caixa rotulo="Cobrar proporcional no primeiro mês" marcado={f.cobrarProporcional} onChange={(v) => setF({ ...f, cobrarProporcional: v })} />
         </div>
         <div className="md:col-span-2">
-          <Caixa rotulo="Emitir a NFS-e junto com o boleto" marcado={f.emitirNfse} onChange={(v) => setF({ ...f, emitirNfse: v })} />
+          <Selecao rotulo="Nota fiscal com o boleto" value={f.notaFiscal} onChange={(e) => setF({ ...f, notaFiscal: e.target.value })}>
+            <option value="NENHUMA">Não emitir nota</option>
+            <option value="NFSE">NFS-e (nota de serviço)</option>
+            <option value="NFE" disabled>
+              NF-e (em breve)
+            </option>
+            <option value="NFCE" disabled>
+              NFC-e (em breve)
+            </option>
+          </Selecao>
           <p className="mt-1 text-xs text-slate-500">
-            Vale quando a emissão automática estiver ligada em{' '}
-            <a href="/fiscal/nfse" className="underline">
-              Fiscal › NFS-e
-            </a>
-            .
+            {f.notaFiscal === 'NFSE' ? 'Cada mensalidade sai com o boleto e a NFS-e juntos, e o número da nota vai no e-mail.' : 'Dá para emitir a nota depois, em Contas a receber.'}
           </p>
+          {f.notaFiscal === 'NFSE' && nfsePendente && (
+            <p className="mt-1 text-xs text-amber-700">
+              A NFS-e ainda não está configurada.{' '}
+              <a href="/fiscal/nfse?aba=config" className="underline">
+                Configurar agora
+              </a>
+            </p>
+          )}
         </div>
       </section>
 

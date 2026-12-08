@@ -100,7 +100,7 @@ export default function Integracoes() {
           acao="Configurar a NFS-e"
         >
           {nfse?.configurada && !nfse.pendencias?.length
-            ? `Emitindo pelo padrão nacional (nfse.gov.br), em ${nfse.ambiente === 'producao' ? 'produção' : 'produção restrita (testes)'}.${nfse.emitirComBoleto ? ' A nota sai junto com o boleto dos contratos.' : ''}`
+            ? `Emitindo pelo padrão nacional (nfse.gov.br), em ${nfse.ambiente === 'producao' ? 'produção' : 'produção restrita (testes)'}.`
             : 'Nota de serviço pelo padrão nacional do governo. Falta enviar o certificado A1 e os dados fiscais.'}
         </Cartao>
 

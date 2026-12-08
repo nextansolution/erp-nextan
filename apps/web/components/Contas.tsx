@@ -4,6 +4,7 @@ import { BarraSalvar } from '@/components/BarraSalvar';
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
+import { Dialogo } from '@/components/Dialogo';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
@@ -54,6 +55,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [pagando, setPagando] = useState<any>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
+  const [notaDe, setNotaDe] = useState<any>(null);
   const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [pessoaId, setPessoaId] = useState<string | null | undefined>(undefined);
@@ -423,8 +425,8 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                           </button>
                         )}
                         {receber && (
-                          <button className="text-marca underline" disabled={ocupado} onClick={() => emitirNfse(l.id)}>
-                            Emitir NFS-e
+                          <button className="text-marca underline" disabled={ocupado} onClick={() => setNotaDe(l)}>
+                            Emitir nota fiscal
                           </button>
                         )}
                         <button className="text-marca underline" onClick={() => setForm({ ...VAZIO, ...l, valor: l.valor.replace('.', ',') })}>
@@ -465,6 +467,35 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
         </p>
       )}
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
+      {notaDe && (
+        <Dialogo titulo="Emitir nota fiscal" aoFechar={() => setNotaDe(null)}>
+          <p className="mb-3 text-sm text-slate-600">
+            {notaDe.descricao} · {formatarMoeda(notaDe.valor)}
+          </p>
+          <div className="grid gap-2">
+            <Botao
+              disabled={ocupado}
+              className="py-3 text-left"
+              onClick={() => {
+                const id = notaDe.id;
+                setNotaDe(null);
+                emitirNfse(id);
+              }}
+            >
+              NFS-e (nota de serviço)
+            </Botao>
+            <Botao variante="secundario" disabled className="py-3 text-left">
+              NF-e (produtos), em breve
+            </Botao>
+            <Botao variante="secundario" disabled className="py-3 text-left">
+              NFC-e (consumidor), em breve
+            </Botao>
+            <Botao variante="secundario" className="mt-2" onClick={() => setNotaDe(null)}>
+              Voltar
+            </Botao>
+          </div>
+        </Dialogo>
+      )}
     </>
   );
 }
