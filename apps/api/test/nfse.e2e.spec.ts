@@ -251,6 +251,48 @@ describe('NFS-e Nacional', () => {
     expect(r2.body.codigoTributacao).toBe('010701');
   });
 
+  it('OS: emite agora com os serviços da OS (sem produtos, desconto proporcional) e não duplica', async () => {
+    const item = (await como(A).post('/itens', { codigo: 'FORM', descricao: 'Formatação', tipo: 'SERVICO', preco: 100, codigoServico: '140101' })).body;
+    const os = (
+      await como(A).post('/ordens-servico', {
+        clienteId: cliente,
+        solicitacao: 'Computador lento',
+        desconto: '30',
+        itens: [
+          { itemId: item.id, tipo: 'SERVICO', descricao: 'Formatação', quantidade: '2', valorUnitario: '100' },
+          { tipo: 'PRODUTO', descricao: 'Memória 8 GB', quantidade: '1', valorUnitario: '100' },
+        ],
+      })
+    ).body;
+    const d = await como(A).get(`/nfse/os/${os.id}`);
+    // Serviços 200 de 300: leva 2/3 do desconto de 30 (20).
+    expect(d.body).toMatchObject({ numeroOs: os.numero, valor: '180.00', codigoTributacao: '140101', notaExistente: null, cliente: { id: cliente } });
+    expect(d.body.descricao).toBe(`OS ${os.numero} - 2 x Formatação`);
+
+    const r = await como(A).post(`/nfse/os/${os.id}`);
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ status: 'EMITIDA', osId: os.id, valor: '180.00', codigoTributacao: '140101', lancamentoId: null });
+    expect(sefin.ultimaDps()).not.toContain('Memória');
+    expect((await como(A).post(`/nfse/os/${os.id}`)).body.id).toBe(r.body.id);
+    expect((await como(A).get(`/nfse/os/${os.id}`)).body.notaExistente).toMatchObject({ id: r.body.id, status: 'EMITIDA' });
+  });
+
+  it('OS pela tela de emissão: usa a descrição, o valor e o código revisados', async () => {
+    const os = (await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Rede caindo', itens: [{ tipo: 'SERVICO', descricao: 'Visita', valorUnitario: '150' }] })).body;
+    expect((await como(A).post(`/nfse/os/${os.id}`, { valor: '0' })).status).toBe(400);
+    const r = await como(A).post(`/nfse/os/${os.id}`, { descricao: 'Manutenção da rede do escritório', valor: '1.200,00', codigoTributacao: '01.07.01' });
+    expect(r.body).toMatchObject({ status: 'EMITIDA', osId: os.id, valor: '1200.00', codigoTributacao: '010701' });
+    expect(sefin.ultimaDps()).toContain('<xDescServ>Manutenção da rede do escritório</xDescServ>');
+  });
+
+  it('OS só com produtos não emite NFS-e; outra empresa não enxerga a OS', async () => {
+    const os = (await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Troca de peça', itens: [{ tipo: 'PRODUTO', descricao: 'Fonte', valorUnitario: '90' }] })).body;
+    const r = await como(A).post(`/nfse/os/${os.id}`);
+    expect(r.status).toBe(400);
+    expect(r.body.message).toMatch(/serviços/);
+    expect((await como(B).get(`/nfse/os/${os.id}`)).status).toBe(404);
+  });
+
   it('cancela a nota no governo com motivo', async () => {
     const [n] = await notas('?status=EMITIDA');
     expect((await como(A).post(`/nfse/notas/${n.id}/cancelar`, { motivo: 'curto' })).status).toBe(400);

@@ -33,6 +33,8 @@ export default function OrdensServico() {
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
   const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** NFS-e da OS: dados que a nota vai levar, para o usuário escolher entre emitir agora ou revisar. */
+  const [notaOs, setNotaOs] = useState<{ os: any; dados: any } | null>(null);
   /** OS marcadas para agrupar (vale entre páginas e abas). */
   const [marcadas, setMarcadas] = useState<Record<string, { numero: number; clienteId: string; cliente: string }>>({});
   const [busca, setBusca] = useState('');
@@ -95,7 +97,12 @@ export default function OrdensServico() {
               : emAberto
                 ? { rotulo: 'Concluir e faturar', icone: HandCoins, dica: 'Conclui a OS e lança no Financeiro', aoClicar: () => concluirEFaturar(o) }
                 : { rotulo: 'Faturar', icone: HandCoins, dica: 'Lança as contas a receber no Financeiro', aoClicar: () => router.push(`/os/${o.id}?faturar=1`) };
-    const nota = (rotulo: string, dica: string, tipo: string): Acao => ({ rotulo, icone: tipo === 'nfse' ? ReceiptText : Receipt, dica, selo: 'em breve', aoClicar: () => router.push(`/fiscal/${tipo}?os=${o.id}`) });
+    const semNota = o.status === 'CANCELADA' || o.status === 'AGRUPADA';
+    const nfse: Acao = !financeiro
+      ? { rotulo: 'Emitir NFS-e', icone: ReceiptText, dica: 'Só o administrador ou o financeiro emite nota', desabilitada: true, aoClicar: () => undefined }
+      : semNota
+        ? { rotulo: 'Emitir NFS-e', icone: ReceiptText, dica: o.status === 'CANCELADA' ? 'OS cancelada' : 'Emita pela OS que agrupou esta', desabilitada: true, aoClicar: () => undefined }
+        : { rotulo: 'Emitir NFS-e', icone: ReceiptText, dica: 'Nota fiscal dos serviços da OS', aoClicar: () => prepararNfse(o) };
     const nome = `OS ${o.numero}`;
     const lista: Acao[] = [
       { rotulo: 'Abrir', icone: FileText, aoClicar: () => router.push(`/os/${o.id}`) },
@@ -106,8 +113,8 @@ export default function OrdensServico() {
         ? [{ rotulo: marcadas[o.id] ? 'Desmarcar do agrupamento' : 'Agrupar com outras OS', icone: Layers, dica: 'Marque outras OS do mesmo cliente', aoClicar: () => marcar(o) }]
         : []),
       faturar,
-      nota('Emitir NFS-e', 'Nota fiscal de serviço', 'nfse'),
-      ...(o.temProduto ? [nota('Emitir NF-e', 'Nota fiscal dos produtos da OS', 'nfe')] : []),
+      nfse,
+      ...(o.temProduto ? [{ rotulo: 'Emitir NF-e', icone: Receipt, dica: 'Nota fiscal dos produtos da OS', selo: 'em breve', aoClicar: () => router.push(`/fiscal/nfe?os=${o.id}`) }] : []),
     ];
     if (o.status === 'FATURADA' && financeiro)
       lista.push({
@@ -164,6 +171,34 @@ export default function OrdensServico() {
     } catch (e: any) {
       setErro(e.message);
       setConfirmar(null);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  /** Busca o que a NFS-e da OS vai levar e abre a escolha: emitir agora ou abrir a tela de emissão. */
+  async function prepararNfse(o: any) {
+    setErro('');
+    setOk('');
+    try {
+      setNotaOs({ os: o, dados: await api(`/nfse/os/${o.id}`) });
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  }
+
+  async function emitirNfseAgora() {
+    if (!notaOs) return;
+    setOcupado(true);
+    try {
+      const n = await api<any>(`/nfse/os/${notaOs.os.id}`, { metodo: 'POST', corpo: {} });
+      if (n.status === 'EMITIDA') setOk(`NFS-e${n.numero ? ` nº ${n.numero}` : ''} da OS ${notaOs.os.numero} autorizada.`);
+      else if (n.status === 'PENDENTE') setOk(`A nota da OS ${notaOs.os.numero} foi enviada, mas o governo ainda não respondeu. Confira em Fiscal › NFS-e (botão Atualizar).`);
+      else setErro(`O governo recusou a nota: ${n.erro ?? 'sem detalhes'}. Ajuste e emita de novo em Fiscal › NFS-e.`);
+      setNotaOs(null);
+    } catch (e: any) {
+      setErro(e.message);
+      setNotaOs(null);
     } finally {
       setOcupado(false);
     }
@@ -269,6 +304,54 @@ export default function OrdensServico() {
               {ocupado ? 'Aguarde…' : confirmar.botao}
             </Botao>
           </div>
+        </Dialogo>
+      )}
+      {notaOs && (
+        <Dialogo titulo={`NFS-e da OS ${notaOs.os.numero}`} aoFechar={() => setNotaOs(null)}>
+          {notaOs.dados.notaExistente ? (
+            <p className="text-sm text-slate-600">
+              Esta OS já tem NFS-e{notaOs.dados.notaExistente.numero ? ` nº ${notaOs.dados.notaExistente.numero}` : ''} (
+              {notaOs.dados.notaExistente.status === 'EMITIDA' ? 'autorizada' : 'aguardando o governo'}). Para emitir outra, cancele a atual em{' '}
+              <Link href="/fiscal/nfse" className="font-medium text-marca underline">
+                Fiscal › NFS-e
+              </Link>
+              .
+            </p>
+          ) : (
+            <>
+              <dl className="space-y-2 text-sm">
+                <div>
+                  <dt className="text-slate-500">Cliente</dt>
+                  <dd className="font-medium text-slate-800">{notaOs.dados.cliente?.nome}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Descrição do serviço</dt>
+                  <dd className="text-slate-800">{notaOs.dados.descricao}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Valor dos serviços</dt>
+                  <dd className="font-medium text-slate-800">{formatarMoeda(notaOs.dados.valor)}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-xs text-slate-500">A nota leva só os serviços da OS (produtos vão na NF-e). Se a OS tem desconto, a parte dos serviços já está descontada.</p>
+            </>
+          )}
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Botao type="button" variante="secundario" onClick={() => setNotaOs(null)}>
+              Voltar
+            </Botao>
+            {!notaOs.dados.notaExistente && (
+              <>
+                <Botao type="button" variante="secundario" onClick={() => router.push(`/fiscal/nfse?os=${notaOs.os.id}`)}>
+                  Abrir tela de emissão
+                </Botao>
+                <Botao type="button" disabled={ocupado || Number(notaOs.dados.valor) <= 0} onClick={emitirNfseAgora}>
+                  {ocupado ? 'Emitindo…' : 'Emitir agora'}
+                </Botao>
+              </>
+            )}
+          </div>
+          {!notaOs.dados.notaExistente && Number(notaOs.dados.valor) <= 0 && <p className="mt-2 text-xs text-amber-700">Esta OS não tem serviços com valor.</p>}
         </Dialogo>
       )}
       {email && (

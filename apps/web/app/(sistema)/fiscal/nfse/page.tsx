@@ -29,9 +29,18 @@ const lerArquivoBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-/** Nota avulsa: cliente, serviço, descrição e valor, sem conta a receber nem contrato. */
-function NovaNota({ fechar, emitida }: { fechar: () => void; emitida: (n: any) => void }) {
-  const [f, setF] = useState({ pessoaId: '', itemId: '', descricao: '', valor: '' });
+/**
+ * Nota avulsa (cliente, serviço, descrição e valor, sem conta a receber nem contrato) ou, vindo da
+ * OS, a nota da OS já preenchida para o usuário revisar antes de emitir.
+ */
+function NovaNota({ fechar, emitida, os }: { fechar: () => void; emitida: (n: any) => void; os?: any }) {
+  const [f, setF] = useState({
+    pessoaId: os?.cliente?.id ?? '',
+    itemId: '',
+    descricao: os?.descricao ?? '',
+    valor: os ? String(os.valor).replace('.', ',') : '',
+    codigoTributacao: os?.codigoTributacao ?? '',
+  });
   const [servicos, setServicos] = useState<any[]>([]);
   const [erro, setErro] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
@@ -54,7 +63,9 @@ function NovaNota({ fechar, emitida }: { fechar: () => void; emitida: (n: any) =
     if (!f.pessoaId) return setErro('Escolha o cliente.');
     setEnviando(true);
     try {
-      const n = await api('/nfse/notas', { metodo: 'POST', corpo: { ...f, itemId: f.itemId || null } });
+      const n = os
+        ? await api(`/nfse/os/${os.osId}`, { metodo: 'POST', corpo: { descricao: f.descricao, valor: f.valor, codigoTributacao: f.codigoTributacao || null } })
+        : await api('/nfse/notas', { metodo: 'POST', corpo: { pessoaId: f.pessoaId, descricao: f.descricao, valor: f.valor, itemId: f.itemId || null } });
       emitida(n);
     } catch (e: any) {
       if (e instanceof ErroApi) setCampos(e.campos);
@@ -66,17 +77,37 @@ function NovaNota({ fechar, emitida }: { fechar: () => void; emitida: (n: any) =
 
   return (
     <form onSubmit={emitir} className="mb-4 grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
-      <h2 className="font-medium md:col-span-4">Nova NFS-e avulsa</h2>
-      <EscolherCliente className="md:col-span-2" valor={f.pessoaId} aoEscolher={(p) => setF({ ...f, pessoaId: p?.id ?? '' })} />
-      <Selecao rotulo="Serviço do cadastro (opcional)" className="md:col-span-2" value={f.itemId} onChange={(e) => escolherServico(e.target.value)}>
-        <option value="">Usar o código padrão da empresa</option>
-        {servicos.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.descricao}
-            {s.codigoServico ? ` (${s.codigoServico})` : ''}
-          </option>
-        ))}
-      </Selecao>
+      <h2 className="font-medium md:col-span-4">{os ? `NFS-e da OS ${os.numeroOs}` : 'Nova NFS-e avulsa'}</h2>
+      {os ? (
+        <>
+          <div className="text-sm md:col-span-2">
+            <span className="mb-1 block font-medium text-slate-700">Cliente</span>
+            <span className="block rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">{os.cliente?.nome}</span>
+          </div>
+          <Campo
+            rotulo="Código de tributação nacional"
+            className="md:col-span-2"
+            placeholder="Vazio = padrão da empresa"
+            value={f.codigoTributacao}
+            erro={campos.codigoTributacao}
+            onChange={(e) => setF({ ...f, codigoTributacao: e.target.value })}
+          />
+          <p className="text-xs text-slate-500 md:col-span-4">Já preenchida com os serviços da OS (sem os produtos, que vão na NF-e). Revise e ajuste o que precisar antes de emitir.</p>
+        </>
+      ) : (
+        <>
+          <EscolherCliente className="md:col-span-2" valor={f.pessoaId} aoEscolher={(p) => setF({ ...f, pessoaId: p?.id ?? '' })} />
+          <Selecao rotulo="Serviço do cadastro (opcional)" className="md:col-span-2" value={f.itemId} onChange={(e) => escolherServico(e.target.value)}>
+            <option value="">Usar o código padrão da empresa</option>
+            {servicos.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.descricao}
+                {s.codigoServico ? ` (${s.codigoServico})` : ''}
+              </option>
+            ))}
+          </Selecao>
+        </>
+      )}
       <label className="block text-sm md:col-span-3">
         <span className="mb-1 block font-medium text-slate-700">Descrição do serviço (sai na nota)</span>
         <textarea
@@ -106,7 +137,7 @@ function NovaNota({ fechar, emitida }: { fechar: () => void; emitida: (n: any) =
 }
 
 /** Lista de notas emitidas, com atualizar, cancelar e baixar o XML. */
-function Notas({ podeEmitir }: { podeEmitir: boolean }) {
+function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 50 });
   const [pagina, setPagina] = useState(1);
   const [busca, setBusca] = useState('');
@@ -116,7 +147,8 @@ function Notas({ podeEmitir }: { podeEmitir: boolean }) {
   const [cancelando, setCancelando] = useState<any>(null);
   const [motivo, setMotivo] = useState({ codigoMotivo: '9', motivo: '' });
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [nova, setNova] = useState(false);
+  // Vindo da OS (Abrir tela de emissão), a nota da OS já abre preenchida.
+  const [nova, setNova] = useState(!!os && !os.notaExistente && podeEmitir);
 
   const carregar = useCallback(() => {
     const q = new URLSearchParams({ pagina: String(pagina), ...(busca ? { busca } : {}), ...(status ? { status } : {}) });
@@ -170,6 +202,7 @@ function Notas({ podeEmitir }: { podeEmitir: boolean }) {
       )}
       {nova && (
         <NovaNota
+          os={os && !os.notaExistente ? os : undefined}
           fechar={() => setNova(false)}
           emitida={(n) => {
             setNova(false);
@@ -543,7 +576,9 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
 export default function Nfse() {
   const [aba, setAba] = useState<'notas' | 'config'>('notas');
   const [perfil, setPerfil] = useState<string>('');
-  const [os, setOs] = useState<{ id: string; numero?: number } | null>(null);
+  /** Dados da nota da OS, quando a tela foi aberta pela OS (Ações › Emitir NFS-e › Abrir tela de emissão). */
+  const [os, setOs] = useState<any>(null);
+  const [erroOs, setErroOs] = useState('');
   const [chave, setChave] = useState(0);
 
   useEffect(() => {
@@ -552,9 +587,9 @@ export default function Nfse() {
     if (q.get('aba') === 'config') setAba('config');
     const idOs = q.get('os');
     if (idOs)
-      api(`/ordens-servico/${idOs}`)
-        .then((o) => setOs({ id: idOs, numero: o.numero }))
-        .catch(() => undefined);
+      api(`/nfse/os/${idOs}`)
+        .then(setOs)
+        .catch((e) => setErroOs(e.message));
     // Sem configuração ainda: abre direto na configuração.
     api('/nfse/config')
       .then((c) => !c.configurada && setAba('config'))
@@ -574,20 +609,22 @@ export default function Nfse() {
   return (
     <>
       <Cabecalho titulo="NFS-e" />
-      {os && (
+      {erroOs && <Aviso>{erroOs}</Aviso>}
+      {os?.notaExistente && (
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          A emissão de NFS-e direto pela{' '}
-          <Link href={`/os/${os.id}`} className="font-medium underline">
-            OS {os.numero}
+          A{' '}
+          <Link href={`/os/${os.osId}`} className="font-medium underline">
+            OS {os.numeroOs}
           </Link>{' '}
-          vem na próxima etapa. Por enquanto, fature a OS e emita a nota pela conta a receber dela.
+          já tem NFS-e{os.notaExistente.numero ? ` nº ${os.notaExistente.numero}` : ''} ({os.notaExistente.status === 'EMITIDA' ? 'autorizada' : 'aguardando o governo'}). Para emitir outra,
+          cancele a atual na lista abaixo.
         </div>
       )}
       <div className="mb-4 flex gap-2 border-b border-slate-200">
         {aba_('notas', 'Notas emitidas', FileText)}
         {aba_('config', 'Configuração', Settings)}
       </div>
-      {aba === 'notas' ? <Notas key={chave} podeEmitir={perfil === 'ADMIN' || perfil === 'FINANCEIRO'} /> : <Configuracao admin={perfil === 'ADMIN'} mudou={() => setChave((k) => k + 1)} />}
+      {aba === 'notas' ? <Notas key={`${chave}-${os?.osId ?? ''}`} os={os} podeEmitir={perfil === 'ADMIN' || perfil === 'FINANCEIRO'} /> : <Configuracao admin={perfil === 'ADMIN'} mudou={() => setChave((k) => k + 1)} />}
     </>
   );
 }

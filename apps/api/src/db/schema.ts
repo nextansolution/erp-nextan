@@ -721,6 +721,8 @@ export const notasServico = pgTable(
     empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
     lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
     contratoId: uuid('contrato_id').references(() => contratos.id),
+    /** OS de onde a nota saiu (emitida pela tela da OS). */
+    osId: uuid('os_id').references(() => ordensServico.id),
     pessoaId: uuid('pessoa_id')
       .notNull()
       .references(() => pessoas.id),
@@ -749,6 +751,8 @@ export const notasServico = pgTable(
     uniqueIndex('notas_servico_dps_uq').on(t.empresaId, t.ambiente, t.serie, t.numeroDps),
     /** Uma nota viva por parcela: evita nota em dobro se a rotina rodar duas vezes. */
     uniqueIndex('notas_servico_lancamento_viva_uq').on(t.lancamentoId, t.ambiente).where(sql`${t.status} in ('PENDENTE', 'EMITIDA')`),
+    /** Uma nota viva por OS. */
+    uniqueIndex('notas_servico_os_viva_uq').on(t.osId, t.ambiente).where(sql`${t.status} in ('PENDENTE', 'EMITIDA')`),
     index('notas_servico_empresa_idx').on(t.empresaId, t.criadoEm),
   ],
 );
