@@ -66,8 +66,9 @@ describe('ERP NEXTAN, Fase 2: contratos e cobrança', () => {
     contaC6 = (await como(A).post('/contas-bancarias', { nome: 'C6', provedor: 'SIMULADO' })).body;
     expect(contaCora.padrao).toBe(true);
     expect(contaC6.padrao).toBe(false);
-    expect(contaCora.credenciaisConfiguradas).toBe(true);
-    expect(JSON.stringify(contaCora)).not.toContain('segredo');
+    // O Simulado não usa credenciais: o que vier é descartado.
+    expect(contaCora.credenciaisConfiguradas).toBe(false);
+    expect(JSON.stringify(contaCora)).not.toContain('"y"');
     expect(contaCora.webhookToken).toBeUndefined();
   });
 
