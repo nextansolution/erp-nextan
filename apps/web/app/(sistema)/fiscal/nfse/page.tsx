@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, FileText, Plus, RefreshCw, Settings, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Plus, Printer, RefreshCw, Settings, XCircle } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Dialogo } from '@/components/Dialogo';
 import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao, somenteDigitos } from '@/lib/api';
-import { mensagemNota } from '@/lib/nfse';
+import { NotaEmitida } from '@/components/NotaEmitida';
+import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
+import { baixarXmlNota, mensagemNota } from '@/lib/nfse';
 
 type Teste = { ok: boolean; etapas: { nome: string; ok: boolean; detalhe: string }[] };
 
@@ -163,8 +165,12 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
     setOcupado(id);
     try {
       const n = await fn();
-      setOk(n?.status === 'ERRO' ? '' : msg);
+      setOk(n?.status === 'ERRO' || n?.status === 'EMITIDA' ? '' : msg);
       if (n?.status === 'ERRO') setErro(mensagemNota(n));
+      if (n?.status === 'EMITIDA') {
+        setDestaque(n.id);
+        setEmitida(n);
+      }
       carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -173,16 +179,28 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
     }
   }
 
-  async function baixarXml(n: any) {
-    const s = lerSessao();
-    const r = await fetch(`/api/nfse/notas/${n.id}/xml`, { headers: s ? { Authorization: `Bearer ${s.token}` } : {} });
-    if (!r.ok) return setErro('Esta nota ainda não tem o XML do governo.');
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `NFSe-${n.numero ?? n.numeroDps}-${n.chaveAcesso ?? ''}.xml`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const baixarXml = (n: any) => baixarXmlNota(n).catch((e) => setErro(e.message));
+
+  // Vindo do aviso de nota emitida: destaca a nota e, se pedido, já abre o cancelamento.
+  const [destaque, setDestaque] = useState<string | null>(null);
+  const [emitida, setEmitida] = useState<any>(null);
+  useEffect(() => {
+    const querCancelar = new URLSearchParams(window.location.search).get('cancelar') === '1';
+    const d = lerDestaque();
+    if (!d) return;
+    setDestaque(d.id);
+    if (querCancelar)
+      api(`/nfse/notas/${d.id}`)
+        .then((n) => abrirCancelamento(n))
+        .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (destaque && res.dados.some((n) => n.id === destaque)) rolarAte(destaque);
+  }, [destaque, res]);
+
+  function abrirCancelamento(n: any) {
+    setMotivo({ codigoMotivo: '9', motivo: '' });
+    setCancelando(n);
   }
 
   async function cancelar(e: FormEvent) {
@@ -207,8 +225,11 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
           fechar={() => setNova(false)}
           emitida={(n) => {
             setNova(false);
-            if (n.status === 'ERRO') setErro(mensagemNota(n));
-            else setOk(n.status === 'EMITIDA' ? `NFS-e nº ${n.numero} autorizada.` : 'A nota foi enviada e está aguardando o governo.');
+            if (n.status === 'EMITIDA') {
+              setDestaque(n.id);
+              setEmitida(n);
+            } else if (n.status === 'ERRO') setErro(mensagemNota(n));
+            else setOk('A nota foi enviada e está aguardando o governo. Use "Atualizar" na lista.');
             carregar();
           }}
         />
@@ -249,7 +270,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
           </thead>
           <tbody>
             {res.dados.map((n) => (
-              <tr key={n.id} className="border-t align-top">
+              <tr key={n.id} data-doc={n.id} className={`border-t align-top ${destaque === n.id ? CLASSE_DESTAQUE : ''}`}>
                 <td className="p-3">
                   <div className="font-medium">{n.numero ?? `DPS ${n.numeroDps}`}</div>
                   <div className="text-xs text-slate-500">{dataHora(n.emitidaEm ?? n.criadoEm)}</div>
@@ -268,6 +289,11 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
                 </td>
                 <td className="p-3">
                   <div className="flex flex-wrap gap-3 text-sm">
+                    {(n.status === 'EMITIDA' || (n.status === 'CANCELADA' && n.chaveAcesso)) && (
+                      <button className="inline-flex items-center gap-1 text-marca underline" onClick={() => window.open(`/imprimir/nfse/${n.id}`, '_blank')}>
+                        <Printer className="h-4 w-4" /> Imprimir
+                      </button>
+                    )}
                     {n.status === 'EMITIDA' && (
                       <button className="inline-flex items-center gap-1 text-marca underline" onClick={() => baixarXml(n)}>
                         <Download className="h-4 w-4" /> XML
@@ -294,10 +320,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
                     {podeEmitir && (n.status === 'EMITIDA' || n.status === 'ERRO') && (
                       <button
                         className="text-red-700 underline"
-                        onClick={() => {
-                          setMotivo({ codigoMotivo: '9', motivo: '' });
-                          setCancelando(n);
-                        }}
+                        onClick={() => abrirCancelamento(n)}
                       >
                         {n.status === 'ERRO' ? 'Descartar' : 'Cancelar'}
                       </button>
@@ -318,6 +341,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
       </div>
       <Paginacao pagina={pagina} total={res.total} porPagina={res.porPagina} ir={setPagina} />
 
+      {emitida && <NotaEmitida nota={emitida} aoFechar={() => setEmitida(null)} aoCancelar={() => abrirCancelamento(emitida)} />}
       {cancelando && (
         <Dialogo titulo={cancelando.status === 'ERRO' ? 'Descartar nota recusada' : `Cancelar a NFS-e ${cancelando.numero}`} aoFechar={() => setCancelando(null)}>
           <form onSubmit={cancelar} className="space-y-3">

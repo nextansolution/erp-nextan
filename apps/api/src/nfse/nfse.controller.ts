@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Pars
 import { z } from 'zod';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
+import { dadosDanfse } from './danfse';
 import { NfseService } from './nfse.service';
 
 const opcional = <T extends z.ZodType>(s: T) => z.union([s, z.literal('').transform(() => null), z.null()]).optional();
@@ -112,6 +113,14 @@ export class NfseController {
   async obter(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
     const { xmlDps, xmlNfse, ...n } = await this.nfse.obter(u.empresaId, id);
     return { ...n, temXml: !!xmlNfse };
+  }
+
+  /** Dados para imprimir o DANFSe (o governo não gera mais o PDF). */
+  @Get('notas/:id/danfse')
+  async danfse(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    const n = await this.nfse.obter(u.empresaId, id);
+    if (!n.xmlNfse) throw new NotFoundException('Esta nota ainda não foi autorizada pelo governo: não há o que imprimir');
+    return { id: n.id, status: n.status, documento: n.documento, canceladaEm: n.canceladaEm, ...dadosDanfse(n.xmlNfse) };
   }
 
   /** XML da NFS-e autorizada (para guardar ou mandar ao contador). */

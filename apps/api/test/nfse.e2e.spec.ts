@@ -41,7 +41,13 @@ class SefinFalsa {
   }
   autorizar(dps: string): RespostaHttp {
     const chave = `355030821122233300018100000${String(++this.numero).padStart(23, '0')}`;
-    const xml = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${chave}"><nNFSe>${this.numero}</nNFSe><dhProc>2026-12-08T12:00:00-03:00</dhProc></infNFSe>${dps}</NFSe>`;
+    // Como o governo devolve: dados da nota, emitente e valores, e a DPS dentro do infNFSe.
+    const semDeclaracao = dps.replace(/^<\?xml[^>]*\?>/, '');
+    const xml =
+      `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${chave}"><xLocEmi>São Paulo</xLocEmi><xLocPrestacao>São Paulo</xLocPrestacao>` +
+      `<nNFSe>${this.numero}</nNFSe><xLocIncid>São Paulo</xLocIncid><xTribNac>Suporte técnico</xTribNac><ambGer>2</ambGer><dhProc>2026-12-08T12:00:00-03:00</dhProc>` +
+      `<emit><CNPJ>11222333000181</CNPJ><xNome>NEXTAN &amp; CIA</xNome><enderNac><xLgr>Rua A</xLgr><nro>1</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><UF>SP</UF><CEP>01001000</CEP></enderNac></emit>` +
+      `<valores><vBC>300.00</vBC><vLiq>300.00</vLiq></valores>${semDeclaracao}</infNFSe></NFSe>`;
     return { status: 201, corpo: { chaveAcesso: chave, idDps: dps.match(/Id="(DPS\d+)"/)?.[1], nfseXmlGZipB64: compactar(xml) } };
   }
   ultimaDps() {
@@ -317,6 +323,24 @@ describe('NFS-e Nacional', () => {
     expect((await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação', valor: 10 })).body.status).toBe('EMITIDA');
     expect(sefin.ultimaDps()).toContain('<pTotTribSN>6.00</pTotTribSN>');
     await como(A).put('/nfse/config', { percentualTributosSimples: '6,5' });
+  });
+
+  it('DANFSe: dados para imprimir lidos do XML autorizado', async () => {
+    const [n] = await notas('?status=EMITIDA');
+    const d = await como(A).get(`/nfse/notas/${n.id}/danfse`);
+    expect(d.status).toBe(200);
+    expect(d.body).toMatchObject({
+      chave: n.chaveAcesso,
+      numero: n.numero,
+      ambiente: 'homologacao',
+      municipioEmissor: 'São Paulo',
+      prestador: { documento: '11222333000181', nome: 'NEXTAN & CIA', endereco: { cep: '01001000', uf: 'SP' } },
+      servico: { descricaoTributacao: 'Suporte técnico' },
+      valores: { liquido: '300.00' },
+    });
+    expect(d.body.servico.descricao).toBeTruthy();
+    expect(d.body.tributosAproximados).toMatch(/Simples Nacional/);
+    expect((await como(B).get(`/nfse/notas/${n.id}/danfse`)).status).toBe(404);
   });
 
   it('cancela a nota no governo com motivo', async () => {
