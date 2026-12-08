@@ -119,7 +119,13 @@ export default function FormOs() {
       setEmpresa(e);
       return e;
     });
-    if (!novo) api(`/ordens-servico/${id}`).then(aplicar);
+    if (!novo)
+      api(`/ordens-servico/${id}`).then((o) => {
+        aplicar(o);
+        // Veio do botão Ações > Faturar da lista: já abre o faturamento.
+        if (new URLSearchParams(window.location.search).get('faturar') && o.status === 'CONCLUIDA' && financeiro)
+          setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true });
+      });
     else
       pEmpresa.then((e) =>
         setF((x: any) => ({

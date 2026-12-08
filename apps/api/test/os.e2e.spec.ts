@@ -192,7 +192,10 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     const alt = await como(tokenTecnico).patch(`/ordens-servico/${r.body.id}`, { dataAbertura: '2026-11-30', garantiaDias: null, solucao: 'Troca do SSD' });
     expect(alt.body).toMatchObject({ dataAbertura: '2026-11-30', garantiaDias: null, solucao: 'Troca do SSD' });
     expect((await como(tokenTecnico).patch(`/ordens-servico/${r.body.id}`, { garantiaDias: -1 })).status).toBe(400);
-    expect((await como(A).get('/ordens-servico?busca=abc123')).body.dados[0].id).toBe(r.body.id);
+    const naLista = (await como(A).get('/ordens-servico?busca=abc123')).body.dados[0];
+    expect(naLista.id).toBe(r.body.id);
+    expect(naLista.temProduto).toBe(true);
+    expect((await como(A).get('/ordens-servico?busca=Maria')).body.dados.at(-1).temProduto).toBe(false);
     await como(A).patch('/empresa', { segmento: 'GERAL', garantiaPadraoDias: null });
   });
 
