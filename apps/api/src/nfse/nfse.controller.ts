@@ -48,25 +48,32 @@ const listaSchema = z.object({
   porPagina: z.coerce.number().int().min(1).max(200).optional(),
 });
 
+const valorSchema = z
+  .union([z.number(), z.string()])
+  .transform((v) => {
+    const t = String(v).trim();
+    // "1.234,56" (jeito brasileiro) ou "1234.56".
+    return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  })
+  .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, 'Valor inválido');
+const descricaoSchema = z.string().trim().min(3, 'Descreva o serviço').max(2000);
+const codigoSchema = opcional(
+  z
+    .string()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => v.length === 6, 'O código de tributação nacional tem 6 números (ex.: 01.07.01)'),
+);
+
 const avulsaSchema = z.object({
   pessoaId: z.string().uuid('Escolha o cliente'),
   itemId: z.string().uuid().nullable().optional(),
-  descricao: z.string().trim().min(3, 'Descreva o serviço').max(2000),
-  valor: z
-    .union([z.number(), z.string()])
-    .transform((v) => {
-      const t = String(v).trim();
-      // "1.234,56" (jeito brasileiro) ou "1234.56".
-      return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
-    })
-    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, 'Valor inválido'),
-  codigoTributacao: opcional(
-    z
-      .string()
-      .transform((v) => v.replace(/\D/g, ''))
-      .refine((v) => v.length === 6, 'O código de tributação nacional tem 6 números (ex.: 01.07.01)'),
-  ),
+  descricao: descricaoSchema,
+  valor: valorSchema,
+  codigoTributacao: codigoSchema,
 });
+
+/** Nota da OS: vazio = dados da OS; da tela de emissão, os campos revisados. */
+const osSchema = z.object({ descricao: descricaoSchema.optional(), valor: valorSchema.optional(), codigoTributacao: codigoSchema });
 
 const cancelarSchema = z.object({
   codigoMotivo: z.enum(['1', '2', '9']).default('9'),
@@ -128,6 +135,19 @@ export class NfseController {
   @Perfis('ADMIN', 'FINANCEIRO')
   avulsa(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(avulsaSchema)) d: z.infer<typeof avulsaSchema>) {
     return this.nfse.emitirAvulsa(u, d);
+  }
+
+  /** Dados que a nota da OS vai levar (para conferir ou preencher a tela de emissão). */
+  @Get('os/:osId')
+  dadosDaOs(@Usuario() u: UsuarioLogado, @Param('osId', ParseUUIDPipe) id: string) {
+    return this.nfse.dadosDaOs(u.empresaId, id);
+  }
+
+  /** Emite a NFS-e dos serviços de uma OS. */
+  @Post('os/:osId')
+  @Perfis('ADMIN', 'FINANCEIRO')
+  emitirDaOs(@Usuario() u: UsuarioLogado, @Param('osId', ParseUUIDPipe) id: string, @Body(new ZodPipe(osSchema)) d: z.infer<typeof osSchema>) {
+    return this.nfse.emitirDaOs(u, id, d);
   }
 
   /** Nota sem resposta do governo: confere lá e conclui. */

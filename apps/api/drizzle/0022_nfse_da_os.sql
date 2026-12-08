@@ -1,0 +1,3 @@
+ALTER TABLE "notas_servico" ADD COLUMN "os_id" uuid;--> statement-breakpoint
+ALTER TABLE "notas_servico" ADD CONSTRAINT "notas_servico_os_id_ordens_servico_id_fk" FOREIGN KEY ("os_id") REFERENCES "public"."ordens_servico"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "notas_servico_os_viva_uq" ON "notas_servico" USING btree ("os_id","ambiente") WHERE "notas_servico"."status" in ('PENDENTE', 'EMITIDA');

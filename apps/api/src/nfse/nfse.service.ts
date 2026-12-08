@@ -4,7 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { cifrar, decifrar } from '../common/cripto';
 import { hoje } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
-import { configNfse, contratoItens, contratos, empresas, itens, lancamentos, notasServico, pessoas } from '../db/schema';
+import { configNfse, contratoItens, contratos, empresas, itens, lancamentos, notasServico, ordensServico, osItens, pessoas } from '../db/schema';
 import { abrirCertificado, assinarXml, CertificadoA1 } from './certificado';
 import { Leiaute, lerNfse, montarCancelamento, montarDps } from './dps';
 import { Ambiente, compactar, descompactar, mensagensDeErro, RespostaHttp, TransporteSefin } from './sefin';
@@ -12,6 +12,8 @@ import { Ambiente, compactar, descompactar, mensagensDeErro, RespostaHttp, Trans
 type Autor = { id: string | null; empresaId: string };
 type Config = typeof configNfse.$inferSelect;
 type Nota = typeof notasServico.$inferSelect;
+type Origem = { lancamentoId: string | null; contratoId: string | null; osId?: string | null; osDaConta?: string | null; pessoaId: string; valor: string; descricao: string; servico: { codigo: string; nbs: string | null } | null };
+export type AjustesOs = { descricao?: string; valor?: string; codigoTributacao?: string | null };
 
 /**
  * Leiaute da DPS em cada ambiente. A produção restrita já pede o leiaute da reforma
@@ -233,7 +235,7 @@ export class NfseService {
       const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, lancamentoId)).for('update');
       if (!l) throw new NotFoundException('Lançamento não encontrado');
       if (l.tipo !== 'RECEBER' || l.status === 'CANCELADO') throw new BadRequestException('Só dá para emitir nota de contas a receber que não foram canceladas');
-      return { lancamentoId: l.id, contratoId: l.contratoId, pessoaId: l.pessoaId, valor: l.valor, descricao: l.descricao, servico: await this.codigoDoServico(tx, l.contratoId) };
+      return { lancamentoId: l.id, contratoId: l.contratoId, osDaConta: l.origem === 'OS' ? l.origemId : null, pessoaId: l.pessoaId, valor: l.valor, descricao: l.descricao, servico: await this.codigoDoServico(tx, l.contratoId) };
     });
   }
 
@@ -254,12 +256,87 @@ export class NfseService {
   }
 
   /**
+   * Dados da nota de uma OS: cliente, serviços (descrição), valor dos serviços (com a parte
+   * proporcional do desconto) e código do primeiro serviço que tiver. Usado para "Emitir agora"
+   * e para preencher a tela de emissão.
+   */
+  async dadosDaOs(empresaId: string, osId: string) {
+    return this.dbs.comEmpresa(empresaId, async (tx) => {
+      const d = await this.lerOs(tx, osId);
+      const [cliente] = await tx.select({ id: pessoas.id, nome: pessoas.nome, documento: pessoas.documento }).from(pessoas).where(eq(pessoas.id, d.pessoaId));
+      const [c] = await tx.select({ ambiente: configNfse.ambiente }).from(configNfse);
+      const existente = c ? await this.notaVivaDaOs(tx, osId, c.ambiente) : null;
+      return {
+        osId,
+        numeroOs: d.numeroOs,
+        cliente,
+        descricao: d.descricao,
+        valor: d.valor,
+        codigoTributacao: d.servico?.codigo ?? null,
+        notaExistente: existente ? { id: existente.id, numero: existente.numero, status: existente.status } : null,
+      };
+    });
+  }
+
+  /** Emite a NFS-e de uma OS. Sem ajustes, usa os dados da OS; da tela de emissão, vem revisada. */
+  async emitirDaOs(autor: Autor, osId: string, ajustes: AjustesOs = {}): Promise<Nota> {
+    return this.emitirNota(autor, async (tx) => {
+      const d = await this.lerOs(tx, osId, true);
+      let servico = d.servico;
+      if (ajustes.codigoTributacao) servico = { codigo: ajustes.codigoTributacao, nbs: servico?.nbs ?? null };
+      const valor = ajustes.valor ?? d.valor;
+      if (!(Number(valor) > 0)) throw new BadRequestException('A OS não tem serviços com valor: a NFS-e é só dos serviços (produtos vão na NF-e).');
+      return { lancamentoId: null, contratoId: d.contratoId, osId, pessoaId: d.pessoaId, valor, descricao: ajustes.descricao ?? d.descricao, servico };
+    });
+  }
+
+  private async lerOs(tx: Tx, osId: string, travar = false) {
+    const q = tx.select().from(ordensServico).where(eq(ordensServico.id, osId));
+    const [o] = travar ? await q.for('update') : await q;
+    if (!o || o.excluidaEm) throw new NotFoundException('OS não encontrada');
+    if (o.status === 'CANCELADA') throw new BadRequestException('Esta OS está cancelada');
+    if (o.status === 'AGRUPADA') throw new BadRequestException('Esta OS foi agrupada em outra: emita a nota pela OS nova');
+    const its = await tx
+      .select({ tipo: osItens.tipo, descricao: osItens.descricao, quantidade: osItens.quantidade, valorUnitario: osItens.valorUnitario, codigo: itens.codigoServico, nbs: itens.nbs })
+      .from(osItens)
+      .leftJoin(itens, eq(itens.id, osItens.itemId))
+      .where(eq(osItens.osId, osId));
+    const centavos = (x: { quantidade: string; valorUnitario: string }) => Math.round(Number(x.quantidade) * Number(x.valorUnitario) * 100);
+    const servicos = its.filter((i) => i.tipo === 'SERVICO');
+    const total = its.reduce((t, i) => t + centavos(i), 0);
+    const totalServicos = servicos.reduce((t, i) => t + centavos(i), 0);
+    // O desconto da OS é dividido entre serviços e produtos na proporção de cada um.
+    const desconto = total > 0 ? Math.round((Math.round(Number(o.desconto) * 100) * totalServicos) / total) : 0;
+    const valor = (Math.max(0, totalServicos - desconto) / 100).toFixed(2);
+    const nomes = servicos.map((i) => (Number(i.quantidade) !== 1 ? `${Number(i.quantidade).toLocaleString('pt-BR')} x ${i.descricao}` : i.descricao));
+    const descricao = `OS ${o.numero}${nomes.length ? ` - ${nomes.join('; ')}` : ''}`.slice(0, 2000);
+    return {
+      numeroOs: o.numero,
+      pessoaId: o.clienteId,
+      contratoId: o.contratoId,
+      valor,
+      descricao,
+      servico: servicos.map((i) => this.lerCodigo(i)).find(Boolean) ?? null,
+    };
+  }
+
+  /** Nota viva da OS: emitida pela própria OS ou pela conta a receber que ela gerou. */
+  private async notaVivaDaOs(tx: Tx, osId: string, ambiente: string): Promise<Nota | null> {
+    const contas = tx.select({ id: lancamentos.id }).from(lancamentos).where(and(eq(lancamentos.origem, 'OS'), eq(lancamentos.origemId, osId)));
+    const [n] = await tx
+      .select()
+      .from(notasServico)
+      .where(and(eq(notasServico.ambiente, ambiente), inArray(notasServico.status, [...LIVRES]), or(eq(notasServico.osId, osId), inArray(notasServico.lancamentoId, contas))));
+    return n ?? null;
+  }
+
+  /**
    * Monta, assina e grava a nota como PENDENTE (com o XML assinado) antes de chamar o governo,
    * para nunca perder uma nota que tenha sido gerada lá. Depois transmite.
    */
   private async emitirNota(
     autor: Autor,
-    origem: (tx: Tx) => Promise<{ lancamentoId: string | null; contratoId: string | null; pessoaId: string; valor: string; descricao: string; servico: { codigo: string; nbs: string | null } | null }>,
+    origem: (tx: Tx) => Promise<Origem>,
   ): Promise<Nota> {
     const preparo = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
       const o = await origem(tx);
@@ -272,6 +349,17 @@ export class NfseService {
           .select()
           .from(notasServico)
           .where(and(eq(notasServico.lancamentoId, o.lancamentoId), eq(notasServico.ambiente, ambiente), inArray(notasServico.status, [...LIVRES])));
+        if (viva) return { jaExiste: viva };
+      }
+      if (o.osDaConta) {
+        const [daOs] = await tx
+          .select({ numero: notasServico.numero })
+          .from(notasServico)
+          .where(and(eq(notasServico.osId, o.osDaConta), eq(notasServico.ambiente, ambiente), inArray(notasServico.status, [...LIVRES])));
+        if (daOs) throw new BadRequestException(`A OS desta conta já tem NFS-e${daOs.numero ? ` (nº ${daOs.numero})` : ''}, emitida pela tela da OS.`);
+      }
+      if (o.osId) {
+        const viva = await this.notaVivaDaOs(tx, o.osId, ambiente);
         if (viva) return { jaExiste: viva };
       }
 
@@ -325,6 +413,7 @@ export class NfseService {
           empresaId: autor.empresaId,
           lancamentoId: o.lancamentoId,
           contratoId: o.contratoId,
+          osId: o.osId ?? null,
           pessoaId: o.pessoaId,
           ambiente,
           serie: c.serie,
@@ -337,7 +426,7 @@ export class NfseService {
           usuarioId: autor.id,
         })
         .returning();
-      await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: o.valor, ambiente, avulsa: !o.lancamentoId });
+      await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: o.valor, ambiente, avulsa: !o.lancamentoId && !o.osId, osId: o.osId ?? undefined });
       return { nota, cert };
     });
     if ('jaExiste' in preparo) return preparo.jaExiste!;
