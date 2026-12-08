@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { DbService } from '../db/db.service';
-import { cobrancas, empresas, lancamentos, pessoas } from '../db/schema';
+import { cobrancas, empresas, lancamentos, notasServico, pessoas } from '../db/schema';
+import { urlConsultaPublica } from '../nfse/nfse.service';
 import { EmailService, listaDeEmails, Mensagem } from '../email/email.service';
 
 type Autor = { id: string | null; empresaId: string };
@@ -10,6 +11,16 @@ type Autor = { id: string | null; empresaId: string };
 const reais = (v: string) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ');
 const dataBr = (d: string) => d.split('-').reverse().join('/');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Texto da NFS-e no e-mail. Nota de testes (produção restrita) avisa que não vale. */
+function linhasNota(nf: typeof notasServico.$inferSelect): string[] {
+  const teste = nf.ambiente !== 'producao';
+  return [
+    `Nota fiscal de serviço (NFS-e) nº ${nf.numero ?? '-'}${teste ? ' (ambiente de testes, sem valor fiscal)' : ''}`,
+    `Chave de acesso: ${nf.chaveAcesso}`,
+    ...(teste ? [] : [`Consulte a nota em: ${urlConsultaPublica(nf.chaveAcesso!)}`]),
+  ];
+}
 
 /** Monta e envia o e-mail com o boleto/Pix de uma cobrança. */
 @Injectable()
@@ -45,10 +56,17 @@ export class BoletoEmailService {
       const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, c.lancamentoId));
       const [p] = await tx.select().from(pessoas).where(eq(pessoas.id, l.pessoaId));
       const [e] = await tx.select().from(empresas).where(eq(empresas.id, autor.empresaId));
-      return { c, l, p, e };
+      // NFS-e da mesma parcela, se já foi autorizada: o número e a chave vão no e-mail.
+      const [nf] = await tx
+        .select()
+        .from(notasServico)
+        .where(and(eq(notasServico.lancamentoId, l.id), eq(notasServico.status, 'EMITIDA')))
+        .orderBy(desc(notasServico.criadoEm))
+        .limit(1);
+      return { c, l, p, e, nf };
     });
     if (!dados) return null;
-    const { c, l, p, e } = dados;
+    const { c, l, p, e, nf } = dados;
 
     const empresa = e.nomeFantasia || e.razaoSocial;
     const cliente = p.nomeFantasia || p.nome;
@@ -65,6 +83,7 @@ export class BoletoEmailService {
       ...(c.linhaDigitavel ? ['', 'Linha digitável do boleto:', c.linhaDigitavel] : []),
       ...(c.pixCopiaCola ? ['', 'Pix copia e cola:', c.pixCopiaCola] : []),
       ...(c.urlPdf ? ['', `Boleto em PDF: ${c.urlPdf}`] : []),
+      ...(nf ? ['', ...linhasNota(nf)] : []),
       '',
       'Se o pagamento já foi feito, por favor desconsidere esta mensagem.',
       'Qualquer dúvida, é só responder este e-mail.',
@@ -81,6 +100,7 @@ export class BoletoEmailService {
 <tr><td style="padding:4px 16px 4px 0;color:#555">Vencimento</td><td><b>${esc(dataBr(c.vencimento))}</b></td></tr></table>
 ${c.linhaDigitavel ? bloco('Linha digitável do boleto', c.linhaDigitavel) : ''}
 ${c.pixCopiaCola ? bloco('Pix copia e cola', c.pixCopiaCola) : ''}
+${nf ? `<p style="margin:16px 0 4px;color:#555">${linhasNota(nf).map(esc).join('<br>')}</p>` : ''}
 ${c.urlPdf ? `<p style="margin-top:16px"><a href="${esc(c.urlPdf)}" style="background:#18181b;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Abrir boleto em PDF</a></p>` : ''}
 <p style="margin-top:24px;color:#555">Se o pagamento já foi feito, por favor desconsidere esta mensagem.<br>Qualquer dúvida, é só responder este e-mail.</p>
 <p>${esc(empresa)}</p></div>`;

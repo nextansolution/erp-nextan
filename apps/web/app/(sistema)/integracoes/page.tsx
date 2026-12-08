@@ -39,10 +39,12 @@ export default function Integracoes() {
   const [bancos, setBancos] = useState<any[] | null>(null);
   const [email, setEmail] = useState<any>(undefined);
   const [claude, setClaude] = useState<boolean | null>(null);
+  const [nfse, setNfse] = useState<any>(undefined);
 
   useEffect(() => {
     api('/contas-bancarias').then((r) => setBancos(r.filter((c: any) => c.ativo))).catch(() => setBancos([]));
     api('/email/conta').then((c) => setEmail(c ?? null)).catch(() => setEmail(null));
+    api('/nfse/config').then(setNfse).catch(() => setNfse(null));
     api('/assistente/status').then((r) => setClaude(!!r.ativo)).catch(() => setClaude(false));
   }, []);
 
@@ -90,8 +92,20 @@ export default function Integracoes() {
           Preenche o cadastro pela Receita (BrasilAPI, com reservas) e o endereço pelo CEP. Não precisa configurar.
         </Cartao>
 
-        <Cartao icone={FileText} titulo="Nota fiscal (NF-e / NFS-e)" estado={EM_BREVE}>
-          Emissão de nota pelo próprio ERP, depois do MVP.
+        <Cartao
+          icone={FileText}
+          titulo="NFS-e Nacional"
+          estado={nfse === undefined ? undefined : nfse?.configurada && !nfse.pendencias?.length ? LIGADO : PENDENTE}
+          href="/fiscal/nfse?aba=config"
+          acao="Configurar a NFS-e"
+        >
+          {nfse?.configurada && !nfse.pendencias?.length
+            ? `Emitindo pelo padrão nacional (nfse.gov.br), em ${nfse.ambiente === 'producao' ? 'produção' : 'produção restrita (testes)'}.${nfse.emitirComBoleto ? ' A nota sai junto com o boleto dos contratos.' : ''}`
+            : 'Nota de serviço pelo padrão nacional do governo. Falta enviar o certificado A1 e os dados fiscais.'}
+        </Cartao>
+
+        <Cartao icone={FileText} titulo="NF-e e NFC-e (produtos)" estado={EM_BREVE}>
+          Nota de produtos pelo próprio ERP, numa próxima etapa.
         </Cartao>
       </div>
     </>

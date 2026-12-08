@@ -10,6 +10,7 @@ import { valorDoContrato } from '../contratos/contratos.service';
 import { ReajusteService } from '../contratos/reajuste.service';
 import { BoletoEmailService } from './boleto-email';
 import { calcularParcela } from './faturamento';
+import { NfseService } from '../nfse/nfse.service';
 
 type Autor = { id: string | null; empresaId: string };
 const SISTEMA = (empresaId: string): Autor => ({ id: null, empresaId });
@@ -27,6 +28,7 @@ export class CobrancaService {
     private readonly auditoria: AuditoriaService,
     private readonly reajuste: ReajusteService,
     private readonly boletoEmail: BoletoEmailService,
+    private readonly nfse: NfseService,
   ) {}
 
   /** Cria os lançamentos a receber dos contratos para a competência (idempotente). */
@@ -94,6 +96,8 @@ export class CobrancaService {
    */
   async emitir(autor: Autor, lancamentoId: string, contaBancariaId?: string | null, opcoes: { enviarEmail?: boolean } = {}) {
     const c = await this.emitirNoBanco(autor, lancamentoId, contaBancariaId);
+    // Mensalidade de contrato: emite a NFS-e junto (se a empresa ligou), antes do e-mail, para o número da nota ir nele.
+    if (c.novo && c.cobranca.status === 'EMITIDA') await this.nfse.emitirAutomatica(autor.empresaId, lancamentoId);
     // Boleto novo vai por e-mail para o cliente (se a empresa ligou o envio automático).
     if (!c.novo || c.cobranca.status !== 'EMITIDA' || opcoes.enviarEmail === false) return c.cobranca;
     const envio = await this.boletoEmail.enviar(autor, c.cobranca.id, { automatico: true });
