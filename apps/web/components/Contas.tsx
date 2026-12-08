@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { Dialogo } from '@/components/Dialogo';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
+import { mensagemNota } from '@/lib/nfse';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -149,7 +150,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     try {
       const n = await api(`/nfse/lancamentos/${id}`, { metodo: 'POST' });
       if (n.status === 'EMITIDA') setAviso({ tipo: 'ok', texto: `NFS-e nº ${n.numero} autorizada${n.ambiente !== 'producao' ? ' (teste, sem valor fiscal)' : ''}. Ela fica em Fiscal › NFS-e.` });
-      else if (n.status === 'ERRO') setAviso({ tipo: 'erro', texto: `O governo recusou a nota: ${n.erro}` });
+      else if (n.status === 'ERRO') setAviso({ tipo: 'erro', texto: mensagemNota(n) });
       else setAviso({ tipo: 'ok', texto: 'A nota foi enviada e está aguardando o governo. Confira em Fiscal › NFS-e.' });
     } catch (e: any) {
       setAviso({ tipo: 'erro', texto: e.message });

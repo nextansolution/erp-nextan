@@ -4,7 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { cifrar, decifrar } from '../common/cripto';
 import { hoje } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
-import { configNfse, contratoItens, contratos, empresas, itens, lancamentos, notasServico, ordensServico, osItens, pessoas } from '../db/schema';
+import { configNfse, contratoItens, contratos, empresas, itens, lancamentos, notasServico, ordensServico, osItens, pedidos, pessoas } from '../db/schema';
 import { abrirCertificado, assinarXml, CertificadoA1 } from './certificado';
 import { Leiaute, lerNfse, montarCancelamento, montarDps } from './dps';
 import { Ambiente, compactar, descompactar, mensagensDeErro, RespostaHttp, TransporteSefin } from './sefin';
@@ -12,7 +12,7 @@ import { Ambiente, compactar, descompactar, mensagensDeErro, RespostaHttp, Trans
 type Autor = { id: string | null; empresaId: string };
 type Config = typeof configNfse.$inferSelect;
 type Nota = typeof notasServico.$inferSelect;
-type Origem = { lancamentoId: string | null; contratoId: string | null; osId?: string | null; osDaConta?: string | null; pessoaId: string; valor: string; descricao: string; servico: { codigo: string; nbs: string | null } | null };
+type Origem = { documento: string; recusa?: string; lancamentoId: string | null; contratoId: string | null; osId?: string | null; osDaConta?: string | null; pessoaId: string; valor: string; descricao: string; servico: { codigo: string; nbs: string | null } | null };
 export type AjustesOs = { descricao?: string; valor?: string; codigoTributacao?: string | null };
 
 /**
@@ -50,6 +50,10 @@ function publica(c: Config | undefined) {
     pendencias: pendencias(c),
   };
 }
+
+/** Origem do erro, para o usuário saber se é do governo ou do ERP. */
+export const PELO_GOVERNO = 'Recusada pelo governo (Sefin Nacional)';
+export const PELO_ERP = 'Barrada pelo ERP';
 
 /** Dica em português para os erros do governo que o próprio usuário resolve na configuração. */
 export function comoResolver(erro: string): string {
@@ -186,6 +190,7 @@ export class NfseService {
           valor: notasServico.valor,
           descricao: notasServico.descricao,
           erro: notasServico.erro,
+          documento: notasServico.documento,
           emitidaEm: notasServico.emitidaEm,
           criadoEm: notasServico.criadoEm,
           lancamentoId: notasServico.lancamentoId,
@@ -244,7 +249,7 @@ export class NfseService {
       const [l] = await tx.select().from(lancamentos).where(eq(lancamentos.id, lancamentoId)).for('update');
       if (!l) throw new NotFoundException('Lançamento não encontrado');
       if (l.tipo !== 'RECEBER' || l.status === 'CANCELADO') throw new BadRequestException('Só dá para emitir nota de contas a receber que não foram canceladas');
-      return { lancamentoId: l.id, contratoId: l.contratoId, osDaConta: l.origem === 'OS' ? l.origemId : null, pessoaId: l.pessoaId, valor: l.valor, descricao: l.descricao, servico: await this.codigoDoServico(tx, l.contratoId) };
+      return { documento: await this.documentoDaConta(tx, l), lancamentoId: l.id, contratoId: l.contratoId, osDaConta: l.origem === 'OS' ? l.origemId : null, pessoaId: l.pessoaId, valor: l.valor, descricao: l.descricao, servico: await this.codigoDoServico(tx, l.contratoId) };
     });
   }
 
@@ -260,7 +265,7 @@ export class NfseService {
         servico = this.lerCodigo(it);
       }
       if (d.codigoTributacao) servico = { codigo: d.codigoTributacao, nbs: servico?.nbs ?? null };
-      return { lancamentoId: null, contratoId: null, pessoaId: p.id, valor: d.valor, descricao: d.descricao, servico };
+      return { documento: 'Nota avulsa', lancamentoId: null, contratoId: null, pessoaId: p.id, valor: d.valor, descricao: d.descricao, servico };
     });
   }
 
@@ -294,8 +299,8 @@ export class NfseService {
       let servico = d.servico;
       if (ajustes.codigoTributacao) servico = { codigo: ajustes.codigoTributacao, nbs: servico?.nbs ?? null };
       const valor = ajustes.valor ?? d.valor;
-      if (!(Number(valor) > 0)) throw new BadRequestException('A OS não tem serviços com valor: a NFS-e é só dos serviços (produtos vão na NF-e).');
-      return { lancamentoId: null, contratoId: d.contratoId, osId, pessoaId: d.pessoaId, valor, descricao: ajustes.descricao ?? d.descricao, servico };
+      const recusa = Number(valor) > 0 ? undefined : 'A OS não tem serviços com valor: a NFS-e é só dos serviços (produtos vão na NF-e).';
+      return { recusa, documento: `OS ${d.numeroOs}`, lancamentoId: null, contratoId: d.contratoId, osId, pessoaId: d.pessoaId, valor, descricao: ajustes.descricao ?? d.descricao, servico };
     });
   }
 
@@ -329,6 +334,21 @@ export class NfseService {
     };
   }
 
+  /** Nome do documento de uma conta a receber: OS nº, pedido nº, contrato ou a própria conta. */
+  private async documentoDaConta(tx: Tx, l: typeof lancamentos.$inferSelect): Promise<string> {
+    const parcela = l.totalParcelas && l.totalParcelas > 1 ? ` (parcela ${l.parcela}/${l.totalParcelas})` : '';
+    if (l.origem === 'OS' && l.origemId) {
+      const [o] = await tx.select({ numero: ordensServico.numero }).from(ordensServico).where(eq(ordensServico.id, l.origemId));
+      if (o) return `OS ${o.numero}${parcela}`;
+    }
+    if (l.origem === 'PEDIDO' && l.origemId) {
+      const [p] = await tx.select({ numero: pedidos.numero }).from(pedidos).where(eq(pedidos.id, l.origemId));
+      if (p) return `Pedido ${p.numero}${parcela}`;
+    }
+    if (l.origem === 'CONTRATO') return `Contrato · ${l.descricao}`;
+    return `Conta a receber · ${l.descricao}`;
+  }
+
   /** Nota viva da OS: emitida pela própria OS ou pela conta a receber que ela gerou. */
   private async notaVivaDaOs(tx: Tx, osId: string, ambiente: string): Promise<Nota | null> {
     const contas = tx.select({ id: lancamentos.id }).from(lancamentos).where(and(eq(lancamentos.origem, 'OS'), eq(lancamentos.origemId, osId)));
@@ -347,8 +367,13 @@ export class NfseService {
     autor: Autor,
     origem: (tx: Tx) => Promise<Origem>,
   ): Promise<Nota> {
+    // Erros do próprio ERP (configuração, documento) dizem que são do ERP e de qual documento.
+    let documento = '';
     const preparo = await this.dbs.comEmpresa(autor.empresaId, async (tx) => {
       const o = await origem(tx);
+      const [tom] = await tx.select({ nome: pessoas.nome }).from(pessoas).where(eq(pessoas.id, o.pessoaId));
+      documento = `${o.documento}${tom ? ` · ${tom.nome}` : ''}`.slice(0, 200);
+      if (o.recusa) throw new BadRequestException(o.recusa);
       const [c] = await tx.select().from(configNfse).for('update');
       const falta = pendencias(c);
       if (falta.length) throw new BadRequestException(`Configure a NFS-e antes de emitir: ${falta.join('; ')}.`);
@@ -425,6 +450,7 @@ export class NfseService {
           lancamentoId: o.lancamentoId,
           contratoId: o.contratoId,
           osId: o.osId ?? null,
+          documento,
           pessoaId: o.pessoaId,
           ambiente,
           serie: c.serie,
@@ -439,6 +465,13 @@ export class NfseService {
         .returning();
       await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: o.valor, ambiente, avulsa: !o.lancamentoId && !o.osId, osId: o.osId ?? undefined });
       return { nota, cert };
+    }).catch((e) => {
+      if (e instanceof BadRequestException || e instanceof NotFoundException) {
+        const msg = (e.getResponse() as any)?.message ?? e.message;
+        const texto = `${PELO_ERP}${documento ? ` (${documento})` : ''}: ${Array.isArray(msg) ? msg.join('; ') : msg}`;
+        throw e instanceof NotFoundException ? new NotFoundException(texto) : new BadRequestException(texto);
+      }
+      throw e;
     });
     if ('jaExiste' in preparo) return preparo.jaExiste!;
     return this.transmitir(autor, preparo.nota, preparo.cert);
@@ -473,7 +506,7 @@ export class NfseService {
     // A DPS já tinha entrado (ex.: resposta perdida da primeira vez): busca a nota.
     if (/E0014|já existe|ja existe/i.test(mensagensDeErro(r))) return this.atualizar(autor, nota.id);
     if (r.status >= 500) return this.gravar(autor, nota, { erro: `O governo teve uma falha (${mensagensDeErro(r)}). Use "Atualizar" para tentar de novo.` });
-    return this.gravar(autor, nota, { status: 'ERRO', erro: comoResolver(mensagensDeErro(r)).slice(0, 2000) });
+    return this.gravar(autor, nota, { status: 'ERRO', erro: `${PELO_GOVERNO}: ${comoResolver(mensagensDeErro(r))}`.slice(0, 2000) });
   }
 
   private dadosEmitida(corpo: any): Partial<Nota> {

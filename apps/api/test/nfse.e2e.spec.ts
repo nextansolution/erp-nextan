@@ -214,7 +214,9 @@ describe('NFS-e Nacional', () => {
     sefin.respostas.push({ status: 400, corpo: { erros: [{ codigo: 'E0312', descricao: 'Código de tributação nacional inexistente' }] } });
     const r = await como(A).post(`/nfse/lancamentos/${l.id}`);
     expect(r.body.status).toBe('ERRO');
-    expect(r.body.erro).toBe('E0312 - Código de tributação nacional inexistente');
+    // Diz que o erro veio do governo e de qual documento é a nota.
+    expect(r.body.erro).toBe('Recusada pelo governo (Sefin Nacional): E0312 - Código de tributação nacional inexistente');
+    expect(r.body.documento).toMatch(/^Contrato · .+ · /);
     const de2 = await como(A).post(`/nfse/lancamentos/${l.id}`);
     expect(de2.body.status).toBe('EMITIDA');
     expect(sefin.ultimaDps()).toContain('<nDPS>3</nDPS>');
@@ -272,6 +274,7 @@ describe('NFS-e Nacional', () => {
     const r = await como(A).post(`/nfse/os/${os.id}`);
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ status: 'EMITIDA', osId: os.id, valor: '180.00', codigoTributacao: '140101', lancamentoId: null });
+    expect(r.body.documento).toMatch(new RegExp(`^OS ${os.numero} · `));
     expect(sefin.ultimaDps()).not.toContain('Memória');
     expect((await como(A).post(`/nfse/os/${os.id}`)).body.id).toBe(r.body.id);
     expect((await como(A).get(`/nfse/os/${os.id}`)).body.notaExistente).toMatchObject({ id: r.body.id, status: 'EMITIDA' });
@@ -290,6 +293,7 @@ describe('NFS-e Nacional', () => {
     const r = await como(A).post(`/nfse/os/${os.id}`);
     expect(r.status).toBe(400);
     expect(r.body.message).toMatch(/serviços/);
+    expect(r.body.message).toMatch(new RegExp(`^Barrada pelo ERP \\(OS ${os.numero} · `));
     expect((await como(B).get(`/nfse/os/${os.id}`)).status).toBe(404);
   });
 
