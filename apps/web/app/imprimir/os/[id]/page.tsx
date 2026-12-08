@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
-import { observacoesImpressas } from '@/components/ObservacoesExtras';
+import { blocosImpressos } from '@/components/CampoTexto';
 import { garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
@@ -26,8 +26,16 @@ export default function ImprimirOs() {
   const informatica = empresa.segmento === 'INFORMATICA';
   const fimGarantia = garantiaAte(os.garantiaDias, os.concluidaEm ?? os.previsao);
   const grupos = [
-    { titulo: 'Serviços', itens: os.itens.filter((i: any) => i.tipo !== 'PRODUTO'), total: os.totalServicos },
-    { titulo: 'Produtos e peças', itens: os.itens.filter((i: any) => i.tipo === 'PRODUTO'), total: os.totalProdutos },
+    {
+      titulo: 'Serviços',
+      itens: os.itens.filter((i: any) => i.tipo !== 'PRODUTO'),
+      total: os.totalServicos,
+    },
+    {
+      titulo: 'Produtos e peças',
+      itens: os.itens.filter((i: any) => i.tipo === 'PRODUTO'),
+      total: os.totalProdutos,
+    },
   ].filter((g) => g.itens.length);
 
   return (
@@ -74,26 +82,34 @@ export default function ImprimirOs() {
         </div>
       </section>
 
-      {os.equipamento && (
-        <section className="border-b py-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">Equipamentos</div>
-          <p className="mt-1 whitespace-pre-wrap">{os.equipamento}</p>
-        </section>
-      )}
-
-      <section className="border-b py-4">
-        <div className="text-xs font-semibold uppercase text-slate-500">{informatica ? 'Problema relatado' : 'Solicitação'}</div>
-        <p className="mt-1 whitespace-pre-wrap">{os.solicitacao}</p>
-      </section>
-      <section className="border-b py-4">
-        <div className="text-xs font-semibold uppercase text-slate-500">{informatica ? 'Laudo técnico' : 'Serviço realizado'}</div>
-        <p className="mt-1 min-h-12 whitespace-pre-wrap">{os.solucao || ' '}</p>
-      </section>
-
-      {observacoesImpressas(empresa.camposObservacao, os.observacoesExtras, 'emOs').map((o) => (
-        <section key={o.rotulo} className="border-t py-3">
-          <div className="text-xs font-semibold uppercase text-slate-500">{o.rotulo}</div>
-          <p className="mt-1 whitespace-pre-wrap">{o.texto}</p>
+      {blocosImpressos(
+        [
+          { id: 'equipamento', rotulo: 'Equipamentos', texto: os.equipamento },
+          {
+            id: 'solicitacao',
+            rotulo: informatica ? 'Problema relatado' : 'Solicitação',
+            texto: os.solicitacao,
+            sempre: true,
+          },
+          {
+            id: 'solucao',
+            rotulo: informatica ? 'Laudo técnico' : 'Serviço realizado',
+            texto: os.solucao,
+            sempre: true,
+          },
+          ...(empresa.camposObservacao ?? [])
+            .filter((c: any) => c.emOs && c.imprimir)
+            .map((c: any) => ({
+              id: c.id,
+              rotulo: c.rotulo,
+              texto: os.observacoesExtras?.[c.id],
+            })),
+        ],
+        empresa.ordemCamposOs,
+      ).map((b) => (
+        <section key={b.id} className="border-b py-4">
+          <div className="text-xs font-semibold uppercase text-slate-500">{b.rotulo}</div>
+          <p className="mt-1 min-h-6 whitespace-pre-wrap">{b.texto || ' '}</p>
         </section>
       ))}
 
@@ -145,7 +161,8 @@ export default function ImprimirOs() {
             <div>
               <div className="text-xs font-semibold uppercase text-slate-500">Garantia</div>
               <div>
-                {os.garantiaDias} dias{fimGarantia ? ` (até ${fimGarantia})` : ', a contar da entrega'}
+                {os.garantiaDias} dias
+                {fimGarantia ? ` (até ${fimGarantia})` : ', a contar da entrega'}
               </div>
             </div>
           )}

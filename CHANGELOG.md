@@ -8,6 +8,8 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Arrastar para mudar a ordem.** Na OS (Equipamentos, Problema relatado, Laudo técnico e as observações criadas pela empresa) e no pedido (observações), o administrador muda a ordem dos campos arrastando pela alça ⋮⋮, com o dedo no celular ou com o mouse. A ordem vale para todas as OS e pedidos da empresa e também para a impressão. Em Configurações > Observações a ordem também é mudada arrastando.
+
 - **Menu Configurações.** Dados da empresa, Observações, E-mail da empresa, Integrações e Usuários agora ficam juntos no grupo Configurações do menu. Contas bancárias continua no Financeiro.
 - **Tela Integrações.** Mostra num lugar só os serviços de fora que o ERP usa e se estão ligados: bancos de cobrança (Cora, C6), e-mail da empresa, assistente Claude, consulta de CNPJ/CEP, e os que vêm depois (WhatsApp e nota fiscal) como "em breve".
 - **Observações que a empresa cria.** Em Configurações > Observações, o administrador cria os campos de observação que quiser (ex.: Senha do equipamento, Acessórios deixados, Local de entrega), escolhe se aparecem na OS, no pedido ou nos dois, a ordem, e se saem na impressão ou ficam só para a equipe. Na OS e no pedido cada campo aparece só com o nome que você deu, sem título "Observações" em cima.

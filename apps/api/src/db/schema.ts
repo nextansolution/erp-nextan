@@ -62,6 +62,9 @@ export const empresas = pgTable('empresas', {
   garantiaPadraoDias: integer('garantia_padrao_dias'),
   /** Observações que a própria empresa cria (ex.: "Senha do equipamento") e que aparecem na OS e/ou no pedido. */
   camposObservacao: jsonb('campos_observacao').$type<CampoObservacao[]>().notNull().default([]),
+  /** Ordem dos campos de texto da OS (equipamento, problema, laudo e observações), arrastada na tela. */
+  ordemCamposOs: jsonb('ordem_campos_os').$type<string[]>().notNull().default([]),
+  ordemCamposPedido: jsonb('ordem_campos_pedido').$type<string[]>().notNull().default([]),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),

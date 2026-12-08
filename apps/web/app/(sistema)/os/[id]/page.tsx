@@ -5,32 +5,22 @@ import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { EscolherCliente } from '@/components/EscolherCliente';
 import { FotosOs } from '@/components/FotosOs';
-import { ObservacoesExtras } from '@/components/ObservacoesExtras';
+import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
+import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { CampoObservacao, CONDICOES_PAGAMENTO, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-const CLASSE_TEXTO = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 disabled:bg-slate-50';
 const paraLinha = (i: any): ItemLinha => ({
   itemId: i.itemId,
   tipo: i.tipo,
   descricao: i.descricao,
   quantidade: Number(i.quantidade).toLocaleString('pt-BR'),
-  valorUnitario: Number(i.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+  valorUnitario: Number(i.valorUnitario).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+  }),
 });
-
-/** Caixa de texto de várias linhas com o mesmo visual dos campos. */
-function Texto({ rotulo, valor, aoMudar, erro, dica, linhas = 4, ...p }: { rotulo: string; valor: string; aoMudar: (v: string) => void; erro?: string; dica?: string; linhas?: number; required?: boolean; disabled?: boolean; className?: string; placeholder?: string }) {
-  return (
-    <label className={`block text-sm ${p.className ?? ''}`}>
-      <span className="mb-1 block font-medium text-slate-700">{rotulo}</span>
-      <textarea rows={linhas} required={p.required} disabled={p.disabled} placeholder={p.placeholder} value={valor} onChange={(e) => aoMudar(e.target.value)} className={CLASSE_TEXTO} />
-      {dica && <span className="mt-1 block text-xs text-slate-500">{dica}</span>}
-      {erro && <span className="mt-1 block text-xs text-red-600">{erro}</span>}
-    </label>
-  );
-}
 
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
 
@@ -89,7 +79,10 @@ export default function FormOs() {
   const [contas, setContas] = useState<any[]>([]);
   const [fat, setFat] = useState<any>(null);
   const [confirmarStatus, setConfirmarStatus] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
+  const [aviso, setAviso] = useState<{
+    tipo: 'erro' | 'ok';
+    texto: string;
+  } | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
@@ -108,7 +101,9 @@ export default function FormOs() {
       garantiaDias: o.garantiaDias ?? '',
       equipamento: o.equipamento ?? '',
       observacoesExtras: o.observacoesExtras ?? {},
-      desconto: Number(o.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+      desconto: Number(o.desconto).toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+      }),
       observacoes: o.observacoes ?? '',
     });
     setServicos(o.itens.filter((i: any) => i.tipo !== 'PRODUTO').map(paraLinha));
@@ -125,7 +120,14 @@ export default function FormOs() {
       return e;
     });
     if (!novo) api(`/ordens-servico/${id}`).then(aplicar);
-    else pEmpresa.then((e) => setF((x: any) => ({ ...x, tecnicoId: lerSessao()?.usuario.id ?? '', garantiaDias: e.garantiaPadraoDias ?? '' })));
+    else
+      pEmpresa.then((e) =>
+        setF((x: any) => ({
+          ...x,
+          tecnicoId: lerSessao()?.usuario.id ?? '',
+          garantiaDias: e.garantiaPadraoDias ?? '',
+        })),
+      );
   }, [id, novo]);
 
   useEffect(() => {
@@ -136,6 +138,71 @@ export default function FormOs() {
   const travado = !!os && ['FATURADA', 'CANCELADA'].includes(os.status);
   const informatica = empresa?.segmento === 'INFORMATICA';
   const camposObs: CampoObservacao[] = (empresa?.camposObservacao ?? []).filter((c: CampoObservacao) => c.emOs);
+  const admin = perfil === 'ADMIN';
+  // Campos de texto da OS, na ordem que a empresa arrastou.
+  const camposTexto = ordenarCampos(
+    [
+      ...(informatica
+        ? [
+            {
+              id: 'equipamento',
+              rotulo: 'Equipamentos',
+              placeholder: 'Ex.: Notebook Dell Inspiron 15, nº de série 7HX2KQ3, com carregador',
+              linhas: 3,
+              valor: f.equipamento,
+              aoMudar: (v: string) => set('equipamento', v),
+            },
+          ]
+        : []),
+      {
+        id: 'solicitacao',
+        rotulo: informatica ? 'Problema relatado' : 'Solicitação do cliente',
+        placeholder: informatica ? 'O que o cliente disse que está acontecendo' : 'O que o cliente pediu',
+        linhas: 4,
+        valor: f.solicitacao,
+        aoMudar: (v: string) => set('solicitacao', v),
+      },
+      {
+        id: 'solucao',
+        rotulo: informatica ? 'Laudo técnico' : 'Serviço realizado',
+        placeholder: informatica ? 'O que o técnico encontrou e o que foi feito' : 'O que foi feito',
+        linhas: 4,
+        valor: f.solucao,
+        aoMudar: (v: string) => set('solucao', v),
+      },
+      ...camposObs.map((c) => ({
+        id: c.id,
+        rotulo: c.rotulo,
+        placeholder: undefined,
+        linhas: 2,
+        soEquipe: !c.imprimir,
+        valor: f.observacoesExtras[c.id] ?? '',
+        aoMudar: (v: string) => set('observacoesExtras', { ...f.observacoesExtras, [c.id]: v }),
+      })),
+    ] as {
+      id: string;
+      rotulo: string;
+      placeholder?: string;
+      linhas: number;
+      soEquipe?: boolean;
+      valor: string;
+      aoMudar: (v: string) => void;
+    }[],
+    empresa?.ordemCamposOs,
+  );
+  /** Guarda a nova ordem para a empresa toda (só o administrador arrasta). */
+  async function salvarOrdem(novos: { id: string }[]) {
+    const ordemCamposOs = novos.map((c) => c.id);
+    setEmpresa((e: any) => ({ ...e, ordemCamposOs }));
+    try {
+      await api('/empresa', { metodo: 'PATCH', corpo: { ordemCamposOs } });
+    } catch (e: any) {
+      setAviso({
+        tipo: 'erro',
+        texto: `Não deu para salvar a ordem: ${e.message}`,
+      });
+    }
+  }
   const totalServicos = totalItens(servicos);
   const totalProdutos = totalItens(produtos);
   const total = totalServicos + totalProdutos - num(f.desconto);
@@ -165,7 +232,10 @@ export default function FormOs() {
         itens: [...servicos.map((i) => ({ ...i, tipo: 'SERVICO' })), ...produtos.map((i) => ({ ...i, tipo: 'PRODUTO' }))].filter((i) => i.descricao.trim()),
       };
       if (novo) {
-        const o = await api('/ordens-servico', { metodo: 'POST', corpo: { ...corpo, clienteId: f.clienteId } });
+        const o = await api('/ordens-servico', {
+          metodo: 'POST',
+          corpo: { ...corpo, clienteId: f.clienteId },
+        });
         router.replace(`/os/${o.id}`);
       } else {
         aplicar(await api(`/ordens-servico/${id}`, { metodo: 'PATCH', corpo }));
@@ -183,9 +253,17 @@ export default function FormOs() {
     setAviso(null);
     setOcupado(true);
     try {
-      aplicar(await api(`/ordens-servico/${id}/status`, { metodo: 'POST', corpo: { status } }));
+      aplicar(
+        await api(`/ordens-servico/${id}/status`, {
+          metodo: 'POST',
+          corpo: { status },
+        }),
+      );
       setConfirmarStatus(null);
-      setAviso({ tipo: 'ok', texto: `OS ${STATUS_OS[status].rotulo.toLowerCase()}.` });
+      setAviso({
+        tipo: 'ok',
+        texto: `OS ${STATUS_OS[status].rotulo.toLowerCase()}.`,
+      });
     } catch (e: any) {
       setAviso({ tipo: 'erro', texto: e.message });
     } finally {
@@ -197,7 +275,10 @@ export default function FormOs() {
     setAviso(null);
     setOcupado(true);
     try {
-      const r = await api(`/ordens-servico/${id}/faturar`, { metodo: 'POST', corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null } });
+      const r = await api(`/ordens-servico/${id}/faturar`, {
+        metodo: 'POST',
+        corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null },
+      });
       aplicar(r);
       setFat(null);
       const erros = r.cobrancas.filter((c: any) => c.status !== 'EMITIDA').length;
@@ -254,7 +335,17 @@ export default function FormOs() {
               </>
             )}
             {financeiro && os.status === 'CONCLUIDA' && !fat && (
-              <Botao type="button" onClick={() => setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true })}>
+              <Botao
+                type="button"
+                onClick={() =>
+                  setFat({
+                    vencimento: hoje(),
+                    parcelas: 1,
+                    contaBancariaId: '',
+                    emitirCobranca: true,
+                  })
+                }
+              >
                 Faturar {formatarMoeda(os.total)}
               </Botao>
             )}
@@ -264,7 +355,9 @@ export default function FormOs() {
 
       {fat && (
         <section className="space-y-4 rounded-xl border border-marca/30 bg-marca-clara p-6">
-          <h2 className="font-medium">Faturar OS {os.numero}: {formatarMoeda(os.total)}</h2>
+          <h2 className="font-medium">
+            Faturar OS {os.numero}: {formatarMoeda(os.total)}
+          </h2>
           <div className="grid gap-4 md:grid-cols-4">
             <Campo rotulo="1º vencimento" type="date" value={fat.vencimento} onChange={(e) => setFat({ ...fat, vencimento: e.target.value })} />
             <Campo rotulo="Parcelas" type="number" min={1} max={24} value={fat.parcelas} onChange={(e) => setFat({ ...fat, parcelas: Number(e.target.value) })} />
@@ -328,40 +421,24 @@ export default function FormOs() {
         </Selecao>
       </section>
 
-      {informatica && (
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          <Texto
-            rotulo="Equipamentos"
-            placeholder="Ex.: Notebook Dell Inspiron 15, nº de série 7HX2KQ3, com carregador"
-            linhas={3}
-            disabled={travado}
-            valor={f.equipamento}
-            aoMudar={(v) => set('equipamento', v)}
-            erro={campos.equipamento}
-          />
-        </section>
-      )}
-
-      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-2">
-        <Texto
-          rotulo={informatica ? 'Problema relatado' : 'Solicitação do cliente'}
-          placeholder={informatica ? 'O que o cliente disse que está acontecendo' : 'O que o cliente pediu'}
-          required
-          disabled={travado}
-          valor={f.solicitacao}
-          aoMudar={(v) => set('solicitacao', v)}
-          erro={campos.solicitacao}
-        />
-        <Texto
-          rotulo={informatica ? 'Laudo técnico' : 'Serviço realizado'}
-          placeholder={informatica ? 'O que o técnico encontrou e o que foi feito' : 'O que foi feito'}
-          disabled={travado}
-          valor={f.solucao}
-          aoMudar={(v) => set('solucao', v)}
-        />
-      </section>
-
-      <ObservacoesExtras campos={camposObs} valores={f.observacoesExtras} aoMudar={(v) => set('observacoesExtras', v)} travado={travado} />
+      <ListaArrastavel className="space-y-4 md:space-y-6" itens={camposTexto} chave={(c) => c.id} habilitado={admin} aoMudar={salvarOrdem}>
+        {(c, alca) => (
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <CampoTexto
+              rotulo={c.rotulo}
+              placeholder={c.placeholder}
+              linhas={c.linhas}
+              required={c.id === 'solicitacao'}
+              disabled={travado}
+              selo={c.soEquipe ? SELO_EQUIPE : undefined}
+              alca={alca}
+              valor={c.valor}
+              aoMudar={c.aoMudar}
+              erro={campos[c.id]}
+            />
+          </section>
+        )}
+      </ListaArrastavel>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="mb-3 font-medium">Serviços</h2>
@@ -400,18 +477,25 @@ export default function FormOs() {
           </datalist>
         </div>
         <div>
-          <Campo rotulo="Garantia (dias)" type="number" min={0} max={3650} inputMode="numeric" placeholder="Ex.: 90" disabled={travado} value={f.garantiaDias} onChange={(e) => set('garantiaDias', e.target.value)} erro={campos.garantiaDias} />
+          <Campo
+            rotulo="Garantia (dias)"
+            type="number"
+            min={0}
+            max={3650}
+            inputMode="numeric"
+            placeholder="Ex.: 90"
+            disabled={travado}
+            value={f.garantiaDias}
+            onChange={(e) => set('garantiaDias', e.target.value)}
+            erro={campos.garantiaDias}
+          />
           <p className="mt-1 text-xs text-slate-500">{fimGarantia ? `Garantia até ${fimGarantia} (contando da entrega).` : 'Conta a partir da entrega.'}</p>
         </div>
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="mb-3 font-medium">Fotos</h2>
-        {novo ? (
-          <p className="text-sm text-slate-500">Salve a OS para anexar fotos.</p>
-        ) : (
-          os && <FotosOs osId={id} anexos={os.anexos ?? []} podeAlterar={pode} aoMudar={recarregar} />
-        )}
+        {novo ? <p className="text-sm text-slate-500">Salve a OS para anexar fotos.</p> : os && <FotosOs osId={id} anexos={os.anexos ?? []} podeAlterar={pode} aoMudar={recarregar} />}
       </section>
 
       {!novo && os?.faturamento?.length > 0 && (
@@ -435,14 +519,7 @@ export default function FormOs() {
       )}
 
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-6">
-        <Texto
-          rotulo="Observação interna"
-          dica="Só a equipe vê. Não aparece na impressão nem para o cliente."
-          linhas={3}
-          disabled={travado}
-          valor={f.observacoes}
-          aoMudar={(v) => set('observacoes', v)}
-        />
+        <CampoTexto rotulo="Observação interna" dica="Só a equipe vê. Não aparece na impressão nem para o cliente." linhas={3} disabled={travado} valor={f.observacoes} aoMudar={(v) => set('observacoes', v)} />
       </section>
     </form>
   );
