@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { observacoesExtrasSchema } from '../common/observacoes';
 import { decimal } from '../contratos/contratos.schemas';
+import { camposPagamento } from '../pagamento/pagamento';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
 const texto = (max: number) =>
@@ -32,6 +33,7 @@ const campos = {
   /** Data de entrega combinada. */
   previsao: dataIso.nullable().optional(),
   condicaoPagamento: texto(200),
+  ...camposPagamento,
   garantiaDias: z.number().int('Garantia em dias inteiros').min(0, 'Garantia não pode ser negativa').max(3650, 'Garantia de até 10 anos').nullable().optional(),
   equipamento: texto(2000),
   observacoesExtras: observacoesExtrasSchema.optional(),
@@ -65,13 +67,23 @@ export type StatusOs = (typeof STATUS_OS)[number];
 
 export const mudarStatusSchema = z.object({ status: z.enum(['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'CANCELADA']) });
 
-export const faturarSchema = z.object({
-  vencimento: dataIso,
+export const faturarSchema = z
+  .object({
+  /** Jeito simples: 1º vencimento + N parcelas mensais. */
+  vencimento: dataIso.optional(),
   parcelas: z.coerce.number().int().min(1).max(24).default(1),
+  /** Ou as datas de cada parcela (do meio de pagamento ou escolhidas no calendário). */
+  vencimentos: z
+    .array(dataIso)
+    .min(1)
+    .max(60, 'Até 60 parcelas')
+    .transform((l) => [...l].sort())
+    .optional(),
   contaBancariaId: z.uuid().nullable().optional(),
   /** Já emite o boleto/Pix no banco escolhido. */
   emitirCobranca: z.boolean().default(false),
-});
+})
+  .refine((d) => d.vencimento || d.vencimentos?.length, { message: 'Informe o vencimento', path: ['vencimento'] });
 export type Faturar = z.infer<typeof faturarSchema>;
 
 export const filtroOsSchema = z.object({

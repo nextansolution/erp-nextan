@@ -195,6 +195,27 @@ export const contasBancarias = pgTable(
   (t) => [uniqueIndex('contas_bancarias_padrao_uq').on(t.empresaId).where(sql`${t.padrao} and ${t.ativo}`)],
 );
 
+/**
+ * Meios de pagamento que a empresa configura (ex.: "7/14/21 no boleto"): forma e prazos
+ * em dias, contados da data do faturamento. Na OS/pedido, escolher um gera as parcelas.
+ */
+export const meiosPagamento = pgTable(
+  'meios_pagamento',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    nome: varchar('nome', { length: 100 }).notNull(),
+    /** PIX, BOLETO, CARTAO_CREDITO, CARTAO_DEBITO, DINHEIRO, TRANSFERENCIA, OUTRO. */
+    forma: varchar('forma', { length: 20 }).notNull().default('BOLETO'),
+    /** Prazo de cada parcela em dias (0 = no dia, entrada). Ex.: [7, 14, 21]. */
+    dias: jsonb('dias').$type<number[]>().notNull().default([0]),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [index('meios_pagamento_empresa_idx').on(t.empresaId)],
+);
+
 export const contratos = pgTable(
   'contratos',
   {
@@ -484,6 +505,9 @@ export const ordensServico = pgTable(
     /** Data de entrega combinada com o cliente. */
     previsao: date('previsao'),
     condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
+    /** Meio de pagamento configurado; sem ele, as datas escolhidas no calendário (vencimentos). */
+    meioPagamentoId: uuid('meio_pagamento_id').references(() => meiosPagamento.id),
+    vencimentos: jsonb('vencimentos').$type<string[]>(),
     garantiaDias: integer('garantia_dias'),
     /** Equipamentos deixados pelo cliente (empresas de informática), em texto livre. */
     equipamento: text('equipamento'),
@@ -556,6 +580,9 @@ export const pedidos = pgTable(
     previsaoEntrega: date('previsao_entrega'),
     /** Texto livre combinado com o cliente, ex.: "30/60/90 no boleto". */
     condicaoPagamento: varchar('condicao_pagamento', { length: 200 }),
+    /** Meio de pagamento configurado; sem ele, as datas escolhidas no calendário (vencimentos). */
+    meioPagamentoId: uuid('meio_pagamento_id').references(() => meiosPagamento.id),
+    vencimentos: jsonb('vencimentos').$type<string[]>(),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     frete: numeric('frete', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoesExtras: jsonb('observacoes_extras').$type<Record<string, string>>().notNull().default({}),

@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { and, asc, count, desc, eq, ilike, inArray, or, SQL, sql } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
-import { dividir, somarMeses } from '../common/datas';
+import { dividir } from '../common/datas';
+import { datasFaturamento, validarMeio } from '../pagamento/pagamento';
 import { DbService, Tx } from '../db/db.service';
 import { auditoria, contasBancarias, itens, lancamentos, pedidoItens, pedidos, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
@@ -154,9 +155,10 @@ export class PedidosService {
         const [c] = await tx.select({ id: contasBancarias.id }).from(contasBancarias).where(eq(contasBancarias.id, d.contaBancariaId));
         if (!c) throw new BadRequestException('Conta bancária não encontrada');
       }
-      const valores = dividir(p.total, d.parcelas);
+      const datas = datasFaturamento(d);
+      const valores = dividir(p.total, datas.length);
       const ids: string[] = [];
-      for (let i = 0; i < d.parcelas; i++) {
+      for (let i = 0; i < datas.length; i++) {
         const [l] = await tx
           .insert(lancamentos)
           .values({
@@ -165,20 +167,20 @@ export class PedidosService {
             origem: 'PEDIDO',
             origemId: id,
             pessoaId: p.clienteId,
-            descricao: `Pedido ${p.numero}${d.parcelas > 1 ? ` (${i + 1}/${d.parcelas})` : ''}`,
+            descricao: `Pedido ${p.numero}${datas.length > 1 ? ` (${i + 1}/${datas.length})` : ''}`,
             valor: valores[i],
-            vencimento: somarMeses(d.vencimento, i),
+            vencimento: datas[i],
             categoria: 'Vendas',
             contaBancariaId: d.contaBancariaId ?? null,
-            parcela: d.parcelas > 1 ? i + 1 : null,
-            totalParcelas: d.parcelas > 1 ? d.parcelas : null,
+            parcela: datas.length > 1 ? i + 1 : null,
+            totalParcelas: datas.length > 1 ? datas.length : null,
           })
           .returning();
         await this.auditoria.registrar(tx, u, 'CRIAR', 'lancamento', l.id, null, l);
         ids.push(l.id);
       }
       await tx.update(pedidos).set({ status: 'FATURADO', atualizadoEm: new Date() }).where(eq(pedidos.id, id));
-      await this.auditoria.registrar(tx, u, 'ALTERAR', 'pedido', id, { status: 'APROVADO' }, { status: 'FATURADO', total: p.total, parcelas: d.parcelas });
+      await this.auditoria.registrar(tx, u, 'ALTERAR', 'pedido', id, { status: 'APROVADO' }, { status: 'FATURADO', total: p.total, parcelas: datas.length });
       return ids;
     });
     // A emissão fala com o banco: fica fora da transação.
@@ -188,6 +190,8 @@ export class PedidosService {
   }
 
   private async validar(tx: Tx, u: UsuarioLogado, clienteId: string, d: Partial<CriarPedido>) {
+    // Meio de pagamento escolhido: as datas saem dele (as do calendário deixam de valer).
+    if (await validarMeio(tx, d.meioPagamentoId)) d.vencimentos = null;
     const [c] = await tx.select({ id: pessoas.id, ehCliente: pessoas.ehCliente }).from(pessoas).where(eq(pessoas.id, clienteId));
     if (!c || !c.ehCliente) throw new BadRequestException('Cliente não encontrado');
     if (d.vendedorId) {

@@ -34,6 +34,7 @@ class SaudeController {
   }
 }
 import { OsController } from './os/os.controller';
+import { MeiosPagamentoController } from './pagamento/meios-pagamento.controller';
 import { OsService } from './os/os.service';
 import { PedidosController } from './pedidos/pedidos.controller';
 import { PedidosService } from './pedidos/pedidos.service';
@@ -63,7 +64,7 @@ import { AssistenteService, CLIENTE_ANTHROPIC } from './assistente/assistente.se
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,

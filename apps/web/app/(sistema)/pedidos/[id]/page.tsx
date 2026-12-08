@@ -3,6 +3,8 @@
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
+import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
+import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
@@ -33,6 +35,8 @@ export default function FormPedido() {
     validade: daquiA(15),
     previsaoEntrega: '',
     condicaoPagamento: '',
+    meioPagamentoId: '',
+    vencimentos: null as string[] | null,
     desconto: '0,00',
     frete: '0,00',
     observacoes: '',
@@ -47,6 +51,12 @@ export default function FormPedido() {
   const [camposObs, setCamposObs] = useState<CampoObservacao[]>([]);
   const [ordemCampos, setOrdemCampos] = useState<string[]>([]);
   const [fat, setFat] = useState<any>(null);
+  const [meios, setMeios] = useState<MeioPagamento[]>([]);
+  /** Datas que o faturamento sugere: as do meio (contando de hoje), as do calendário ou hoje. */
+  const datasSugeridas = (o: any, lista = meios): string[] => {
+    const m = lista.find((x) => x.id === o.meioPagamentoId);
+    return m ? datasDoMeio(m.dias) : o.vencimentos?.length ? o.vencimentos : [hoje()];
+  };
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
   const [aviso, setAviso] = useState<{
     tipo: 'erro' | 'ok';
@@ -63,6 +73,8 @@ export default function FormPedido() {
       validade: p.validade ?? '',
       previsaoEntrega: p.previsaoEntrega ?? '',
       condicaoPagamento: p.condicaoPagamento ?? '',
+      meioPagamentoId: p.meioPagamentoId ?? '',
+      vencimentos: p.vencimentos ?? null,
       desconto: moedaBr(p.desconto),
       frete: moedaBr(p.frete),
       observacoes: p.observacoes ?? '',
@@ -82,6 +94,7 @@ export default function FormPedido() {
     api('/pedidos/vendedores').then(setVendedores);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+    api('/meios-pagamento').then(setMeios);
     api('/empresa').then((e) => {
       setCamposObs((e.camposObservacao ?? []).filter((c: CampoObservacao) => c.emPedido));
       setOrdemCampos(e.ordemCamposPedido ?? []);
@@ -138,6 +151,8 @@ export default function FormPedido() {
         validade: f.validade || null,
         previsaoEntrega: f.previsaoEntrega || null,
         condicaoPagamento: f.condicaoPagamento,
+        meioPagamentoId: f.meioPagamentoId || null,
+        vencimentos: f.meioPagamentoId ? null : f.vencimentos,
         desconto: f.desconto || '0',
         frete: f.frete || '0',
         observacoes: f.observacoes,
@@ -252,8 +267,7 @@ export default function FormPedido() {
                 type="button"
                 onClick={() =>
                   setFat({
-                    vencimento: hoje(),
-                    parcelas: 1,
+                    vencimentos: datasSugeridas(pedido),
                     contaBancariaId: '',
                     emitirCobranca: true,
                   })
@@ -287,9 +301,8 @@ export default function FormPedido() {
           <h2 className="font-medium">
             Faturar pedido {pedido.numero}: {formatarMoeda(pedido.total)}
           </h2>
+          <EditorDatas datas={fat.vencimentos} total={Number(pedido.total)} aoMudar={(d) => setFat({ ...fat, vencimentos: d })} />
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Campo rotulo="1º vencimento" type="date" value={fat.vencimento} onChange={(e) => setFat({ ...fat, vencimento: e.target.value })} />
-            <Campo rotulo="Parcelas" type="number" inputMode="numeric" min={1} max={24} value={fat.parcelas} onChange={(e) => setFat({ ...fat, parcelas: Number(e.target.value) })} />
             <Selecao rotulo="Banco de cobrança" className="col-span-2 md:col-span-1" value={fat.contaBancariaId} onChange={(e) => setFat({ ...fat, contaBancariaId: e.target.value })}>
               <option value="">Padrão (do cliente ou da empresa)</option>
               {contas.map((c) => (
@@ -345,14 +358,18 @@ export default function FormPedido() {
         </Selecao>
         <Campo rotulo="Válido até" type="date" disabled={travado} value={f.validade} onChange={(e) => set('validade', e.target.value)} />
         <Campo rotulo="Previsão de entrega" type="date" disabled={travado} value={f.previsaoEntrega} onChange={(e) => set('previsaoEntrega', e.target.value)} />
-        <Campo
-          rotulo="Condição de pagamento"
-          className="col-span-2"
-          placeholder="Ex.: à vista no Pix, ou 3x no boleto"
-          disabled={travado}
-          value={f.condicaoPagamento}
-          onChange={(e) => set('condicaoPagamento', e.target.value)}
-        />
+        <div className="col-span-2">
+          <EscolherPagamento
+            meios={meios}
+            meioId={f.meioPagamentoId}
+            vencimentos={f.vencimentos}
+            texto={f.condicaoPagamento}
+            total={total}
+            travado={travado}
+            admin={perfil === 'ADMIN'}
+            aoMudar={(v) => setF({ ...f, ...v })}
+          />
+        </div>
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">

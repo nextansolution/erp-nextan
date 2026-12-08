@@ -32,6 +32,7 @@ import {
   Wallet,
   Wrench,
   X,
+  CreditCard,
 } from 'lucide-react';
 import { CSSProperties, useEffect, useState } from 'react';
 import { AvisosMensagens } from '@/components/AvisosMensagens';
@@ -39,7 +40,8 @@ import { Logo } from '@/components/Logo';
 import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
 
-type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean };
+/** secao: subtítulo dentro do grupo (ex.: Configurações > Financeiro). */
+type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean; secao?: string };
 type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
 
 const MENU: (Item | Grupo)[] = [
@@ -79,6 +81,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
       { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
+      { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro' },
     ],
   },
 ];
@@ -187,7 +190,14 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                 {/* Menu recolhido: o grupo vira uma linha divisória e os ícones aparecem sempre. */}
                 {recolhido && <div className="mx-3 mb-1 hidden border-t border-slate-200 md:block" />}
                 <div className={`space-y-1 ${aberto ? '' : recolhido ? 'hidden md:block' : 'hidden'} ${recolhido ? 'md:ml-0 md:border-0 md:pl-0' : ''} ml-5 border-l border-slate-200 pl-2`}>
-                  {itens.map(link)}
+                  {itens.map((it, k) => (
+                    <div key={it.href}>
+                      {it.secao && it.secao !== itens[k - 1]?.secao && (
+                        <p className={`px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400 ${recolhido ? 'md:hidden' : ''}`}>{it.secao}</p>
+                      )}
+                      {link(it)}
+                    </div>
+                  ))}
                 </div>
               </div>
             );

@@ -320,4 +320,48 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect((await como(A).post(`/ordens-servico/${nova.id}/desagrupar`)).status).toBe(200);
     expect((await como(A).get(`/ordens-servico/${a.id}`)).body.status).toBe('CONCLUIDA');
   });
+
+  it('meios de pagamento: a empresa configura prazos; a OS usa o meio ou datas do calendário e o faturamento segue as datas', async () => {
+    const m = await como(A).post('/meios-pagamento', { nome: '7/14/21 no boleto', forma: 'BOLETO', dias: [21, 7, 14] });
+    expect(m.status).toBe(201);
+    expect(m.body.dias).toEqual([7, 14, 21]);
+    expect((await como(A).post('/meios-pagamento', { nome: 'Repetido', forma: 'PIX', dias: [7, 7] })).status).toBe(400);
+    expect((await como(tokenTecnico).post('/meios-pagamento', { nome: 'Técnico', forma: 'PIX', dias: [0] })).status).toBe(403);
+    expect((await como(tokenTecnico).get('/meios-pagamento')).body.map((x: any) => x.id)).toContain(m.body.id);
+    expect((await como(B).get('/meios-pagamento')).body).toHaveLength(0);
+    expect((await como(B).patch(`/meios-pagamento/${m.body.id}`, { ativo: false })).status).toBe(404);
+
+    // OS com o meio: guarda o meio e ignora datas soltas.
+    const os = (await como(A).post('/ordens-servico', {
+      clienteId: cliente,
+      solicitacao: 'Instalar rede',
+      meioPagamentoId: m.body.id,
+      vencimentos: ['2027-01-01'],
+      itens: [{ descricao: 'Instalação', valorUnitario: '100,00' }],
+    })).body;
+    expect(os).toMatchObject({ meioPagamentoId: m.body.id, vencimentos: null });
+    // Meio de outra empresa não vale.
+    const mB = (await como(B).post('/meios-pagamento', { nome: 'Da outra', forma: 'PIX', dias: [0] })).body;
+    expect((await como(A).patch(`/ordens-servico/${os.id}`, { meioPagamentoId: mB.id })).status).toBe(400);
+
+    // Sem meio: datas escolhidas no calendário, guardadas em ordem.
+    const os2 = (await como(A).patch(`/ordens-servico/${os.id}`, { meioPagamentoId: null, vencimentos: ['2027-01-20', '2027-01-05', '2027-01-12'] })).body;
+    expect(os2.vencimentos).toEqual(['2027-01-05', '2027-01-12', '2027-01-20']);
+
+    // Faturamento com as datas: 3 parcelas nas datas certas, valor dividido.
+    await como(A).post(`/ordens-servico/${os.id}/status`, { status: 'CONCLUIDA' });
+    const f = await como(A).post(`/ordens-servico/${os.id}/faturar`, { vencimentos: os2.vencimentos });
+    expect(f.status).toBe(201);
+    expect(f.body.faturamento.map((l: any) => [l.vencimento, l.valor])).toEqual([
+      ['2027-01-05', '33.34'],
+      ['2027-01-12', '33.33'],
+      ['2027-01-20', '33.33'],
+    ]);
+    expect((await como(A).post(`/ordens-servico/${os.id}/faturar`, {})).status).toBe(400);
+
+    // Inativado: some das escolhas novas.
+    expect((await como(A).patch(`/meios-pagamento/${m.body.id}`, { ativo: false })).body.ativo).toBe(false);
+    const os3 = (await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Outra', meioPagamentoId: m.body.id }));
+    expect(os3.body.message).toMatch(/inativo/);
+  });
 });

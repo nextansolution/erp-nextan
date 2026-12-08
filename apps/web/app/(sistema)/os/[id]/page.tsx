@@ -5,12 +5,14 @@ import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { EscolherCliente } from '@/components/EscolherCliente';
+import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
+import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { FotosOs } from '@/components/FotosOs';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
-import { CampoObservacao, CONDICOES_PAGAMENTO, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
+import { CampoObservacao, garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const paraLinha = (i: any): ItemLinha => ({
@@ -64,6 +66,8 @@ export default function FormOs() {
     tecnicoId: '',
     previsao: '',
     condicaoPagamento: '',
+    meioPagamentoId: '',
+    vencimentos: null as string[] | null,
     garantiaDias: '',
     equipamento: '',
     observacoesExtras: {},
@@ -79,6 +83,12 @@ export default function FormOs() {
   const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
   const [fat, setFat] = useState<any>(null);
+  const [meios, setMeios] = useState<MeioPagamento[]>([]);
+  /** Datas que o faturamento sugere: as do meio (contando de hoje), as do calendário ou hoje. */
+  const datasSugeridas = (o: any, lista = meios): string[] => {
+    const m = lista.find((x) => x.id === o.meioPagamentoId);
+    return m ? datasDoMeio(m.dias) : o.vencimentos?.length ? o.vencimentos : [hoje()];
+  };
   const [confirmarStatus, setConfirmarStatus] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{
     tipo: 'erro' | 'ok';
@@ -102,6 +112,8 @@ export default function FormOs() {
       tecnicoId: o.tecnicoId ?? '',
       previsao: o.previsao ?? '',
       condicaoPagamento: o.condicaoPagamento ?? '',
+      meioPagamentoId: o.meioPagamentoId ?? '',
+      vencimentos: o.vencimentos ?? null,
       garantiaDias: o.garantiaDias ?? '',
       equipamento: o.equipamento ?? '',
       observacoesExtras: o.observacoesExtras ?? {},
@@ -119,6 +131,10 @@ export default function FormOs() {
     api('/ordens-servico/tecnicos').then(setTecnicos);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados.filter((i: any) => i.ativo)));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
+    const pMeios = api('/meios-pagamento').then((l: MeioPagamento[]) => {
+      setMeios(l);
+      return l;
+    });
     const pEmpresa = api('/empresa').then((e) => {
       setEmpresa(e);
       return e;
@@ -128,7 +144,7 @@ export default function FormOs() {
         aplicar(o);
         // Veio do botão Ações > Faturar da lista: já abre o faturamento.
         if (new URLSearchParams(window.location.search).get('faturar') && o.status === 'CONCLUIDA' && financeiro)
-          setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true });
+          pMeios.then((l) => setFat({ vencimentos: datasSugeridas(o, l), contaBancariaId: '', emitirCobranca: true }));
       });
     else if (new URLSearchParams(window.location.search).get('agrupar')) {
       const ids = new URLSearchParams(window.location.search).get('agrupar')!.split(',');
@@ -146,6 +162,7 @@ export default function FormOs() {
             tecnicoId: p.tecnicoId ?? '',
             previsao: p.previsao ?? '',
             condicaoPagamento: p.condicaoPagamento ?? '',
+            meioPagamentoId: p.meioPagamentoId ?? '',
             garantiaDias: p.garantiaDias ?? '',
             equipamento: p.equipamento ?? '',
             observacoesExtras: p.observacoesExtras ?? {},
@@ -260,6 +277,8 @@ export default function FormOs() {
         tecnicoId: f.tecnicoId || null,
         previsao: f.previsao || null,
         condicaoPagamento: f.condicaoPagamento,
+        meioPagamentoId: f.meioPagamentoId || null,
+        vencimentos: f.meioPagamentoId ? null : f.vencimentos,
         garantiaDias: f.garantiaDias === '' ? null : Number(f.garantiaDias),
         equipamento: f.equipamento,
         observacoesExtras: f.observacoesExtras,
@@ -438,8 +457,7 @@ export default function FormOs() {
                 type="button"
                 onClick={() =>
                   setFat({
-                    vencimento: hoje(),
-                    parcelas: 1,
+                    vencimentos: datasSugeridas(os),
                     contaBancariaId: '',
                     emitirCobranca: true,
                   })
@@ -457,9 +475,8 @@ export default function FormOs() {
           <h2 className="font-medium">
             Faturar OS {os.numero}: {formatarMoeda(os.total)}
           </h2>
+          <EditorDatas datas={fat.vencimentos} total={Number(os.total)} aoMudar={(d) => setFat({ ...fat, vencimentos: d })} />
           <div className="grid gap-4 md:grid-cols-4">
-            <Campo rotulo="1º vencimento" type="date" value={fat.vencimento} onChange={(e) => setFat({ ...fat, vencimento: e.target.value })} />
-            <Campo rotulo="Parcelas" type="number" min={1} max={24} value={fat.parcelas} onChange={(e) => setFat({ ...fat, parcelas: Number(e.target.value) })} />
             <Selecao rotulo="Banco de cobrança" value={fat.contaBancariaId} onChange={(e) => setFat({ ...fat, contaBancariaId: e.target.value })}>
               <option value="">Padrão (do cliente ou da empresa)</option>
               {contas.map((c) => (
@@ -573,12 +590,16 @@ export default function FormOs() {
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-2">
         <h2 className="font-medium md:col-span-2">Pagamento e garantia</h2>
         <div>
-          <Campo rotulo="Condição de pagamento" list="lista-condicoes" placeholder="Ex.: Pix à vista" disabled={travado} value={f.condicaoPagamento} onChange={(e) => set('condicaoPagamento', e.target.value)} />
-          <datalist id="lista-condicoes">
-            {CONDICOES_PAGAMENTO.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
+          <EscolherPagamento
+            meios={meios}
+            meioId={f.meioPagamentoId}
+            vencimentos={f.vencimentos}
+            texto={f.condicaoPagamento}
+            total={total}
+            travado={travado}
+            admin={admin}
+            aoMudar={(v) => setF({ ...f, ...v })}
+          />
         </div>
         <div>
           <Campo

@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, SQL, sql } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
-import { dividir, hoje, somarMeses } from '../common/datas';
+import { dividir, hoje } from '../common/datas';
+import { datasFaturamento, validarMeio } from '../pagamento/pagamento';
 import { DbService, Tx } from '../db/db.service';
 import { auditoria, cobrancas, contasBancarias, contratos, empresas, itens, lancamentos, ordensServico, osAnexos, osItens, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
@@ -220,9 +221,10 @@ export class OsService {
         const [c] = await tx.select({ id: contasBancarias.id }).from(contasBancarias).where(eq(contasBancarias.id, d.contaBancariaId));
         if (!c) throw new BadRequestException('Conta bancária não encontrada');
       }
-      const valores = dividir(o.total, d.parcelas);
+      const datas = datasFaturamento(d);
+      const valores = dividir(o.total, datas.length);
       const ids: string[] = [];
-      for (let i = 0; i < d.parcelas; i++) {
+      for (let i = 0; i < datas.length; i++) {
         const [l] = await tx
           .insert(lancamentos)
           .values({
@@ -231,20 +233,20 @@ export class OsService {
             origem: 'OS',
             origemId: id,
             pessoaId: o.clienteId,
-            descricao: `OS ${o.numero}${d.parcelas > 1 ? ` (${i + 1}/${d.parcelas})` : ''}`,
+            descricao: `OS ${o.numero}${datas.length > 1 ? ` (${i + 1}/${datas.length})` : ''}`,
             valor: valores[i],
-            vencimento: somarMeses(d.vencimento, i),
+            vencimento: datas[i],
             categoria: 'Serviços avulsos',
             contaBancariaId: d.contaBancariaId ?? null,
-            parcela: d.parcelas > 1 ? i + 1 : null,
-            totalParcelas: d.parcelas > 1 ? d.parcelas : null,
+            parcela: datas.length > 1 ? i + 1 : null,
+            totalParcelas: datas.length > 1 ? datas.length : null,
           })
           .returning();
         await this.auditoria.registrar(tx, u, 'CRIAR', 'lancamento', l.id, null, l);
         ids.push(l.id);
       }
       await tx.update(ordensServico).set({ status: 'FATURADA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
-      await this.auditoria.registrar(tx, u, 'ALTERAR', 'os', id, { status: 'CONCLUIDA' }, { status: 'FATURADA', total: o.total, parcelas: d.parcelas });
+      await this.auditoria.registrar(tx, u, 'ALTERAR', 'os', id, { status: 'CONCLUIDA' }, { status: 'FATURADA', total: o.total, parcelas: datas.length });
       return ids;
     });
     // A emissão fala com o banco: fica fora da transação, como na rotina de cobrança.
@@ -324,6 +326,7 @@ export class OsService {
         tecnicoId: igual(vivas.map((o) => o.tecnicoId)) ?? unicos(vivas.map((o) => o.tecnicoId))[0] ?? null,
         previsao: unicos(vivas.map((o) => o.previsao)).sort().pop() ?? null,
         condicaoPagamento: unicos(vivas.map((o) => o.condicaoPagamento?.trim())).join(' / ').slice(0, 200) || null,
+        meioPagamentoId: igual(vivas.map((o) => o.meioPagamentoId)),
         garantiaDias: vivas.reduce<number | null>((g, o) => (o.garantiaDias != null && (g == null || o.garantiaDias > g) ? o.garantiaDias : g), null),
         equipamento: unicos(vivas.flatMap((o) => (o.equipamento ?? '').split('\n').map((l) => l.trim()))).join('\n') || null,
         observacoesExtras: extras,
@@ -440,6 +443,8 @@ export class OsService {
   }
 
   private async validar(tx: Tx, u: UsuarioLogado, clienteId: string, d: Partial<CriarOs>) {
+    // Meio de pagamento escolhido: as datas saem dele (as do calendário deixam de valer).
+    if (await validarMeio(tx, d.meioPagamentoId)) d.vencimentos = null;
     const [c] = await tx.select({ id: pessoas.id, ehCliente: pessoas.ehCliente }).from(pessoas).where(eq(pessoas.id, clienteId));
     if (!c) throw new BadRequestException('Cliente não encontrado');
     if (d.contratoId) {
