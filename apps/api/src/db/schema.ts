@@ -721,6 +721,8 @@ export const notasServico = pgTable(
     empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
     lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
     contratoId: uuid('contrato_id').references(() => contratos.id),
+    /** De onde a nota saiu, para o usuário reconhecer (ex.: "OS 7 · ARIA VERDE", "Contrato · Suporte mensal · Cliente"). */
+    documento: varchar('documento', { length: 200 }),
     /** OS de onde a nota saiu (emitida pela tela da OS). */
     osId: uuid('os_id').references(() => ordensServico.id),
     pessoaId: uuid('pessoa_id')

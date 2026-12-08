@@ -8,6 +8,7 @@ import { Dialogo } from '@/components/Dialogo';
 import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao, somenteDigitos } from '@/lib/api';
+import { mensagemNota } from '@/lib/nfse';
 
 type Teste = { ok: boolean; etapas: { nome: string; ok: boolean; detalhe: string }[] };
 
@@ -163,7 +164,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
     try {
       const n = await fn();
       setOk(n?.status === 'ERRO' ? '' : msg);
-      if (n?.status === 'ERRO') setErro(`O governo recusou: ${n.erro}`);
+      if (n?.status === 'ERRO') setErro(mensagemNota(n));
       carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -206,7 +207,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
           fechar={() => setNova(false)}
           emitida={(n) => {
             setNova(false);
-            if (n.status === 'ERRO') setErro(`O governo recusou: ${n.erro}`);
+            if (n.status === 'ERRO') setErro(mensagemNota(n));
             else setOk(n.status === 'EMITIDA' ? `NFS-e nº ${n.numero} autorizada.` : 'A nota foi enviada e está aguardando o governo.');
             carregar();
           }}
@@ -256,6 +257,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
                 </td>
                 <td className="p-3">{n.cliente.nome}</td>
                 <td className="p-3">
+                  {n.documento && <div className="text-xs font-medium text-slate-500">{n.documento.split(' · ').slice(0, -1).join(' · ') || n.documento}</div>}
                   <div>{n.descricao}</div>
                   {n.erro && <div className={`mt-1 text-xs ${n.status === 'ERRO' ? 'text-red-700' : 'text-slate-500'}`}>{n.erro}</div>}
                   {n.chaveAcesso && <div className="mt-1 break-all font-mono text-[11px] text-slate-500">{n.chaveAcesso}</div>}

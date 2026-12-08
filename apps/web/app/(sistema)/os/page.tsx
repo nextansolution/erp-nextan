@@ -10,6 +10,7 @@ import { Acao, MenuAcoes } from '@/components/MenuAcoes';
 import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
+import { mensagemNota } from '@/lib/nfse';
 import { PRIORIDADE, STATUS_OS } from '@/lib/os';
 
 const ABAS = [
@@ -194,7 +195,7 @@ export default function OrdensServico() {
       const n = await api<any>(`/nfse/os/${notaOs.os.id}`, { metodo: 'POST', corpo: {} });
       if (n.status === 'EMITIDA') setOk(`NFS-e${n.numero ? ` nº ${n.numero}` : ''} da OS ${notaOs.os.numero} autorizada.`);
       else if (n.status === 'PENDENTE') setOk(`A nota da OS ${notaOs.os.numero} foi enviada, mas o governo ainda não respondeu. Confira em Fiscal › NFS-e (botão Atualizar).`);
-      else setErro(`O governo recusou a nota: ${n.erro ?? 'sem detalhes'}. Ajuste e emita de novo em Fiscal › NFS-e.`);
+      else setErro(mensagemNota(n));
       setNotaOs(null);
     } catch (e: any) {
       setErro(e.message);

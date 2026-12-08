@@ -1,0 +1,1 @@
+ALTER TABLE "notas_servico" ADD COLUMN "documento" varchar(200);

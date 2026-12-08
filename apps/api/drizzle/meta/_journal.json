@@ -162,6 +162,13 @@
       "when": 1796754251963,
       "tag": "0022_nfse_da_os",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796755938124,
+      "tag": "0023_documento_da_nota",
+      "breakpoints": true
     }
   ]
 }
