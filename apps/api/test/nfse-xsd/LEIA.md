@@ -6,3 +6,7 @@ Fonte: gov.br/nfse (Documentação técnica). Quando o governo publicar um pacot
 Ajuste feito na cópia: em `atual/tiposSimples_v1.01.xsd` (série da DPS) o padrão oficial vem como `^0{0,4}\d{1,5}$`.
 No XSD, `^` e `$` não são âncoras (o validador do governo, em .NET, trata como âncora; o xmllint trata como letra),
 então tiramos os dois para o teste conferir o mesmo que o governo confere.
+
+Ajuste feito em `rtc/tiposSimples_v1.01.xsd` (TVerNFSe): acrescentado `1.02`. Desde 07/12/2026 (Release 3 da NT 009)
+a produção restrita recusa a DPS com `versao="1.01"` (E1235) e aceita `1.02` com o mesmo conteúdo; o pacote XSD 1.02
+ainda não foi publicado. Quando sair, substitua a pasta `rtc/` por ele e tire este ajuste.

@@ -175,8 +175,10 @@ export function montarDps(d: DadosDps): { id: string; xml: string } {
     '</valores>';
 
   const rtc = d.leiaute === 'rtc';
+  // Desde 07/12/2026 a produção restrita (Release 3 da NT 009) só aceita versao="1.02" (erro E1235
+  // com 1.01). O conteúdo continua o do pacote XSD de 24/11/2026; a produção segue na 1.01.
   const xml =
-    `<DPS xmlns="${NS_NFSE}" versao="1.01">` +
+    `<DPS xmlns="${NS_NFSE}" versao="${rtc ? '1.02' : '1.01'}">` +
     `<infDPS Id="${id}">` +
     tag('tpAmb', d.ambiente === 'producao' ? '1' : '2') +
     tag('dhEmi', dataHoraBrasilia(d.emitidaEm)) +
