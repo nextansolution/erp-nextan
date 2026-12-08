@@ -591,6 +591,7 @@ export default function FormOs() {
         <h2 className="font-medium md:col-span-2">Pagamento e garantia</h2>
         <div>
           <EscolherPagamento
+            referencia={os ? `OS${os.numero}` : undefined}
             meios={meios}
             meioId={f.meioPagamentoId}
             vencimentos={f.vencimentos}

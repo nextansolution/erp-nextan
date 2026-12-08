@@ -364,4 +364,22 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     const os3 = (await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Outra', meioPagamentoId: m.body.id }));
     expect(os3.body.message).toMatch(/inativo/);
   });
+
+  it('Pix: chave na conta bancária e código copia e cola com o valor', async () => {
+    expect((await como(A).post('/pix/codigo', { valor: '100,00' })).body.message).toMatch(/chave Pix/);
+    expect((await como(A).patch(`/contas-bancarias/${conta}`, { chavePix: 'não é chave' })).status).toBe(400);
+    expect((await como(tokenTecnico).patch(`/contas-bancarias/${conta}`, { chavePix: '11.222.333/0001-81' })).status).toBe(403);
+    const c = await como(A).patch(`/contas-bancarias/${conta}`, { chavePix: '11.222.333/0001-81', pixNome: 'NEXTAN', pixCidade: 'Campinas' });
+    expect(c.body.chavePix).toBe('11222333000181');
+    const r = await como(tokenTecnico).post('/pix/codigo', { valor: '150,50', txid: 'OS 12' });
+    expect(r.status).toBe(200);
+    expect(r.body.codigo).toMatch(/^000201/);
+    expect(r.body.codigo).toContain('011411222333000181');
+    expect(r.body.codigo).toContain('5406150.50');
+    expect(r.body.codigo).toContain('0504OS12');
+    expect((await como(A).post('/pix/codigo', { valor: '0' })).status).toBe(400);
+    // Outra empresa não usa a chave desta.
+    expect((await como(B).post('/pix/codigo', { valor: '10' })).status).toBe(400);
+    expect((await como(B).post('/pix/codigo', { valor: '10', contaBancariaId: conta })).status).toBe(400);
+  });
 });

@@ -189,6 +189,10 @@ export const contasBancarias = pgTable(
     /** Regras padrão de cobrança: multa (%), juros ao mês (%). */
     multaPercentual: numeric('multa_percentual', { precision: 5, scale: 2 }).notNull().default('2'),
     jurosMesPercentual: numeric('juros_mes_percentual', { precision: 5, scale: 2 }).notNull().default('1'),
+    /** Chave Pix desta conta, para o QR code de Pix na OS/pedido (nome e cidade de quem recebe vão no código). */
+    chavePix: varchar('chave_pix', { length: 77 }),
+    pixNome: varchar('pix_nome', { length: 25 }),
+    pixCidade: varchar('pix_cidade', { length: 15 }),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },

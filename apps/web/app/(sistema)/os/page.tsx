@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Dialogo } from '@/components/Dialogo';
+import { valorPixNaHora } from '@/components/EscolherPagamento';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
 import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
@@ -158,7 +159,10 @@ export default function OrdensServico() {
   async function prepararEmail(o: any) {
     setErro('');
     try {
-      const [d, cliente, empresa] = await Promise.all([api(`/ordens-servico/${o.id}`), api(`/pessoas/${o.cliente.id}`), api('/empresa')]);
+      const [d, cliente, empresa, meios] = await Promise.all([api(`/ordens-servico/${o.id}`), api(`/pessoas/${o.cliente.id}`), api('/empresa'), api('/meios-pagamento')]);
+      // Pix à vista ou entrada no Pix: manda o copia e cola junto (se houver chave Pix cadastrada).
+      const valorPix = valorPixNaHora(meios.find((m: any) => m.id === d.meioPagamentoId), Number(d.total));
+      const pix = valorPix > 0 ? await api('/pix/codigo', { metodo: 'POST', corpo: { valor: valorPix.toFixed(2), txid: `OS${d.numero}` } }).catch(() => null) : null;
       const moeda = (v: string) => formatarMoeda(v);
       const linhas = [
         `Olá, ${cliente.nomeFantasia || cliente.nome}.`,
@@ -173,6 +177,7 @@ export default function OrdensServico() {
         ...(Number(d.desconto) > 0 ? [`Desconto: -${moeda(d.desconto)}`] : []),
         `Total: ${moeda(d.total)}`,
         ...(d.condicaoPagamento ? [`Pagamento: ${d.condicaoPagamento}`] : []),
+        ...(pix ? ['', `Pix de ${moeda(pix.valor)} (copia e cola no app do banco):`, pix.codigo] : []),
         ...(d.garantiaDias != null ? [`Garantia: ${d.garantiaDias} dias a partir da entrega`] : []),
         '',
         'Qualquer dúvida, é só responder este e-mail.',

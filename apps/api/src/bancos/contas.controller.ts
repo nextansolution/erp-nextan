@@ -8,6 +8,7 @@ import { cifrar } from '../common/cripto';
 import { parcial, ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { contasBancarias } from '../db/schema';
+import { chavePixSchema } from '../pagamento/pix';
 
 const percentual = z.union([z.number(), z.string()]).transform(String).refine((v) => Number(v) >= 0 && Number(v) <= 100, 'Percentual inválido');
 const base = z.object({
@@ -22,6 +23,10 @@ const base = z.object({
   ativo: z.boolean().optional(),
   multaPercentual: percentual.optional(),
   jurosMesPercentual: percentual.optional(),
+  /** Chave Pix da conta (QR code de Pix na OS/pedido). Vazio tira a chave. */
+  chavePix: z.union([chavePixSchema, z.literal('').transform(() => null), z.null()]).optional(),
+  pixNome: z.string().trim().max(25, 'Até 25 letras').nullable().optional(),
+  pixCidade: z.string().trim().max(15, 'Até 15 letras').nullable().optional(),
 });
 const criarSchema = base;
 const alterarSchema = parcial(base);

@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { PixImpresso } from '@/components/QrPix';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
 import { blocosImpressos } from '@/components/CampoTexto';
 import { garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
@@ -168,6 +169,8 @@ export default function ImprimirOs() {
           )}
         </section>
       )}
+
+      {os.status !== 'CANCELADA' && <PixImpresso meioPagamentoId={os.meioPagamentoId} total={Number(os.total)} txid={`OS${os.numero}`} />}
 
       <section className="mt-16 grid grid-cols-2 gap-12 text-center text-xs text-slate-600">
         <div className="border-t border-slate-400 pt-1">Técnico responsável</div>

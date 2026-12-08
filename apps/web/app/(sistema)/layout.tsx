@@ -60,7 +60,6 @@ const MENU: (Item | Grupo)[] = [
       { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
       { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
       { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
-      { href: '/contas-bancarias', rotulo: 'Contas bancárias', icone: Landmark, admin: true },
     ],
   },
   {
@@ -82,6 +81,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
       { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro' },
+      { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro' },
     ],
   },
 ];
