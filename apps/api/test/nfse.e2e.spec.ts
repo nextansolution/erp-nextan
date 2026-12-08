@@ -130,7 +130,6 @@ describe('NFS-e Nacional', () => {
     expect(r.body.percentualTributosSimples).toBe('6.50');
     expect(r.body.certificado).toMatchObject({ titular: 'EMPRESA TESTE LTDA', documento: '11222333000181' });
     expect(JSON.stringify(r.body)).not.toContain(cert.pfx.slice(0, 40));
-    expect(r.body.emitirComBoleto).toBe(false);
     expect(r.body.ambiente).toBe('homologacao');
     // Outra empresa não vê nada.
     expect((await como(B).get('/nfse/config')).body.configurada).toBe(false);
@@ -146,7 +145,7 @@ describe('NFS-e Nacional', () => {
     expect(recusado.body.etapas.at(-1).detalhe).toMatch(/recusou o certificado/);
   });
 
-  it('com a emissão automática desligada, o boleto sai sem nota', async () => {
+  it('contrato sem a opção de NFS-e: o boleto sai sem nota', async () => {
     const item = (await como(A).post('/itens', { codigo: 'SUP', descricao: 'Suporte', tipo: 'SERVICO', preco: 300, codigoServico: '010702' })).body;
     cliente = (
       await como(A).post('/pessoas', {
@@ -164,13 +163,16 @@ describe('NFS-e Nacional', () => {
       })
     ).body.id;
     contrato = (await como(A).post('/contratos', { clienteId: cliente, descricao: 'Suporte mensal', dataInicio: '2026-01-01', diaVencimento: 10, itens: [{ itemId: item.id, descricao: 'Suporte', valorUnitario: 300 }] })).body;
+    expect(contrato.notaFiscal).toBe('NENHUMA');
     const r = await como(A).post('/rotinas/cobranca', { hoje: '2026-01-02' });
     expect(r.body.emitidas).toBe(1);
     expect(await notas()).toHaveLength(0);
   });
 
-  it('ligada, emite a NFS-e junto com o boleto e o número vai no e-mail', async () => {
-    await como(A).put('/nfse/config', { emitirComBoleto: true });
+  it('contrato com a NFS-e marcada: emite junto com o boleto e o número vai no e-mail', async () => {
+    const nfe = await como(A).patch(`/contratos/${contrato.id}`, { notaFiscal: 'NFE' });
+    expect(nfe.status).toBe(400);
+    await como(A).patch(`/contratos/${contrato.id}`, { notaFiscal: 'NFSE' });
     const antes = caixa.enviados.length;
     const r = await como(A).post('/rotinas/cobranca', { hoje: '2026-02-01' });
     expect(r.body.emitidas).toBe(1);
@@ -180,6 +182,7 @@ describe('NFS-e Nacional', () => {
     expect(lista[0].chaveAcesso).toHaveLength(50);
 
     const dps = sefin.ultimaDps();
+    expect(dps.startsWith('<?xml version="1.0" encoding="UTF-8"?><DPS')).toBe(true);
     expect(dps).toContain('<tpAmb>2</tpAmb>');
     // O código do serviço do contrato vence o padrão da empresa.
     expect(dps).toContain('<cTribNac>010702</cTribNac>');
@@ -200,10 +203,10 @@ describe('NFS-e Nacional', () => {
   });
 
   it('contrato com a nota desligada não emite', async () => {
-    await como(A).patch(`/contratos/${contrato.id}`, { emitirNfse: false });
+    await como(A).patch(`/contratos/${contrato.id}`, { notaFiscal: 'NENHUMA' });
     await como(A).post('/rotinas/cobranca', { hoje: '2026-03-01' });
     expect(await notas()).toHaveLength(1);
-    await como(A).patch(`/contratos/${contrato.id}`, { emitirNfse: true });
+    await como(A).patch(`/contratos/${contrato.id}`, { notaFiscal: 'NFSE' });
   });
 
   it('erro do governo fica na nota, com a mensagem; dá para emitir de novo pela conta a receber', async () => {
@@ -234,6 +237,18 @@ describe('NFS-e Nacional', () => {
     expect(at.body.chaveAcesso).toBe(auto.corpo.chaveAcesso);
     // O código de tributação veio do padrão da empresa (lançamento avulso).
     expect(sefin.ultimaDps()).toContain('<cTribNac>010701</cTribNac>');
+  });
+
+  it('nota avulsa: cliente, serviço do cadastro, descrição e valor, sem conta a receber', async () => {
+    const item = (await como(A).post('/itens', { codigo: 'CONS', descricao: 'Consultoria', tipo: 'SERVICO', preco: 500, codigoServico: '170101' })).body;
+    expect((await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'x', valor: '0' })).status).toBe(400);
+    const r = await como(A).post('/nfse/notas', { pessoaId: cliente, itemId: item.id, descricao: 'Consultoria em redes, 4 horas', valor: '1.250,50' });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ status: 'EMITIDA', valor: '1250.50', lancamentoId: null, codigoTributacao: '170101' });
+    expect(sefin.ultimaDps()).toContain('<xDescServ>Consultoria em redes, 4 horas</xDescServ>');
+    // Sem serviço do cadastro, vale o código padrão da empresa.
+    const r2 = await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação de rede', valor: 300 });
+    expect(r2.body.codigoTributacao).toBe('010701');
   });
 
   it('cancela a nota no governo com motivo', async () => {

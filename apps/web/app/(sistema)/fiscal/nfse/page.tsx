@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, FileText, RefreshCw, Settings, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Plus, RefreshCw, Settings, XCircle } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Dialogo } from '@/components/Dialogo';
+import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
-import { api, formatarMoeda, lerSessao, somenteDigitos } from '@/lib/api';
+import { api, ErroApi, formatarMoeda, lerSessao, somenteDigitos } from '@/lib/api';
 
 type Teste = { ok: boolean; etapas: { nome: string; ok: boolean; detalhe: string }[] };
 
@@ -28,6 +29,82 @@ const lerArquivoBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
+/** Nota avulsa: cliente, serviço, descrição e valor, sem conta a receber nem contrato. */
+function NovaNota({ fechar, emitida }: { fechar: () => void; emitida: (n: any) => void }) {
+  const [f, setF] = useState({ pessoaId: '', itemId: '', descricao: '', valor: '' });
+  const [servicos, setServicos] = useState<any[]>([]);
+  const [erro, setErro] = useState('');
+  const [campos, setCampos] = useState<Record<string, string>>({});
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => {
+    api('/itens?porPagina=100&tipo=SERVICO')
+      .then((r) => setServicos((r.dados ?? []).filter((i: any) => i.tipo === 'SERVICO' && i.ativo !== false)))
+      .catch(() => undefined);
+  }, []);
+
+  function escolherServico(id: string) {
+    const it = servicos.find((s) => s.id === id);
+    setF((x) => ({ ...x, itemId: id, descricao: x.descricao || it?.descricao || '', valor: x.valor || (it ? String(Number(it.preco)).replace('.', ',') : '') }));
+  }
+
+  async function emitir(e: FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setCampos({});
+    if (!f.pessoaId) return setErro('Escolha o cliente.');
+    setEnviando(true);
+    try {
+      const n = await api('/nfse/notas', { metodo: 'POST', corpo: { ...f, itemId: f.itemId || null } });
+      emitida(n);
+    } catch (e: any) {
+      if (e instanceof ErroApi) setCampos(e.campos);
+      setErro(e.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={emitir} className="mb-4 grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
+      <h2 className="font-medium md:col-span-4">Nova NFS-e avulsa</h2>
+      <EscolherCliente className="md:col-span-2" valor={f.pessoaId} aoEscolher={(p) => setF({ ...f, pessoaId: p?.id ?? '' })} />
+      <Selecao rotulo="Serviço do cadastro (opcional)" className="md:col-span-2" value={f.itemId} onChange={(e) => escolherServico(e.target.value)}>
+        <option value="">Usar o código padrão da empresa</option>
+        {servicos.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.descricao}
+            {s.codigoServico ? ` (${s.codigoServico})` : ''}
+          </option>
+        ))}
+      </Selecao>
+      <label className="block text-sm md:col-span-3">
+        <span className="mb-1 block font-medium text-slate-700">Descrição do serviço (sai na nota)</span>
+        <textarea
+          required
+          rows={3}
+          maxLength={2000}
+          className={`w-full rounded-lg border px-3 py-2 ${campos.descricao ? 'border-red-400' : 'border-slate-300'}`}
+          value={f.descricao}
+          onChange={(e) => setF({ ...f, descricao: e.target.value })}
+        />
+        {campos.descricao && <span className="mt-1 block text-xs text-red-600">{campos.descricao}</span>}
+      </label>
+      <Campo rotulo="Valor (R$)" inputMode="decimal" required placeholder="0,00" value={f.valor} erro={campos.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} />
+      <div className="md:col-span-4">
+        <Aviso>{erro}</Aviso>
+      </div>
+      <div className="md:col-span-4">
+        <BarraSalvar embutida>
+          <Botao type="button" variante="secundario" onClick={fechar}>
+            Voltar
+          </Botao>
+          <Botao disabled={enviando}>{enviando ? 'Emitindo...' : 'Emitir NFS-e'}</Botao>
+        </BarraSalvar>
+      </div>
+    </form>
+  );
+}
+
 /** Lista de notas emitidas, com atualizar, cancelar e baixar o XML. */
 function Notas({ podeEmitir }: { podeEmitir: boolean }) {
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 50 });
@@ -39,6 +116,7 @@ function Notas({ podeEmitir }: { podeEmitir: boolean }) {
   const [cancelando, setCancelando] = useState<any>(null);
   const [motivo, setMotivo] = useState({ codigoMotivo: '9', motivo: '' });
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [nova, setNova] = useState(false);
 
   const carregar = useCallback(() => {
     const q = new URLSearchParams({ pagina: String(pagina), ...(busca ? { busca } : {}), ...(status ? { status } : {}) });
@@ -83,6 +161,24 @@ function Notas({ podeEmitir }: { podeEmitir: boolean }) {
 
   return (
     <>
+      {podeEmitir && !nova && (
+        <div className="mb-4 flex justify-end">
+          <Botao className="inline-flex w-full items-center justify-center gap-2 md:w-auto" onClick={() => setNova(true)}>
+            <Plus className="h-4 w-4" /> Nova NFS-e
+          </Botao>
+        </div>
+      )}
+      {nova && (
+        <NovaNota
+          fechar={() => setNova(false)}
+          emitida={(n) => {
+            setNova(false);
+            if (n.status === 'ERRO') setErro(`O governo recusou: ${n.erro}`);
+            else setOk(n.status === 'EMITIDA' ? `NFS-e nº ${n.numero} autorizada.` : 'A nota foi enviada e está aguardando o governo.');
+            carregar();
+          }}
+        />
+      )}
       <div className="mb-4 grid gap-2 md:grid-cols-4">
         <input
           placeholder="Buscar por cliente, descrição ou número"
@@ -178,7 +274,7 @@ function Notas({ podeEmitir }: { podeEmitir: boolean }) {
             {!res.dados.length && (
               <tr>
                 <td colSpan={6} className="p-6 text-center text-slate-500">
-                  Nenhuma nota ainda. Elas aparecem aqui quando o boleto de um contrato é emitido com a NFS-e ligada, ou quando você emite pela tela Contas a receber.
+                  Nenhuma nota ainda. Elas aparecem aqui quando o boleto de um contrato com NFS-e é emitido, quando você emite por Contas a receber ou pelo botão Nova NFS-e.
                 </td>
               </tr>
             )}
@@ -240,7 +336,6 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
       setC(r);
       setF({
         ambiente: r.ambiente ?? 'homologacao',
-        emitirComBoleto: r.emitirComBoleto ?? false,
         codigoMunicipio: r.codigoMunicipio ?? '',
         cidade: r.cidade ?? '',
         uf: r.uf ?? '',
@@ -412,12 +507,9 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
           <option value="producao">Produção (nota de verdade)</option>
         </Selecao>
         <Campo rotulo="Série" inputMode="numeric" maxLength={5} value={f.serie} onChange={(e) => setF({ ...f, serie: somenteDigitos(e.target.value) })} />
-        <div className="flex items-end md:col-span-2">
-          <Caixa rotulo="Emitir a NFS-e junto com o boleto dos contratos" marcado={f.emitirComBoleto} onChange={(v) => setF({ ...f, emitirComBoleto: v })} />
-        </div>
-        <p className="text-xs text-slate-500 md:col-span-4">
-          Com a caixa marcada, todo dia, quando o ERP emite o boleto de uma mensalidade, emite também a NFS-e e manda o número dela no mesmo e-mail. Cada contrato pode desligar a nota no
-          cadastro dele.
+        <p className="text-xs text-slate-500 md:col-span-2 md:self-end">
+          Quais contratos emitem a nota junto com o boleto você escolhe no cadastro de cada contrato, em &quot;Nota fiscal com o boleto&quot;. Para uma nota fora do contrato, use &quot;Nova
+          NFS-e&quot; na aba Notas emitidas ou &quot;Emitir nota fiscal&quot; em Contas a receber.
         </p>
       </section>
 

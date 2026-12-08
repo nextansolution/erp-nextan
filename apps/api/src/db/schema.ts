@@ -293,8 +293,8 @@ export const contratos = pgTable(
     contaCobrancaId: uuid('conta_cobranca_id').references(() => contasBancarias.id),
     /** Dias de atraso para suspender automaticamente (vazio = não suspende). */
     diasParaSuspensao: integer('dias_para_suspensao'),
-    /** Emite a NFS-e junto com o boleto de cada mensalidade (quando a NFS-e da empresa estiver ligada). */
-    emitirNfse: boolean('emitir_nfse').notNull().default(true),
+    /** Nota fiscal que sai junto com o boleto da mensalidade: NENHUMA, NFSE, NFE ou NFCE. */
+    notaFiscal: varchar('nota_fiscal', { length: 10 }).notNull().default('NENHUMA'),
     status: statusContratoEnum('status').notNull().default('ATIVO'),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),
@@ -675,8 +675,6 @@ export const configNfse = pgTable(
     empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
     /** homologacao = produção restrita do governo (nota sem valor fiscal); producao = nota de verdade. */
     ambiente: varchar('ambiente', { length: 12 }).notNull().default('homologacao'),
-    /** Emite sozinha a NFS-e das mensalidades dos contratos, junto com o boleto. */
-    emitirComBoleto: boolean('emitir_com_boleto').notNull().default(false),
     /** JSON cifrado { pfx (base64), senha }. */
     certificadoCifrado: text('certificado_cifrado'),
     certificadoTitular: varchar('certificado_titular', { length: 200 }),

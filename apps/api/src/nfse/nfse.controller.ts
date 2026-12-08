@@ -13,7 +13,6 @@ const numeroTexto = (max: number, msg: string) =>
 
 const configSchema = z.object({
   ambiente: z.enum(['homologacao', 'producao']).optional(),
-  emitirComBoleto: z.boolean().optional(),
   /** Só entrada: o .pfx em base64 e a senha. null tira o certificado. */
   certificado: z.union([z.object({ pfx: z.string().min(100, 'Arquivo do certificado inválido'), senha: z.string().min(1, 'Informe a senha do certificado') }), z.null()]).optional(),
   inscricaoMunicipal: opcional(z.string().trim().max(15, 'Até 15 caracteres')),
@@ -47,6 +46,26 @@ const listaSchema = z.object({
   lancamentoId: z.string().uuid().optional(),
   pagina: z.coerce.number().int().min(1).optional(),
   porPagina: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+const avulsaSchema = z.object({
+  pessoaId: z.string().uuid('Escolha o cliente'),
+  itemId: z.string().uuid().nullable().optional(),
+  descricao: z.string().trim().min(3, 'Descreva o serviço').max(2000),
+  valor: z
+    .union([z.number(), z.string()])
+    .transform((v) => {
+      const t = String(v).trim();
+      // "1.234,56" (jeito brasileiro) ou "1234.56".
+      return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+    })
+    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, 'Valor inválido'),
+  codigoTributacao: opcional(
+    z
+      .string()
+      .transform((v) => v.replace(/\D/g, ''))
+      .refine((v) => v.length === 6, 'O código de tributação nacional tem 6 números (ex.: 01.07.01)'),
+  ),
 });
 
 const cancelarSchema = z.object({
@@ -102,6 +121,13 @@ export class NfseController {
   @Perfis('ADMIN', 'FINANCEIRO')
   emitir(@Usuario() u: UsuarioLogado, @Param('lancamentoId', ParseUUIDPipe) id: string) {
     return this.nfse.emitir(u, id);
+  }
+
+  /** Nota avulsa, sem conta a receber. */
+  @Post('notas')
+  @Perfis('ADMIN', 'FINANCEIRO')
+  avulsa(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(avulsaSchema)) d: z.infer<typeof avulsaSchema>) {
+    return this.nfse.emitirAvulsa(u, d);
   }
 
   /** Nota sem resposta do governo: confere lá e conclui. */
