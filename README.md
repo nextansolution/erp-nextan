@@ -4,6 +4,8 @@ Sistema próprio da NEXTAN para contratos, cobrança automática (boleto/Pix via
 
 Plano do MVP: https://claude.ai/artifact/WvNqymfSV6iE5rNrigmxFu
 
+**Documentação completa do sistema (manual de uso + parte técnica): [docs/](docs/README.md).**
+
 ## Estrutura
 
 | Pasta | O que é |
