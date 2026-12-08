@@ -520,16 +520,16 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
         {f.opcaoSimples !== '2' && (
           <div>
             <Campo
-              rotulo={f.opcaoSimples === '3' ? 'Tributos aproximados % (Simples)' : 'Tributos federais aproximados %'}
+              rotulo={f.opcaoSimples === '3' ? 'Tributos aproximados % (opcional)' : 'Tributos federais aproximados %'}
               inputMode="decimal"
-              required
-              placeholder="Ex.: 6"
+              required={f.opcaoSimples === '1'}
+              placeholder={f.opcaoSimples === '3' ? 'Em branco = 6' : 'Ex.: 13,45'}
               value={f.percentualTributosSimples}
               onChange={(e) => setF({ ...f, percentualTributosSimples: e.target.value })}
             />
             <p className="mt-1 text-xs text-slate-500">
               {f.opcaoSimples === '3'
-                ? 'Obrigatório para ME/EPP: a alíquota efetiva do DAS (o contador informa).'
+                ? 'Pode deixar em branco: a nota usa 6%, a alíquota inicial do Simples para serviços. É só informativo para o cliente e não muda o imposto. Se o contador passar a alíquota efetiva do DAS, coloque aqui.'
                 : 'Obrigatório: soma aproximada de PIS, COFINS, IR, CSLL e INSS. O ISS vai pela alíquota.'}
             </p>
           </div>

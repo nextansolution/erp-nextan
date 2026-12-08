@@ -66,7 +66,6 @@ export function pendencias(c: Config | undefined): string[] {
   if (!c?.codigoMunicipio) p.push('Informar o município da empresa');
   if (!c?.codigoTributacao) p.push('Informar o código de tributação nacional do serviço');
   // ME/EPP do Simples e não optante precisam do percentual de tributos (o governo recusa a nota sem ele).
-  if (c && c.opcaoSimples === '3' && !c.percentualTributosSimples) p.push('Informar os tributos aproximados % do Simples (a alíquota efetiva do DAS; o contador informa)');
   if (c && c.opcaoSimples === '1' && !c.percentualTributosSimples) p.push('Informar os tributos federais aproximados % (o contador informa)');
   return p;
 }

@@ -117,6 +117,12 @@ const telefone = (t?: string | null) => {
   return d.length >= 6 && d.length <= 20 ? d : '';
 };
 
+/**
+ * Percentual aproximado de tributos do Simples quando a empresa não informa: 6%, a alíquota da
+ * 1ª faixa do Anexo III (serviços). É só informativo para o cliente (Lei 12.741), não muda imposto.
+ */
+export const PERCENTUAL_SIMPLES_PADRAO = '6';
+
 export function montarDps(d: DadosDps): { id: string; xml: string } {
   const id = idDps(d.prestador.codigoMunicipio, d.prestador.cnpj, d.serie, d.numero);
   const p = d.prestador;
@@ -166,7 +172,7 @@ export function montarDps(d: DadosDps): { id: string; xml: string } {
   const pct = (x: string | null | undefined) => Number(x ?? 0).toFixed(2);
   const totTrib =
     p.opcaoSimples === '3'
-      ? `<totTrib>${tag('pTotTribSN', pct(v.percentualTributosSimples))}</totTrib>`
+      ? `<totTrib>${tag('pTotTribSN', pct(v.percentualTributosSimples || PERCENTUAL_SIMPLES_PADRAO))}</totTrib>`
       : p.opcaoSimples === '1'
         ? `<totTrib><pTotTrib>${tag('pTotTribFed', pct(v.percentualTributosSimples))}${tag('pTotTribEst', '0.00')}${tag('pTotTribMun', pct(v.aliquotaIss))}</pTotTrib></totTrib>`
         : '<totTrib><indTotTrib>0</indTotTrib></totTrib>';
