@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { CalendarDays, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
@@ -135,14 +136,14 @@ export default function MeiosPagamento() {
               </p>
             )}
           </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <BarraSalvar embutida>
             <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>
               Voltar
             </Botao>
             <Botao type="button" disabled={ocupado || !diasValidos || !editando.nome.trim()} onClick={salvar}>
               {ocupado ? 'Salvando…' : 'Salvar'}
             </Botao>
-          </div>
+          </BarraSalvar>
         </section>
       )}
 

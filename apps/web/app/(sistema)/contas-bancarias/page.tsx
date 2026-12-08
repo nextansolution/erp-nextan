@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
@@ -182,11 +183,13 @@ function EditarConta({ c, bancos, alterar, fechar }: { c: any; bancos: Banco[]; 
         </>
       )}
       {banco && banco.campos.length === 0 && <p className="text-xs text-slate-600 md:col-span-4">{banco.comoObter}</p>}
-      <div className="flex gap-2 md:col-span-4">
-        <Botao>Salvar</Botao>
-        <Botao type="button" variante="secundario" onClick={fechar}>
-          Voltar
-        </Botao>
+      <div className="md:col-span-4">
+        <BarraSalvar embutida>
+          <Botao type="button" variante="secundario" onClick={fechar}>
+            Voltar
+          </Botao>
+          <Botao>Salvar</Botao>
+        </BarraSalvar>
       </div>
     </form>
   );

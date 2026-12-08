@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao } from '@/components/ui';
@@ -55,7 +56,6 @@ export default function FormItem() {
         <Botao type="button" variante="secundario" onClick={() => router.push('/itens')}>
           Voltar
         </Botao>
-        <Botao>Salvar</Botao>
       </Cabecalho>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
@@ -77,6 +77,13 @@ export default function FormItem() {
           <Caixa rotulo="Ativo" marcado={f.ativo} onChange={(v) => setF({ ...f, ativo: v })} />
         </div>
       </section>
+
+      <BarraSalvar>
+          <Botao type="button" variante="secundario" onClick={() => router.push('/itens')}>
+            Voltar
+          </Botao>
+          <Botao>Salvar</Botao>
+      </BarraSalvar>
     </form>
   );
 }

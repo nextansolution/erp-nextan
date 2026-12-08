@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Caixa, Campo } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -89,7 +90,6 @@ export default function EmailDaEmpresa() {
             {testando ? 'Testando…' : 'Testar conexão'}
           </Botao>
         )}
-        <Botao>Salvar</Botao>
       </Cabecalho>
       <p className="text-sm text-slate-600">
         O ERP manda os boletos por este e-mail e lê a caixa de entrada para trazer as respostas dos clientes para dentro do sistema. As respostas continuam
@@ -132,6 +132,10 @@ export default function EmailDaEmpresa() {
         <Caixa rotulo="Enviar o boleto por e-mail automaticamente quando ele for emitido" marcado={f.enviarBoletoAutomatico} onChange={(v) => set('enviarBoletoAutomatico', v)} />
         <Caixa rotulo="Ativo" marcado={f.ativo} onChange={(v) => set('ativo', v)} />
       </section>
+
+      <BarraSalvar>
+          <Botao>Salvar</Botao>
+      </BarraSalvar>
     </form>
   );
 }

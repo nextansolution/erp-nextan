@@ -1,5 +1,6 @@
 'use client';
 
+import { BarraSalvar } from '@/components/BarraSalvar';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
@@ -96,7 +97,6 @@ export default function FormContrato() {
         <Botao type="button" variante="secundario" onClick={() => router.push('/contratos')}>
           Voltar
         </Botao>
-        <Botao>Salvar</Botao>
       </Cabecalho>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
@@ -215,6 +215,13 @@ export default function FormContrato() {
           </table>
         </section>
       )}
+
+      <BarraSalvar>
+          <Botao type="button" variante="secundario" onClick={() => router.push('/contratos')}>
+            Voltar
+          </Botao>
+          <Botao>Salvar</Botao>
+      </BarraSalvar>
     </form>
   );
 }
