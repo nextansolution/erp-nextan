@@ -1,9 +1,11 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, ilike, or, SQL } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
 import { DbService } from '../db/db.service';
-import { itens } from '../db/schema';
+import { itens, perfisFiscais } from '../db/schema';
+import { garantirPerfis, perfilPadrao } from '../fiscal/perfis';
+import type { Tx } from '../db/db.service';
 import type { AlterarItem, CriarItem, FiltroItens } from './itens.schemas';
 
 const ehDuplicado = (e: any) => e?.cause?.code === '23505' || e?.code === '23505';
@@ -46,9 +48,12 @@ export class ItensService {
   async criar(u: UsuarioLogado, d: CriarItem) {
     try {
       return await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+        // Sem perfil escolhido, entra o perfil padrão do tipo (a parte fiscal se preenche sozinha).
+        await garantirPerfis(tx, u, this.auditoria);
+        const perfilFiscalId = d.perfilFiscalId ? await this.conferirPerfil(tx, d.perfilFiscalId, d.tipo) : await perfilPadrao(tx, d.tipo);
         const [i] = await tx
           .insert(itens)
-          .values({ ...d, empresaId: u.empresaId })
+          .values({ ...d, perfilFiscalId, empresaId: u.empresaId })
           .returning();
         await this.auditoria.registrar(tx, u, 'CRIAR', 'item', i.id, null, i);
         return i;
@@ -59,14 +64,24 @@ export class ItensService {
     }
   }
 
+  private async conferirPerfil(tx: Tx, id: string, tipo: 'PRODUTO' | 'SERVICO') {
+    const [p] = await tx.select().from(perfisFiscais).where(eq(perfisFiscais.id, id));
+    if (!p || !p.ativo) throw new BadRequestException('Perfil fiscal não encontrado');
+    if (p.tipo !== tipo) throw new BadRequestException(tipo === 'SERVICO' ? 'Escolha um perfil fiscal de serviço' : 'Escolha um perfil fiscal de produto');
+    return p.id;
+  }
+
   async alterar(u: UsuarioLogado, id: string, d: AlterarItem) {
     try {
       return await this.dbs.comEmpresa(u.empresaId, async (tx) => {
         const [antes] = await tx.select().from(itens).where(eq(itens.id, id)).for('update');
         if (!antes) throw new NotFoundException('Item não encontrado');
+        if (d.perfilFiscalId) await this.conferirPerfil(tx, d.perfilFiscalId, d.tipo ?? antes.tipo);
+        // Mudou de produto para serviço (ou o contrário) sem escolher perfil: pega o padrão do novo tipo.
+        const extra = d.tipo && d.tipo !== antes.tipo && !d.perfilFiscalId ? { perfilFiscalId: await perfilPadrao(tx, d.tipo) } : {};
         const [depois] = await tx
           .update(itens)
-          .set({ ...d, atualizadoEm: new Date() })
+          .set({ ...d, ...extra, atualizadoEm: new Date() })
           .where(eq(itens.id, id))
           .returning();
         await this.auditoria.registrar(tx, u, d.ativo === false ? 'INATIVAR' : 'ALTERAR', 'item', id, antes, depois);

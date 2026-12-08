@@ -24,6 +24,7 @@ import {
   Plug,
   Receipt,
   ReceiptText,
+  Scale,
   ScanBarcode,
   Settings,
   ShoppingCart,
@@ -69,6 +70,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText },
       { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt },
       { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode },
+      { href: '/perfis-fiscais', rotulo: 'Perfis fiscais', icone: Scale },
     ],
   },
   {

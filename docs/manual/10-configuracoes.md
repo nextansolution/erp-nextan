@@ -4,7 +4,7 @@ Grupo **Configurações** do menu, só para administrador.
 
 ## Dados da empresa
 
-Dados cadastrais, **tipo de empresa** (Geral ou Informática / assistência técnica, que muda os campos da OS) e **garantia padrão** em dias.
+Dados cadastrais, **regime tributário** (Simples, MEI, Presumido ou Real), inscrição estadual e municipal (em testes), **tipo de empresa** (Geral ou Informática / assistência técnica, que muda os campos da OS) e **garantia padrão** em dias.
 
 ## Observações (em testes)
 

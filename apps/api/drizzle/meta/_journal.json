@@ -127,6 +127,13 @@
       "when": 1796749548411,
       "tag": "0017_pix_contas",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796751742582,
+      "tag": "0018_produtos_fiscal",
+      "breakpoints": true
     }
   ]
 }

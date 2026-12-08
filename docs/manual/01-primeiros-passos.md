@@ -27,7 +27,7 @@
 | Produtos e serviços | O que a empresa vende. |
 | Relatórios | Fluxo de caixa, inadimplência, a receber e a pagar. |
 | **Financeiro** | Contratos, Contas a receber, Cobrança, Contas a pagar. |
-| **Fiscal** | NFS-e, NF-e e NFC-e (em preparação). |
+| **Fiscal** | Perfis fiscais, NFS-e, NF-e e NFC-e (em preparação). |
 | **Configurações** | Dados da empresa, Observações, E-mail, Integrações, Usuários, Meios de pagamento, Contas bancárias e Pix. |
 
 - Os grupos Financeiro, Fiscal e Configurações abrem e fecham com um toque.

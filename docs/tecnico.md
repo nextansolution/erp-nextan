@@ -11,7 +11,7 @@ Resumo para quem mexe no código. Regras de trabalho completas no [CLAUDE.md](..
 | Banco de dados | PostgreSQL (fotos da OS ficam no próprio banco) | `apps/api/drizzle` (migrações) |
 | Monorepo | pnpm workspaces | raiz |
 
-Módulos da API (`apps/api/src`): `auth`, `usuarios`, `empresa`, `pessoas`, `itens`, `contratos`, `financeiro` (lançamentos, cobrança, rotina diária, webhooks), `pagamento` (meios de pagamento, Pix), `bancos` (provedores Cora/C6/simulado), `indices` (IPCA/IGP-M), `os`, `pedidos`, `relatorios`, `email`, `cnpj`, `assistente`, `auditoria`.
+Módulos da API (`apps/api/src`): `auth`, `usuarios`, `empresa`, `pessoas`, `itens`, `contratos`, `financeiro` (lançamentos, cobrança, rotina diária, webhooks), `pagamento` (meios de pagamento, Pix), `bancos` (provedores Cora/C6/simulado), `indices` (IPCA/IGP-M), `os`, `pedidos`, `relatorios`, `email`, `cnpj`, `fiscal` (perfis fiscais, NCM), `assistente`, `auditoria`.
 
 ## Regras que não podem ser quebradas
 
