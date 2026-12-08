@@ -75,6 +75,8 @@ describe('NFS-e Nacional: DPS', () => {
 
   seTiver('passa no XSD da produção restrita (leiaute da reforma, NT 009) já assinada', () => {
     const { xml } = montarDps(base());
+    // Produção restrita (Release 3 da NT 009, desde 07/12/2026) só aceita a versão 1.02.
+    expect(xml).toContain('versao="1.02"');
     const assinado = assinarXml(xml, 'infDPS', cert);
     validar(assinado, 'rtc');
   });
@@ -82,6 +84,7 @@ describe('NFS-e Nacional: DPS', () => {
   seTiver('passa no XSD da produção atual', () => {
     const { xml } = montarDps(base({ leiaute: 'atual', ambiente: 'producao' }));
     expect(xml).not.toContain('indDest');
+    expect(xml).toContain('versao="1.01"');
     validar(assinarXml(xml, 'infDPS', cert), 'atual');
   });
 
