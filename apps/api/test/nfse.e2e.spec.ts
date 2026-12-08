@@ -293,6 +293,27 @@ describe('NFS-e Nacional', () => {
     expect((await como(B).get(`/nfse/os/${os.id}`)).status).toBe(404);
   });
 
+  it('IM vazia na configuração: a nota sai sem IM, e o erro E0120 explica como resolver', async () => {
+    expect(sefin.ultimaDps()).toContain('<IM>12345</IM>');
+    sefin.respostas.push({ status: 400, corpo: { erros: [{ codigo: 'E0120', descricao: 'IM do prestador não deve ser informado' }] } });
+    const recusada = await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação de rede', valor: 300 });
+    expect(recusada.body.status).toBe('ERRO');
+    expect(recusada.body.erro).toMatch(/apague a inscrição municipal/);
+    const owner = new Pool({ connectionString: OWNER_URL });
+    await owner.query(`update empresas set inscricao_municipal = '99999' where cnpj = '11222333000181'`);
+    await owner.end();
+    await como(A).put('/nfse/config', { inscricaoMunicipal: '' });
+    const r = await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação de rede', valor: 300 });
+    expect(r.body.status).toBe('EMITIDA');
+    expect(sefin.ultimaDps()).not.toContain('<IM>');
+    expect(sefin.ultimaDps()).toContain('<pTotTribSN>6.50</pTotTribSN>');
+    // ME/EPP sem o percentual do Simples: o governo recusaria (E0712), então o ERP pede antes.
+    const sem = await como(A).put('/nfse/config', { percentualTributosSimples: '' });
+    expect(sem.body.pendencias.join()).toMatch(/Simples/);
+    expect((await como(A).post('/nfse/notas', { pessoaId: cliente, descricao: 'Instalação', valor: 10 })).status).toBe(400);
+    await como(A).put('/nfse/config', { percentualTributosSimples: '6,5' });
+  });
+
   it('cancela a nota no governo com motivo', async () => {
     const [n] = await notas('?status=EMITIDA');
     expect((await como(A).post(`/nfse/notas/${n.id}/cancelar`, { motivo: 'curto' })).status).toBe(400);

@@ -92,10 +92,22 @@ describe('NFS-e Nacional: DPS', () => {
     const d = base({ tomador: null });
     d.prestador.opcaoSimples = '1';
     d.valores = { valor: '99.9', issRetido: true, aliquotaIss: '2' };
+    d.valores = { ...d.valores, percentualTributosSimples: '13.45' };
     const { xml } = montarDps(d);
-    expect(xml).toContain('<indTotTrib>0</indTotTrib>');
+    // Não optante: percentuais federal/estadual/municipal, nunca indTotTrib nem pTotTribSN (E0713).
+    expect(xml).toContain('<pTotTrib><pTotTribFed>13.45</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>2.00</pTotTribMun></pTotTrib>');
+    expect(xml).not.toContain('indTotTrib');
     expect(xml).toContain('<tpRetISSQN>2</tpRetISSQN><pAliq>2.00</pAliq>');
     expect(xml).not.toContain('regApTribSN');
+    validar(assinarXml(xml, 'infDPS', cert), 'rtc');
+  });
+
+  seTiver('MEI: total de tributos com o indicador "não informar"', () => {
+    const d = base();
+    d.prestador.opcaoSimples = '2';
+    d.prestador.regimeApuracaoSimples = null;
+    const { xml } = montarDps(d);
+    expect(xml).toContain('<totTrib><indTotTrib>0</indTotTrib></totTrib>');
     validar(assinarXml(xml, 'infDPS', cert), 'rtc');
   });
 

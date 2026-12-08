@@ -434,7 +434,6 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
   }
 
   if (!f) return null;
-  const simples = f.opcaoSimples !== '1';
   return (
     <form onSubmit={salvar} className="space-y-4">
       {c.pendencias?.length > 0 && (
@@ -479,7 +478,10 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
             Preencher pelo CNPJ
           </Botao>
         </div>
-        <Campo rotulo="Inscrição municipal" maxLength={15} value={f.inscricaoMunicipal} onChange={(e) => setF({ ...f, inscricaoMunicipal: e.target.value })} />
+        <div>
+          <Campo rotulo="Inscrição municipal (opcional)" maxLength={15} value={f.inscricaoMunicipal} onChange={(e) => setF({ ...f, inscricaoMunicipal: e.target.value })} />
+          <p className="mt-1 text-xs text-slate-500">Deixe em branco. Só preencha se a prefeitura pedir: na maioria das cidades o governo recusa a nota com a inscrição (erro E0120).</p>
+        </div>
         <Selecao rotulo="Regime" value={f.opcaoSimples} onChange={(e) => setF({ ...f, opcaoSimples: e.target.value })}>
           <option value="3">Simples Nacional (ME/EPP)</option>
           <option value="2">MEI</option>
@@ -515,14 +517,22 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
         />
         <Campo rotulo="Código NBS (opcional)" placeholder="9 números" value={f.codigoNbs} onChange={(e) => setF({ ...f, codigoNbs: e.target.value })} />
         <Campo rotulo="Alíquota do ISS % (opcional)" inputMode="decimal" placeholder="a prefeitura calcula" value={f.aliquotaIss} onChange={(e) => setF({ ...f, aliquotaIss: e.target.value })} />
-        {simples && (
-          <Campo
-            rotulo="Tributos aproximados % (Simples)"
-            inputMode="decimal"
-            placeholder="Ex.: 6"
-            value={f.percentualTributosSimples}
-            onChange={(e) => setF({ ...f, percentualTributosSimples: e.target.value })}
-          />
+        {f.opcaoSimples !== '2' && (
+          <div>
+            <Campo
+              rotulo={f.opcaoSimples === '3' ? 'Tributos aproximados % (Simples)' : 'Tributos federais aproximados %'}
+              inputMode="decimal"
+              required
+              placeholder="Ex.: 6"
+              value={f.percentualTributosSimples}
+              onChange={(e) => setF({ ...f, percentualTributosSimples: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              {f.opcaoSimples === '3'
+                ? 'Obrigatório para ME/EPP: a alíquota efetiva do DAS (o contador informa).'
+                : 'Obrigatório: soma aproximada de PIS, COFINS, IR, CSLL e INSS. O ISS vai pela alíquota.'}
+            </p>
+          </div>
         )}
         <p className="text-xs text-slate-500 md:col-span-4">
           O código de tributação nacional (6 números) diz qual serviço está sendo prestado; o contador sabe qual é o da empresa. Ele vale para todas as notas. Um serviço do cadastro de
