@@ -1,0 +1,2 @@
+ALTER TABLE "empresas" ADD COLUMN "ordem_campos_os" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "empresas" ADD COLUMN "ordem_campos_pedido" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -8,6 +8,12 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { empresas } from '../db/schema';
 
+/** Ordem dos campos de texto arrastada na OS/pedido (ids dos campos). */
+const ordemCampos = z
+  .array(z.string().regex(/^[a-z0-9-]{1,40}$/i))
+  .max(60)
+  .refine((l) => new Set(l).size === l.length, 'Campo repetido na ordem');
+
 const alterarEmpresaSchema = z.object({
   razaoSocial: z.string().trim().min(2).max(200).optional(),
   nomeFantasia: z.string().trim().max(200).nullable().optional(),
@@ -16,6 +22,8 @@ const alterarEmpresaSchema = z.object({
   segmento: z.enum(['GERAL', 'INFORMATICA'], 'Escolha o tipo de empresa').optional(),
   garantiaPadraoDias: z.number().int('Garantia em dias inteiros').min(0).max(3650).nullable().optional(),
   camposObservacao: camposObservacaoSchema.optional(),
+  ordemCamposOs: ordemCampos.optional(),
+  ordemCamposPedido: ordemCampos.optional(),
 });
 
 /** Dados da própria empresa (o CNPJ não muda depois do cadastro). */

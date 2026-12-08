@@ -154,6 +154,10 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect(obs.body.camposObservacao).toHaveLength(1);
     const repetida = await como(A).patch('/empresa', { camposObservacao: [{ id: 'a', rotulo: 'X' }, { id: 'b', rotulo: 'x' }] });
     expect(repetida.status).toBe(400);
+    const ordem = await como(A).patch('/empresa', { ordemCamposOs: ['solucao', 'senha', 'solicitacao', 'equipamento'] });
+    expect(ordem.body.ordemCamposOs).toEqual(['solucao', 'senha', 'solicitacao', 'equipamento']);
+    expect((await como(A).patch('/empresa', { ordemCamposOs: ['a', 'a'] })).status).toBe(400);
+    expect((await como(A).patch('/empresa', { ordemCamposPedido: ['observacoes', 'senha'] })).body.ordemCamposPedido).toEqual(['observacoes', 'senha']);
     expect((await como(A).patch('/empresa', { segmento: 'PADARIA' })).status).toBe(400);
 
     const peca = (await como(A).post('/itens', { codigo: 'SSD', descricao: 'SSD 480 GB', tipo: 'PRODUTO', preco: '250,00' })).body.id;

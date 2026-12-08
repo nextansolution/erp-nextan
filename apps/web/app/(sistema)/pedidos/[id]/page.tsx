@@ -3,7 +3,8 @@
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
-import { ObservacoesExtras } from '@/components/ObservacoesExtras';
+import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
+import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { EditorItens, ItemLinha, LINHA_VAZIA, num, totalItens } from '@/components/EditorItens';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
@@ -26,7 +27,17 @@ export default function FormPedido() {
   const pode = perfil !== 'LEITURA';
   const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
 
-  const [f, setF] = useState<any>({ clienteId: '', vendedorId: '', validade: daquiA(15), previsaoEntrega: '', condicaoPagamento: '', desconto: '0,00', frete: '0,00', observacoes: '', observacoesExtras: {} });
+  const [f, setF] = useState<any>({
+    clienteId: '',
+    vendedorId: '',
+    validade: daquiA(15),
+    previsaoEntrega: '',
+    condicaoPagamento: '',
+    desconto: '0,00',
+    frete: '0,00',
+    observacoes: '',
+    observacoesExtras: {},
+  });
   const [itens, setItens] = useState<ItemLinha[]>([{ ...LINHA_VAZIA }]);
   const [pedido, setPedido] = useState<any>(null);
   const [clientes, setClientes] = useState<any[]>([]);
@@ -34,9 +45,13 @@ export default function FormPedido() {
   const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
   const [camposObs, setCamposObs] = useState<CampoObservacao[]>([]);
+  const [ordemCampos, setOrdemCampos] = useState<string[]>([]);
   const [fat, setFat] = useState<any>(null);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
-  const [aviso, setAviso] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null);
+  const [aviso, setAviso] = useState<{
+    tipo: 'erro' | 'ok';
+    texto: string;
+  } | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
@@ -53,14 +68,24 @@ export default function FormPedido() {
       observacoes: p.observacoes ?? '',
       observacoesExtras: p.observacoesExtras ?? {},
     });
-    setItens(p.itens.map((i: any) => ({ itemId: i.itemId, descricao: i.descricao, quantidade: Number(i.quantidade).toLocaleString('pt-BR'), valorUnitario: moedaBr(i.valorUnitario) })));
+    setItens(
+      p.itens.map((i: any) => ({
+        itemId: i.itemId,
+        descricao: i.descricao,
+        quantidade: Number(i.quantidade).toLocaleString('pt-BR'),
+        valorUnitario: moedaBr(i.valorUnitario),
+      })),
+    );
   };
 
   useEffect(() => {
     api('/pedidos/vendedores').then(setVendedores);
     api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
-    api('/empresa').then((e) => setCamposObs((e.camposObservacao ?? []).filter((c: CampoObservacao) => c.emPedido)));
+    api('/empresa').then((e) => {
+      setCamposObs((e.camposObservacao ?? []).filter((c: CampoObservacao) => c.emPedido));
+      setOrdemCampos(e.ordemCamposPedido ?? []);
+    });
     if (!novo) api(`/pedidos/${id}`).then(aplicar);
     else setF((x: any) => ({ ...x, vendedorId: lerSessao()?.usuario.id ?? '' }));
   }, [id, novo]);
@@ -69,6 +94,38 @@ export default function FormPedido() {
   const subtotal = totalItens(itens);
   const total = subtotal - num(f.desconto) + num(f.frete);
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
+  // Observações do pedido (as criadas pela empresa + a geral), na ordem que a empresa arrastou.
+  const camposTexto = ordenarCampos(
+    [
+      ...camposObs.map((c) => ({
+        id: c.id,
+        rotulo: c.rotulo,
+        soEquipe: !c.imprimir,
+        valor: f.observacoesExtras[c.id] ?? '',
+        aoMudar: (v: string) => set('observacoesExtras', { ...f.observacoesExtras, [c.id]: v }),
+      })),
+      {
+        id: 'observacoes',
+        rotulo: 'Observações (saem na impressão)',
+        soEquipe: false,
+        valor: f.observacoes,
+        aoMudar: (v: string) => set('observacoes', v),
+      },
+    ],
+    ordemCampos,
+  );
+  async function salvarOrdem(novos: { id: string }[]) {
+    const ordemCamposPedido = novos.map((c) => c.id);
+    setOrdemCampos(ordemCamposPedido);
+    try {
+      await api('/empresa', { metodo: 'PATCH', corpo: { ordemCamposPedido } });
+    } catch (e: any) {
+      setAviso({
+        tipo: 'erro',
+        texto: `Não deu para salvar a ordem: ${e.message}`,
+      });
+    }
+  }
 
   async function salvar(e?: FormEvent) {
     e?.preventDefault();
@@ -88,7 +145,10 @@ export default function FormPedido() {
         itens: itens.filter((i) => i.descricao.trim()),
       };
       if (novo) {
-        const p = await api('/pedidos', { metodo: 'POST', corpo: { ...corpo, clienteId: f.clienteId } });
+        const p = await api('/pedidos', {
+          metodo: 'POST',
+          corpo: { ...corpo, clienteId: f.clienteId },
+        });
         router.replace(`/pedidos/${p.id}`);
       } else {
         aplicar(await api(`/pedidos/${id}`, { metodo: 'PATCH', corpo }));
@@ -106,9 +166,17 @@ export default function FormPedido() {
     setAviso(null);
     setOcupado(true);
     try {
-      aplicar(await api(`/pedidos/${id}/status`, { metodo: 'POST', corpo: { status } }));
+      aplicar(
+        await api(`/pedidos/${id}/status`, {
+          metodo: 'POST',
+          corpo: { status },
+        }),
+      );
       setConfirmarCancelar(false);
-      setAviso({ tipo: 'ok', texto: status === 'APROVADO' ? 'Pedido aprovado.' : status === 'CANCELADO' ? 'Pedido cancelado.' : 'Voltou para orçamento.' });
+      setAviso({
+        tipo: 'ok',
+        texto: status === 'APROVADO' ? 'Pedido aprovado.' : status === 'CANCELADO' ? 'Pedido cancelado.' : 'Voltou para orçamento.',
+      });
     } catch (e: any) {
       setAviso({ tipo: 'erro', texto: e.message });
     } finally {
@@ -120,7 +188,10 @@ export default function FormPedido() {
     setAviso(null);
     setOcupado(true);
     try {
-      const r = await api(`/pedidos/${id}/faturar`, { metodo: 'POST', corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null } });
+      const r = await api(`/pedidos/${id}/faturar`, {
+        metodo: 'POST',
+        corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null },
+      });
       aplicar(r);
       setFat(null);
       const erros = r.cobrancas.filter((c: any) => c.status !== 'EMITIDA').length;
@@ -177,7 +248,17 @@ export default function FormPedido() {
               </Botao>
             )}
             {financeiro && pedido.status === 'APROVADO' && !fat && !confirmarCancelar && (
-              <Botao type="button" onClick={() => setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true })}>
+              <Botao
+                type="button"
+                onClick={() =>
+                  setFat({
+                    vencimento: hoje(),
+                    parcelas: 1,
+                    contaBancariaId: '',
+                    emitirCobranca: true,
+                  })
+                }
+              >
                 Faturar {formatarMoeda(pedido.total)}
               </Botao>
             )}
@@ -305,11 +386,13 @@ export default function FormPedido() {
         </section>
       )}
 
-      <ObservacoesExtras campos={camposObs} valores={f.observacoesExtras} aoMudar={(v) => set('observacoesExtras', v)} travado={travado} />
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-        <Campo rotulo="Observações (saem na impressão)" disabled={travado} value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} />
-      </section>
+      <ListaArrastavel className="space-y-4 md:space-y-6" itens={camposTexto} chave={(c) => c.id} habilitado={perfil === 'ADMIN'} aoMudar={salvarOrdem}>
+        {(c, alca) => (
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
+            <CampoTexto rotulo={c.rotulo} linhas={2} disabled={travado} selo={c.soEquipe ? SELO_EQUIPE : undefined} alca={alca} valor={c.valor} aoMudar={c.aoMudar} erro={campos[c.id]} />
+          </section>
+        )}
+      </ListaArrastavel>
 
       {/* Celular: total e salvar sempre à mão, fixos no rodapé. */}
       {!travado && (
