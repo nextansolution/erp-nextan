@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, desc, eq, ilike, inArray, or, SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, SQL, sql } from 'drizzle-orm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
-import { dividir, somarMeses } from '../common/datas';
+import { dividir, hoje, somarMeses } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
-import { auditoria, contasBancarias, contratos, empresas, itens, lancamentos, ordensServico, osAnexos, osItens, pessoas, usuarios } from '../db/schema';
+import { auditoria, cobrancas, contasBancarias, contratos, empresas, itens, lancamentos, ordensServico, osAnexos, osItens, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
 import { AlterarOs, CriarOs, Faturar, FiltroOs, NovoAnexo, StatusOs, TRANSICOES } from './os.schemas';
 
@@ -39,7 +39,7 @@ export class OsService {
 
   listar(u: UsuarioLogado, f: FiltroOs) {
     return this.dbs.comEmpresa(u.empresaId, async (tx) => {
-      const conds: SQL[] = [];
+      const conds: SQL[] = [isNull(ordensServico.excluidaEm)];
       if (f.status === 'EM_ABERTO') conds.push(inArray(ordensServico.status, ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO']));
       else if (f.status) conds.push(eq(ordensServico.status, f.status));
       if (f.clienteId) conds.push(eq(ordensServico.clienteId, f.clienteId));
@@ -93,7 +93,7 @@ export class OsService {
 
   async carregar(tx: Tx, id: string) {
     const [o] = await tx.select({ os: ordensServico, subtotal: subtotalOs }).from(ordensServico).where(eq(ordensServico.id, id));
-    if (!o) throw new NotFoundException('Ordem de serviço não encontrada');
+    if (!o || o.os.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
     const itensOs = await tx.select().from(osItens).where(eq(osItens.osId, id)).orderBy(asc(osItens.descricao));
     const [cliente] = await tx
       .select({ id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia, documento: pessoas.documento, telefone: pessoas.telefone, email: pessoas.email })
@@ -237,6 +237,44 @@ export class OsService {
     const cobrancas = [];
     if (d.emitirCobranca) for (const lid of criados) cobrancas.push(await this.cobranca.emitir(u, lid, d.contaBancariaId));
     return { ...(await this.obter(u, id)), cobrancas };
+  }
+
+  /**
+   * Desfaz o faturamento: cancela as contas a receber (e os boletos/Pix ainda vivos no banco)
+   * e a OS volta para concluída. Se o cliente já pagou alguma parcela, o recebimento
+   * precisa ser estornado no Financeiro antes.
+   */
+  estornar(u: UsuarioLogado, id: string) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [o] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (!o || o.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
+      if (o.status !== 'FATURADA') throw new BadRequestException('Só dá para estornar OS faturada');
+      const contas = await tx.select().from(lancamentos).where(and(eq(lancamentos.origem, 'OS'), eq(lancamentos.origemId, id)));
+      const pagas = contas.filter((l) => l.status === 'PAGO');
+      if (pagas.length) throw new BadRequestException(`O cliente já pagou ${pagas.length} parcela(s) desta OS: estorne o recebimento em Contas a receber antes`);
+      for (const l of contas.filter((x) => x.status === 'ABERTO')) {
+        const [depois] = await tx.update(lancamentos).set({ status: 'CANCELADO', atualizadoEm: new Date() }).where(eq(lancamentos.id, l.id)).returning();
+        await this.auditoria.registrar(tx, u, 'CANCELAR', 'lancamento', l.id, l, depois);
+        const vivas = await tx.select().from(cobrancas).where(and(eq(cobrancas.lancamentoId, l.id), inArray(cobrancas.status, ['PENDENTE', 'EMITIDA'])));
+        for (const c of vivas) await this.cobranca.cancelarCobranca(tx, u, c);
+      }
+      await this.cobranca.atualizarSituacaoCliente(tx, u, o.clienteId, hoje());
+      await tx.update(ordensServico).set({ status: 'CONCLUIDA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(tx, u, 'ESTORNAR', 'os', id, { status: 'FATURADA' }, { status: 'CONCLUIDA', contasCanceladas: contas.length });
+      return this.carregar(tx, id);
+    });
+  }
+
+  /** Tira a OS das listas (fica guardada no banco e na auditoria). OS faturada precisa ser estornada antes. */
+  excluir(u: UsuarioLogado, id: string) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [o] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (!o || o.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
+      if (o.status === 'FATURADA') throw new BadRequestException('OS faturada: estorne o faturamento antes de excluir');
+      await tx.update(ordensServico).set({ excluidaEm: new Date(), atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(tx, u, 'EXCLUIR', 'os', id, { numero: o.numero, status: o.status }, { excluida: true });
+      return { ok: true };
+    });
   }
 
   /** Guarda uma foto na OS (a tela já reduz a imagem antes de enviar). */

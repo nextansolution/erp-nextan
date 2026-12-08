@@ -220,4 +220,22 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect((await como(tokenTecnico).delete(`/ordens-servico/${os.id}/anexos/${a.body.id}`)).status).toBe(200);
     expect((await como(A).get(`/ordens-servico/${os.id}`)).body.anexos).toHaveLength(0);
   });
+  it('estorna o faturamento e exclui a OS (sem apagar do banco)', async () => {
+    expect((await como(A).delete(`/ordens-servico/${os1.id}`)).status).toBe(400);
+    expect((await como(tokenTecnico).post(`/ordens-servico/${os1.id}/estornar`)).status).toBe(403);
+    const r = await como(A).post(`/ordens-servico/${os1.id}/estornar`);
+    expect(r.status).toBe(200);
+    expect(r.body.status).toBe('CONCLUIDA');
+    expect(r.body.faturamento.every((l: any) => l.status === 'CANCELADO')).toBe(true);
+    expect((await como(A).post(`/ordens-servico/${os1.id}/estornar`)).status).toBe(400);
+    expect((await como(tokenTecnico).delete(`/ordens-servico/${os1.id}`)).status).toBe(403);
+    expect((await como(B).delete(`/ordens-servico/${os1.id}`)).status).toBe(404);
+    expect((await como(A).delete(`/ordens-servico/${os1.id}`)).status).toBe(200);
+    expect((await como(A).get(`/ordens-servico/${os1.id}`)).status).toBe(404);
+    expect((await como(A).get('/ordens-servico')).body.dados.some((o: any) => o.id === os1.id)).toBe(false);
+    const owner = new Pool({ connectionString: OWNER_URL });
+    const { rows } = await owner.query('select excluida_em from ordens_servico where id = $1', [os1.id]);
+    await owner.end();
+    expect(rows[0].excluida_em).not.toBeNull();
+  });
 });

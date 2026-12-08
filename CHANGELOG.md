@@ -8,7 +8,7 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
-- **Botão Ações na lista de OS.** Cada OS ganhou o botão Ações com: Abrir, Imprimir, Faturar (lança as contas a receber no Financeiro; se a OS ainda estiver aberta, vira "Concluir e faturar"; se já foi faturada, vira "Ver no financeiro"), Emitir NFS-e e, quando a OS tem produto, Emitir NF-e. No celular as opções sobem do rodapé com botões grandes.
+- **Botão Ações na lista de OS.** Cada OS ganhou o botão Ações com: Abrir, Imprimir, Enviar por e-mail (o texto vem pronto e você revisa antes de enviar), Enviar por WhatsApp (em breve), Faturar (lança as contas a receber no Financeiro; se a OS ainda estiver aberta, vira "Concluir e faturar"; se já foi faturada, vira "Ver no financeiro"), Emitir NFS-e e, quando a OS tem produto, Emitir NF-e, Estornar faturamento (cancela as contas a receber e os boletos, e a OS volta para concluída), Cancelar OS e Excluir (só administrador; a OS some das listas mas fica guardada no histórico). As ações que não têm volta pedem confirmação. No celular as opções sobem do rodapé com botões grandes.
 - **Menu Fiscal.** Novo grupo no menu com NFS-e, NF-e e NFC-e. Por enquanto cada tela explica o que a nota vai fazer e o que falta para ligar (certificado digital, inscrições). A emissão chega numa próxima etapa.
 
 - **Arrastar para mudar a ordem.** Na OS (Equipamentos, Problema relatado, Laudo técnico e as observações criadas pela empresa) e no pedido (observações), o administrador muda a ordem dos campos arrastando pela alça ⋮⋮, com o dedo no celular ou com o mouse. A ordem vale para todas as OS e pedidos da empresa e também para a impressão. Em Configurações > Observações a ordem também é mudada arrastando.

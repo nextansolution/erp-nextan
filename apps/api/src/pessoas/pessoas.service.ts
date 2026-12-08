@@ -102,14 +102,14 @@ export class PessoasService {
       const os = await linhas(sql`
         select o.id, o.numero, o.status, o.criado_em as "criadoEm",
           (coalesce((select sum(round(i.quantidade * i.valor_unitario, 2)) from os_itens i where i.os_id = o.id), 0) - o.desconto)::numeric(14,2)::text as total
-        from ordens_servico o where o.cliente_id = ${id} order by o.numero desc limit 10`);
+        from ordens_servico o where o.cliente_id = ${id} and o.excluida_em is null order by o.numero desc limit 10`);
       const pedidos = await linhas(sql`
         select pd.id, pd.numero, pd.status, pd.criado_em as "criadoEm",
           (coalesce((select sum(round(i.quantidade * i.valor_unitario, 2)) from pedido_itens i where i.pedido_id = pd.id), 0) - pd.desconto + pd.frete)::numeric(14,2)::text as total
         from pedidos pd where pd.cliente_id = ${id} order by pd.numero desc limit 10`);
       const [n] = await linhas(sql`select
           (select count(*)::int from contratos where cliente_id = ${id}) as contratos,
-          (select count(*)::int from ordens_servico where cliente_id = ${id}) as os,
+          (select count(*)::int from ordens_servico where cliente_id = ${id} and excluida_em is null) as os,
           (select count(*)::int from pedidos where cliente_id = ${id}) as pedidos`);
       return { receber: porTipo('RECEBER'), pagar: porTipo('PAGAR'), lancamentos, contratos, os, pedidos, totais: n };
     });

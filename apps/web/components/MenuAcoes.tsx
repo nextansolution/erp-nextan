@@ -65,7 +65,7 @@ export function MenuAcoes({ acoes, titulo }: { acoes: Acao[]; titulo?: string })
             <div
               role="menu"
               style={{ '--topo': `${pos.top}px`, '--direita': `${pos.right}px` } as CSSProperties}
-              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-white p-2 pb-6 shadow-2xl md:inset-x-auto md:bottom-auto md:right-[var(--direita)] md:top-[var(--topo)] md:w-64 md:rounded-xl md:border md:border-slate-200 md:pb-2 md:shadow-lg"
+              className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-white p-2 pb-6 shadow-2xl md:inset-x-auto md:bottom-auto md:right-[var(--direita)] md:top-[var(--topo)] md:max-h-[calc(100vh-var(--topo)-8px)] md:w-64 md:overflow-y-auto md:rounded-xl md:border md:border-slate-200 md:pb-2 md:shadow-lg"
             >
               {titulo && <div className="px-3 pb-2 pt-1 text-sm font-semibold text-slate-500 md:hidden">{titulo}</div>}
               {acoes.map((a) => (
