@@ -494,6 +494,8 @@ export const ordensServico = pgTable(
     excluidaEm: timestamp('excluida_em', { withTimezone: true }),
     /** OS nova que juntou esta (situação AGRUPADA): a original fica guardada como estava. */
     agrupadaNaOsId: uuid('agrupada_na_os_id').references((): AnyPgColumn => ordensServico.id),
+    /** Situação que a OS tinha antes de ser agrupada: volta para ela se o agrupamento for desfeito. */
+    statusAntesAgrupar: statusOsEnum('status_antes_agrupar'),
     desconto: numeric('desconto', { precision: 14, scale: 2 }).notNull().default('0'),
     observacoes: text('observacoes'),
     criadoEm: criadoEm(),

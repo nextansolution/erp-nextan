@@ -48,6 +48,13 @@ export const criarOsSchema = z.object({
   prioridade: campos.prioridade.default('NORMAL'),
   desconto: campos.desconto.default('0.00'),
   itens: campos.itens.default([]),
+  /** OS que esta junta (agrupamento): ao salvar, elas ficam como "agrupada". */
+  agruparIds: z
+    .array(z.uuid())
+    .min(2, 'Escolha pelo menos duas OS')
+    .max(50, 'Agrupe até 50 OS de uma vez')
+    .refine((l) => new Set(l).size === l.length, 'OS repetida na lista')
+    .optional(),
 });
 export const alterarOsSchema = z.object(campos).partial();
 export type CriarOs = z.infer<typeof criarOsSchema>;

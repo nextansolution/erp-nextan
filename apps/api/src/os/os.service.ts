@@ -153,7 +153,7 @@ export class OsService {
       await this.validar(tx, u, d.clienteId, d);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('os_numero:' || ${u.empresaId}))`);
       const [{ ultimo }] = await tx.select({ ultimo: sql<number>`coalesce(max(${ordensServico.numero}), 0)::int` }).from(ordensServico);
-      const { itens: itensD, ...campos } = d;
+      const { itens: itensD, agruparIds, ...campos } = d;
       // Garantia em branco: usa a garantia padrão da empresa.
       if (campos.garantiaDias === undefined) {
         const [e] = await tx.select({ g: empresas.garantiaPadraoDias }).from(empresas);
@@ -164,7 +164,8 @@ export class OsService {
         .values({ ...campos, numero: ultimo + 1, empresaId: u.empresaId })
         .returning();
       await this.gravarItens(tx, u.empresaId, o.id, itensD);
-      await this.auditoria.registrar(tx, u, 'CRIAR', 'os', o.id, null, { numero: o.numero, status: o.status, itens: itensD.length });
+      const agrupa = agruparIds?.length ? await this.agruparNaNova(tx, u, o, agruparIds) : undefined;
+      await this.auditoria.registrar(tx, u, 'CRIAR', 'os', o.id, null, { numero: o.numero, status: o.status, itens: itensD.length, ...(agrupa ? { agrupa } : {}) });
       return this.carregar(tx, o.id);
     });
   }
@@ -279,84 +280,109 @@ export class OsService {
   }
 
   /**
-   * Junta várias OS do mesmo cliente numa OS nova, com os itens, textos, observações e fotos
-   * de todas. As originais não são alteradas: ficam com a situação "agrupada" e apontam
-   * para a nova. Se todas já estavam concluídas, a nova já nasce concluída (pronta para faturar).
+   * Agrupamento em dois passos: a prévia monta a OS nova (sem gravar nada) para o usuário
+   * revisar na tela; só quando ele salva (criar com agruparIds) as originais viram "agrupada".
    */
-  agrupar(u: UsuarioLogado, d: Agrupar) {
+  private async juntarOs(tx: Tx, ids: string[], travar: boolean) {
+    const q = tx.select().from(ordensServico).where(inArray(ordensServico.id, ids)).orderBy(asc(ordensServico.numero));
+    const lista = travar ? await q.for('update') : await q;
+    const vivas = lista.filter((o) => !o.excluidaEm);
+    if (vivas.length !== ids.length) throw new NotFoundException('Ordem de serviço não encontrada');
+    if (new Set(vivas.map((o) => o.clienteId)).size > 1) throw new BadRequestException('Só dá para agrupar OS do mesmo cliente');
+    const travada = vivas.find((o) => !['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA'].includes(o.status));
+    if (travada) throw new BadRequestException(`A OS ${travada.numero} está ${NOME_STATUS[travada.status]}: só dá para agrupar OS em aberto ou concluídas`);
+
+    const unicos = <T>(l: (T | null | undefined)[]) => [...new Set(l.filter((x): x is T => x != null && x !== ''))];
+    /** Texto de cada OS com o número na frente; se for tudo igual, fica um só. */
+    const juntar = (pegar: (o: (typeof vivas)[number]) => string | null) => {
+      const textos = vivas.map((o) => ({ n: o.numero, t: pegar(o)?.trim() })).filter((x) => x.t);
+      if (!textos.length) return null;
+      if (new Set(textos.map((x) => x.t)).size === 1) return textos[0].t!;
+      return textos.map((x) => `OS ${x.n}: ${x.t}`).join('\n');
+    };
+    const igual = <T>(l: T[]) => (new Set(l).size === 1 ? l[0] : null);
+    const extras: Record<string, string> = {};
+    for (const chave of new Set(vivas.flatMap((o) => Object.keys(o.observacoesExtras ?? {})))) {
+      const v = juntar((o) => o.observacoesExtras?.[chave] ?? null);
+      if (v) extras[chave] = v;
+    }
+    const numeros = vivas.map((o) => o.numero);
+    const desconto = vivas.reduce((t, o) => t + Math.round(Number(o.desconto) * 100), 0) / 100;
+    const itensOs = await tx.select().from(osItens).where(inArray(osItens.osId, ids));
+    const posicao = new Map(vivas.map((o, i) => [o.id, i]));
+    itensOs.sort((x, y) => posicao.get(x.osId)! - posicao.get(y.osId)!);
+    const [{ fotos }] = await tx.select({ fotos: count() }).from(osAnexos).where(inArray(osAnexos.osId, ids));
+    return {
+      vivas,
+      fotos,
+      dados: {
+        clienteId: vivas[0].clienteId,
+        contratoId: igual(vivas.map((o) => o.contratoId)),
+        prioridade: vivas.reduce((p, o) => (PESO_PRIORIDADE[o.prioridade] > PESO_PRIORIDADE[p] ? o.prioridade : p), vivas[0].prioridade),
+        solicitacao: juntar((o) => o.solicitacao) ?? `Agrupamento das OS ${numeros.join(', ')}`,
+        solucao: juntar((o) => o.solucao),
+        tecnicoId: igual(vivas.map((o) => o.tecnicoId)) ?? unicos(vivas.map((o) => o.tecnicoId))[0] ?? null,
+        previsao: unicos(vivas.map((o) => o.previsao)).sort().pop() ?? null,
+        condicaoPagamento: unicos(vivas.map((o) => o.condicaoPagamento?.trim())).join(' / ').slice(0, 200) || null,
+        garantiaDias: vivas.reduce<number | null>((g, o) => (o.garantiaDias != null && (g == null || o.garantiaDias > g) ? o.garantiaDias : g), null),
+        equipamento: unicos(vivas.flatMap((o) => (o.equipamento ?? '').split('\n').map((l) => l.trim()))).join('\n') || null,
+        observacoesExtras: extras,
+        desconto: desconto.toFixed(2),
+        observacoes: [`Agrupa as OS ${numeros.join(', ')}.`, juntar((o) => o.observacoes)].filter(Boolean).join('\n'),
+        itens: itensOs.map((i) => ({ itemId: i.itemId, tipo: i.tipo, descricao: i.descricao, quantidade: i.quantidade, valorUnitario: i.valorUnitario })),
+      },
+    };
+  }
+
+  /** Monta a OS nova do agrupamento para a tela, sem gravar nada. */
+  previaAgrupamento(u: UsuarioLogado, d: Agrupar) {
     return this.dbs.comEmpresa(u.empresaId, async (tx) => {
-      const lista = await tx.select().from(ordensServico).where(inArray(ordensServico.id, d.ids)).orderBy(asc(ordensServico.numero)).for('update');
-      const vivas = lista.filter((o) => !o.excluidaEm);
-      if (vivas.length !== d.ids.length) throw new NotFoundException('Ordem de serviço não encontrada');
-      if (new Set(vivas.map((o) => o.clienteId)).size > 1) throw new BadRequestException('Só dá para agrupar OS do mesmo cliente');
-      const travada = vivas.find((o) => !['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA'].includes(o.status));
-      if (travada) throw new BadRequestException(`A OS ${travada.numero} está ${NOME_STATUS[travada.status]}: só dá para agrupar OS em aberto ou concluídas`);
+      const { vivas, dados, fotos } = await this.juntarOs(tx, d.ids, false);
+      return { ...dados, fotos, agrupa: vivas.map((o) => ({ id: o.id, numero: o.numero, status: o.status })) };
+    });
+  }
 
-      const unicos = <T>(l: (T | null | undefined)[]) => [...new Set(l.filter((x): x is T => x != null && x !== ''))];
-      /** Texto de cada OS com o número na frente; se for tudo igual, fica um só. */
-      const juntar = (pegar: (o: (typeof vivas)[number]) => string | null) => {
-        const textos = vivas.map((o) => ({ n: o.numero, t: pegar(o)?.trim() })).filter((x) => x.t);
-        if (!textos.length) return null;
-        if (new Set(textos.map((x) => x.t)).size === 1) return textos[0].t!;
-        return textos.map((x) => `OS ${x.n}: ${x.t}`).join('\n');
-      };
-      const igual = <T>(l: T[]) => (new Set(l).size === 1 ? l[0] : null);
-      const extras: Record<string, string> = {};
-      for (const chave of new Set(vivas.flatMap((o) => Object.keys(o.observacoesExtras ?? {})))) {
-        const v = juntar((o) => o.observacoesExtras?.[chave] ?? null);
-        if (v) extras[chave] = v;
+  /** Grava o agrupamento junto com a OS nova (chamado dentro do criar). */
+  private async agruparNaNova(tx: Tx, u: UsuarioLogado, nova: typeof ordensServico.$inferSelect, ids: string[]) {
+    const { vivas } = await this.juntarOs(tx, ids, true);
+    if (vivas[0].clienteId !== nova.clienteId) throw new BadRequestException('A OS nova precisa ser do mesmo cliente das OS agrupadas');
+    // Fotos: copia para a OS nova (as originais continuam com as delas).
+    await tx.execute(sql`
+      insert into os_anexos (empresa_id, os_id, nome, tipo_conteudo, tamanho, conteudo, usuario_id, criado_em)
+      select empresa_id, ${nova.id}, nome, tipo_conteudo, tamanho, conteudo, usuario_id, criado_em
+        from os_anexos where os_id in (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})`);
+    for (const o of vivas) {
+      await tx
+        .update(ordensServico)
+        .set({ status: 'AGRUPADA', statusAntesAgrupar: o.status, agrupadaNaOsId: nova.id, atualizadoEm: new Date() })
+        .where(eq(ordensServico.id, o.id));
+      await this.auditoria.registrar(tx, u, 'AGRUPAR', 'os', o.id, { status: o.status }, { status: 'AGRUPADA', osNova: nova.numero });
+    }
+    // Todas já estavam concluídas: a nova já nasce pronta para faturar.
+    if (vivas.every((o) => o.status === 'CONCLUIDA'))
+      await tx.update(ordensServico).set({ status: 'CONCLUIDA', concluidaEm: new Date() }).where(eq(ordensServico.id, nova.id));
+    return vivas.map((o) => o.numero);
+  }
+
+  /**
+   * Desfaz o agrupamento: as OS originais voltam para a situação que tinham e a OS nova
+   * é cancelada (fica no histórico). OS nova faturada precisa ser estornada antes.
+   */
+  desagrupar(u: UsuarioLogado, id: string) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [nova] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
+      if (!nova || nova.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
+      const originais = await tx.select().from(ordensServico).where(eq(ordensServico.agrupadaNaOsId, id)).for('update');
+      if (!originais.length) throw new BadRequestException('Esta OS não é um agrupamento');
+      if (nova.status === 'FATURADA') throw new BadRequestException('OS faturada: estorne o faturamento antes de desfazer o agrupamento');
+      for (const o of originais) {
+        const volta: StatusOs = o.statusAntesAgrupar ?? (o.concluidaEm ? 'CONCLUIDA' : 'ABERTA');
+        await tx.update(ordensServico).set({ status: volta, statusAntesAgrupar: null, agrupadaNaOsId: null, atualizadoEm: new Date() }).where(eq(ordensServico.id, o.id));
+        await this.auditoria.registrar(tx, u, 'DESAGRUPAR', 'os', o.id, { status: 'AGRUPADA', osNova: nova.numero }, { status: volta });
       }
-      const numeros = vivas.map((o) => o.numero);
-      const todasConcluidas = vivas.every((o) => o.status === 'CONCLUIDA');
-      const desconto = vivas.reduce((t, o) => t + Math.round(Number(o.desconto) * 100), 0) / 100;
-      const interna = juntar((o) => o.observacoes);
-
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('os_numero:' || ${u.empresaId}))`);
-      const [{ ultimo }] = await tx.select({ ultimo: sql<number>`coalesce(max(${ordensServico.numero}), 0)::int` }).from(ordensServico);
-      const [nova] = await tx
-        .insert(ordensServico)
-        .values({
-          empresaId: u.empresaId,
-          numero: ultimo + 1,
-          clienteId: vivas[0].clienteId,
-          contratoId: igual(vivas.map((o) => o.contratoId)),
-          status: todasConcluidas ? 'CONCLUIDA' : 'ABERTA',
-          concluidaEm: todasConcluidas ? new Date() : null,
-          prioridade: vivas.reduce((p, o) => (PESO_PRIORIDADE[o.prioridade] > PESO_PRIORIDADE[p] ? o.prioridade : p), vivas[0].prioridade),
-          solicitacao: juntar((o) => o.solicitacao) ?? `Agrupamento das OS ${numeros.join(', ')}`,
-          solucao: juntar((o) => o.solucao),
-          tecnicoId: igual(vivas.map((o) => o.tecnicoId)) ?? unicos(vivas.map((o) => o.tecnicoId))[0] ?? null,
-          previsao: unicos(vivas.map((o) => o.previsao)).sort().pop() ?? null,
-          condicaoPagamento: unicos(vivas.map((o) => o.condicaoPagamento?.trim())).join(' / ').slice(0, 200) || null,
-          garantiaDias: vivas.reduce<number | null>((g, o) => (o.garantiaDias != null && (g == null || o.garantiaDias > g) ? o.garantiaDias : g), null),
-          equipamento: unicos(vivas.flatMap((o) => (o.equipamento ?? '').split('\n').map((l) => l.trim()))).join('\n') || null,
-          observacoesExtras: extras,
-          desconto: desconto.toFixed(2),
-          observacoes: [`Agrupa as OS ${numeros.join(', ')}.`, interna].filter(Boolean).join('\n'),
-        })
-        .returning();
-
-      const itensOs = await tx.select().from(osItens).where(inArray(osItens.osId, d.ids));
-      const porOs = new Map(vivas.map((o, i) => [o.id, i]));
-      itensOs.sort((a, b) => porOs.get(a.osId)! - porOs.get(b.osId)!);
-      await this.gravarItens(
-        tx,
-        u.empresaId,
-        nova.id,
-        itensOs.map((i) => ({ itemId: i.itemId, tipo: i.tipo, descricao: i.descricao, quantidade: i.quantidade, valorUnitario: i.valorUnitario })),
-      );
-      // Fotos: copia para a OS nova (as originais continuam com as delas).
-      await tx.execute(sql`
-        insert into os_anexos (empresa_id, os_id, nome, tipo_conteudo, tamanho, conteudo, usuario_id, criado_em)
-        select empresa_id, ${nova.id}, nome, tipo_conteudo, tamanho, conteudo, usuario_id, criado_em
-          from os_anexos where os_id in (${sql.join(d.ids.map((x) => sql`${x}::uuid`), sql`, `)})`);
-
-      for (const o of vivas) {
-        await tx.update(ordensServico).set({ status: 'AGRUPADA', agrupadaNaOsId: nova.id, atualizadoEm: new Date() }).where(eq(ordensServico.id, o.id));
-        await this.auditoria.registrar(tx, u, 'AGRUPAR', 'os', o.id, { status: o.status }, { status: 'AGRUPADA', osNova: nova.numero });
-      }
-      await this.auditoria.registrar(tx, u, 'CRIAR', 'os', nova.id, null, { numero: nova.numero, status: nova.status, agrupa: numeros, itens: itensOs.length });
-      return this.carregar(tx, nova.id);
+      await tx.update(ordensServico).set({ status: 'CANCELADA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(tx, u, 'DESAGRUPAR', 'os', id, { status: nova.status }, { status: 'CANCELADA', devolvidas: originais.map((o) => o.numero) });
+      return { ok: true, devolvidas: originais.map((o) => ({ id: o.id, numero: o.numero })) };
     });
   }
 

@@ -33,7 +33,6 @@ export default function OrdensServico() {
   const [ocupado, setOcupado] = useState(false);
   /** OS marcadas para agrupar (vale entre páginas e abas). */
   const [marcadas, setMarcadas] = useState<Record<string, { numero: number; clienteId: string; cliente: string }>>({});
-  const [agrupar, setAgrupar] = useState(false);
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('EM_ABERTO');
   const [pagina, setPagina] = useState(1);
@@ -61,20 +60,9 @@ export default function OrdensServico() {
     .sort((a, b) => a.numero - b.numero);
   const clientesMarcados = new Set(listaMarcadas.map((m) => m.clienteId));
 
-  async function agruparMarcadas() {
-    setErro('');
-    setOcupado(true);
-    try {
-      const nova = await api('/ordens-servico/agrupar', { metodo: 'POST', corpo: { ids: listaMarcadas.map((m) => m.id) } });
-      setMarcadas({});
-      setAgrupar(false);
-      router.push(`/os/${nova.id}`);
-    } catch (e: any) {
-      setErro(e.message);
-      setAgrupar(false);
-    } finally {
-      setOcupado(false);
-    }
+  /** Abre a OS nova já preenchida; as marcadas só ficam "Agrupada" quando ela for salva. */
+  function agruparMarcadas() {
+    router.push(`/os/novo?agrupar=${listaMarcadas.map((m) => m.id).join(',')}`);
   }
 
   /** Opções do botão Ações de cada OS. */
@@ -366,32 +354,13 @@ export default function OrdensServico() {
                 <Botao type="button" variante="secundario" onClick={() => setMarcadas({})}>
                   Limpar
                 </Botao>
-                <Botao type="button" disabled={listaMarcadas.length < 2 || clientesMarcados.size > 1} onClick={() => setAgrupar(true)}>
+                <Botao type="button" disabled={listaMarcadas.length < 2 || clientesMarcados.size > 1} onClick={agruparMarcadas}>
                   Agrupar
                 </Botao>
               </div>
             </div>
           </div>
         </>
-      )}
-      {agrupar && (
-        <Dialogo titulo={`Agrupar ${listaMarcadas.length} OS de ${listaMarcadas[0]?.cliente}?`} aoFechar={() => setAgrupar(false)}>
-          <div className="space-y-2 text-sm text-slate-600">
-            <p>
-              Uma OS nova é aberta com tudo das OS {listaMarcadas.map((m) => m.numero).join(', ')}: itens, equipamentos, textos, observações e fotos.
-            </p>
-            <p>As OS originais não são apagadas: ficam com a situação "Agrupada", com um link para a nova, e não podem mais ser alteradas.</p>
-            <p>Se todas já estiverem concluídas, a nova já fica pronta para faturar.</p>
-          </div>
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Botao type="button" variante="secundario" onClick={() => setAgrupar(false)}>
-              Voltar
-            </Botao>
-            <Botao type="button" disabled={ocupado} onClick={agruparMarcadas}>
-              {ocupado ? 'Agrupando…' : 'Sim, agrupar'}
-            </Botao>
-          </div>
-        </Dialogo>
       )}
     </>
   );

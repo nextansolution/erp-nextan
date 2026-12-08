@@ -19,11 +19,20 @@ export class OsController {
     return this.service.tecnicos(u);
   }
 
-  /** Junta várias OS do mesmo cliente numa OS nova; as originais ficam como "agrupada". */
-  @Post('agrupar')
+  /** Monta (sem gravar) a OS nova que junta várias OS do mesmo cliente; grava-se pelo POST normal com agruparIds. */
+  @Post('agrupar/previa')
+  @HttpCode(200)
   @Perfis('OPERACIONAL', 'FINANCEIRO')
-  agrupar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(agruparSchema)) d: Agrupar) {
-    return this.service.agrupar(u, d);
+  previaAgrupamento(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(agruparSchema)) d: Agrupar) {
+    return this.service.previaAgrupamento(u, d);
+  }
+
+  /** Desfaz o agrupamento: as originais voltam como estavam e a OS nova é cancelada. */
+  @Post(':id/desagrupar')
+  @HttpCode(200)
+  @Perfis('OPERACIONAL', 'FINANCEIRO')
+  desagrupar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.desagrupar(u, id);
   }
 
   @Get(':id')

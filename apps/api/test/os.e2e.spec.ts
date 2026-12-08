@@ -239,7 +239,7 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     expect(rows[0].excluida_em).not.toBeNull();
   });
 
-  it('agrupa várias OS do mesmo cliente numa OS nova e as originais ficam como agrupadas', async () => {
+  it('agrupa em dois passos: a prévia não muda nada; ao salvar a OS nova, as originais ficam agrupadas', async () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const x = (await como(A).post('/ordens-servico', {
       clienteId: cliente,
@@ -260,45 +260,64 @@ describe('ERP NEXTAN, ordens de serviço', () => {
       garantiaDias: 90,
       itens: [{ descricao: 'Limpeza', valorUnitario: '50,00' }],
     })).body;
+    await como(A).post(`/ordens-servico/${y.id}/status`, { status: 'EM_ANDAMENTO' });
     await como(A).post(`/ordens-servico/${y.id}/anexos`, { nome: 'hp.png', conteudoBase64: png });
     const z = (await como(A).post('/ordens-servico', { clienteId: outroCliente, solicitacao: 'Outro cliente' })).body;
 
-    // Regras: mínimo de duas, mesmo cliente, perfil e empresa.
-    expect((await como(A).post('/ordens-servico/agrupar', { ids: [x.id] })).status).toBe(400);
-    expect((await como(A).post('/ordens-servico/agrupar', { ids: [x.id, z.id] })).body.message).toMatch(/mesmo cliente/);
-    expect((await como(B).post('/ordens-servico/agrupar', { ids: [x.id, y.id] })).status).toBe(404);
+    // Regras: mínimo de duas, mesmo cliente, empresa.
+    expect((await como(A).post('/ordens-servico/agrupar/previa', { ids: [x.id] })).status).toBe(400);
+    expect((await como(A).post('/ordens-servico/agrupar/previa', { ids: [x.id, z.id] })).body.message).toMatch(/mesmo cliente/);
+    expect((await como(B).post('/ordens-servico/agrupar/previa', { ids: [x.id, y.id] })).status).toBe(404);
 
-    const r = await como(tokenTecnico).post('/ordens-servico/agrupar', { ids: [y.id, x.id] });
+    // Prévia: monta tudo, mas as originais continuam como estavam.
+    const p = await como(tokenTecnico).post('/ordens-servico/agrupar/previa', { ids: [y.id, x.id] });
+    expect(p.status).toBe(200);
+    expect(p.body).toMatchObject({ clienteId: cliente, prioridade: 'URGENTE', garantiaDias: 90, desconto: '15.00', fotos: 1 });
+    expect(p.body.itens).toHaveLength(2);
+    expect(p.body.solicitacao).toBe(`OS ${x.numero}: Notebook não liga\nOS ${y.numero}: Impressora atolando`);
+    expect(p.body.equipamento).toBe('Notebook Dell\nImpressora HP');
+    expect(p.body.observacoes).toContain(`Agrupa as OS ${x.numero}, ${y.numero}.`);
+    expect(p.body.agrupa.map((o: any) => o.numero)).toEqual([x.numero, y.numero]);
+    expect((await como(A).get(`/ordens-servico/${x.id}`)).body.status).toBe('ABERTA');
+
+    // A OS nova de outro cliente não pode levar as OS.
+    const { agrupa, fotos, ...dados } = p.body;
+    expect((await como(A).post('/ordens-servico', { ...dados, clienteId: outroCliente, agruparIds: [x.id, y.id] })).body.message).toMatch(/mesmo cliente/);
+    expect((await como(A).get(`/ordens-servico/${x.id}`)).body.status).toBe('ABERTA');
+
+    // Salvou a OS nova (o usuário pode ter mudado o texto): agora sim, agrupadas.
+    const r = await como(tokenTecnico).post('/ordens-servico', { ...dados, solicitacao: 'Revisão geral', agruparIds: [x.id, y.id] });
     expect(r.status).toBe(201);
     const nova = r.body;
-    expect(nova).toMatchObject({ status: 'ABERTA', prioridade: 'URGENTE', garantiaDias: 90, desconto: '15.00', subtotal: '150.00', total: '135.00' });
-    expect(nova.numero).toBeGreaterThan(y.numero);
-    expect(nova.itens).toHaveLength(2);
-    expect(nova.solicitacao).toBe(`OS ${x.numero}: Notebook não liga\nOS ${y.numero}: Impressora atolando`);
-    expect(nova.equipamento).toBe('Notebook Dell\nImpressora HP');
-    expect(nova.observacoes).toContain(`Agrupa as OS ${x.numero}, ${y.numero}.`);
-    expect(nova.observacoes).toContain('Cliente pediu urgência');
+    expect(nova).toMatchObject({ status: 'ABERTA', solicitacao: 'Revisão geral', total: '135.00' });
     expect(nova.anexos).toHaveLength(1);
     expect(nova.agrupadas.map((o: any) => o.numero)).toEqual([x.numero, y.numero]);
-
-    // As originais continuam lá, com os dados delas, só que agrupadas e travadas.
     const xo = (await como(A).get(`/ordens-servico/${x.id}`)).body;
     expect(xo).toMatchObject({ status: 'AGRUPADA', total: '95.00', agrupadaNa: { id: nova.id, numero: nova.numero } });
-    expect((await como(A).get(`/ordens-servico/${y.id}`)).body.anexos).toHaveLength(1);
     expect((await como(A).patch(`/ordens-servico/${x.id}`, { solicitacao: 'mudar' })).status).toBe(400);
-    expect((await como(A).post(`/ordens-servico/${x.id}/status`, { status: 'EM_ANDAMENTO' })).status).toBe(400);
-    expect((await como(A).post('/ordens-servico/agrupar', { ids: [x.id, nova.id] })).body.message).toMatch(/agrupada/);
-    expect((await como(A).get('/ordens-servico?status=AGRUPADA')).body.dados.map((o: any) => o.id).sort()).toEqual([x.id, y.id].sort());
+    expect((await como(A).post('/ordens-servico/agrupar/previa', { ids: [x.id, nova.id] })).body.message).toMatch(/agrupada/);
+
+    // Desfazer: as originais voltam como estavam e a nova é cancelada.
+    expect((await como(A).post(`/ordens-servico/${x.id}/desagrupar`)).status).toBe(400);
+    expect((await como(B).post(`/ordens-servico/${nova.id}/desagrupar`)).status).toBe(404);
+    const d = await como(tokenTecnico).post(`/ordens-servico/${nova.id}/desagrupar`);
+    expect(d.status).toBe(200);
+    expect((await como(A).get(`/ordens-servico/${x.id}`)).body).toMatchObject({ status: 'ABERTA', agrupadaNa: null });
+    expect((await como(A).get(`/ordens-servico/${y.id}`)).body.status).toBe('EM_ANDAMENTO');
+    expect((await como(A).get(`/ordens-servico/${nova.id}`)).body).toMatchObject({ status: 'CANCELADA', agrupadas: [] });
   });
 
-  it('agrupar OS todas concluídas já deixa a nova pronta para faturar', async () => {
+  it('agrupar OS todas concluídas já deixa a nova pronta para faturar; faturada não desagrupa', async () => {
     const a = (await como(A).post('/ordens-servico', { clienteId: outroCliente, solicitacao: 'Formatar PC', itens: [{ descricao: 'Formatação', valorUnitario: '120,00' }] })).body;
     const b = (await como(A).post('/ordens-servico', { clienteId: outroCliente, solicitacao: 'Formatar PC', itens: [{ descricao: 'Backup', valorUnitario: '80,00' }] })).body;
     for (const o of [a, b]) await como(A).post(`/ordens-servico/${o.id}/status`, { status: 'CONCLUIDA' });
-    const nova = (await como(A).post('/ordens-servico/agrupar', { ids: [a.id, b.id] })).body;
+    const { agrupa, fotos, ...dados } = (await como(A).post('/ordens-servico/agrupar/previa', { ids: [a.id, b.id] })).body;
+    const nova = (await como(A).post('/ordens-servico', { ...dados, agruparIds: [a.id, b.id] })).body;
     expect(nova).toMatchObject({ status: 'CONCLUIDA', solicitacao: 'Formatar PC', total: '200.00' });
-    const f = await como(A).post(`/ordens-servico/${nova.id}/faturar`, { vencimento: '2026-12-20' });
-    expect(f.status).toBe(201);
-    expect(f.body.status).toBe('FATURADA');
+    expect((await como(A).post(`/ordens-servico/${nova.id}/faturar`, { vencimento: '2026-12-20' })).body.status).toBe('FATURADA');
+    expect((await como(A).post(`/ordens-servico/${nova.id}/desagrupar`)).body.message).toMatch(/estorne/);
+    await como(A).post(`/ordens-servico/${nova.id}/estornar`);
+    expect((await como(A).post(`/ordens-servico/${nova.id}/desagrupar`)).status).toBe(200);
+    expect((await como(A).get(`/ordens-servico/${a.id}`)).body.status).toBe('CONCLUIDA');
   });
 });

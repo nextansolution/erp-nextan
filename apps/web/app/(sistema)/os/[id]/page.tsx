@@ -86,6 +86,9 @@ export default function FormOs() {
   } | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
+  /** Nova OS vinda do Agrupar: as OS que ela junta (só viram "Agrupada" quando esta for salva). */
+  const [agrupa, setAgrupa] = useState<{ ids: string[]; numeros: number[]; fotos: number; cliente: string } | null>(null);
+  const [confirmarDesagrupar, setConfirmarDesagrupar] = useState(false);
 
   const aplicar = (o: any) => {
     setOs(o);
@@ -127,7 +130,33 @@ export default function FormOs() {
         if (new URLSearchParams(window.location.search).get('faturar') && o.status === 'CONCLUIDA' && financeiro)
           setFat({ vencimento: hoje(), parcelas: 1, contaBancariaId: '', emitirCobranca: true });
       });
-    else
+    else if (new URLSearchParams(window.location.search).get('agrupar')) {
+      const ids = new URLSearchParams(window.location.search).get('agrupar')!.split(',');
+      api('/ordens-servico/agrupar/previa', { metodo: 'POST', corpo: { ids } })
+        .then(async (p) => {
+          const cli = await api(`/pessoas/${p.clienteId}`);
+          setAgrupa({ ids: p.agrupa.map((o: any) => o.id), numeros: p.agrupa.map((o: any) => o.numero), fotos: p.fotos, cliente: cli.nomeFantasia || cli.nome });
+          setF((x: any) => ({
+            ...x,
+            clienteId: p.clienteId,
+            contratoId: p.contratoId ?? '',
+            prioridade: p.prioridade,
+            solicitacao: p.solicitacao,
+            solucao: p.solucao ?? '',
+            tecnicoId: p.tecnicoId ?? '',
+            previsao: p.previsao ?? '',
+            condicaoPagamento: p.condicaoPagamento ?? '',
+            garantiaDias: p.garantiaDias ?? '',
+            equipamento: p.equipamento ?? '',
+            observacoesExtras: p.observacoesExtras ?? {},
+            desconto: Number(p.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+            observacoes: p.observacoes ?? '',
+          }));
+          setServicos(p.itens.filter((i: any) => i.tipo !== 'PRODUTO').map(paraLinha));
+          setProdutos(p.itens.filter((i: any) => i.tipo === 'PRODUTO').map(paraLinha));
+        })
+        .catch((e) => setAviso({ tipo: 'erro', texto: e.message }));
+    } else
       pEmpresa.then((e) =>
         setF((x: any) => ({
           ...x,
@@ -241,7 +270,7 @@ export default function FormOs() {
       if (novo) {
         const o = await api('/ordens-servico', {
           metodo: 'POST',
-          corpo: { ...corpo, clienteId: f.clienteId },
+          corpo: { ...corpo, clienteId: f.clienteId, ...(agrupa ? { agruparIds: agrupa.ids } : {}) },
         });
         router.replace(`/os/${o.id}`);
       } else {
@@ -300,6 +329,20 @@ export default function FormOs() {
     }
   }
 
+  async function desagrupar() {
+    setAviso(null);
+    setOcupado(true);
+    try {
+      await api(`/ordens-servico/${id}/desagrupar`, { metodo: 'POST' });
+      router.push('/os');
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+      setConfirmarDesagrupar(false);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
     <form onSubmit={salvar} className="space-y-6">
       <Cabecalho titulo={novo ? 'Nova ordem de serviço' : `OS ${os?.numero ?? ''}`}>
@@ -314,6 +357,15 @@ export default function FormOs() {
         {pode && !travado && <Botao disabled={ocupado}>Salvar</Botao>}
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+      {agrupa && (
+        <section className="rounded-xl border border-marca/30 bg-marca-clara p-4 text-sm text-slate-700">
+          <p className="font-semibold text-marca">Agrupando as OS {agrupa.numeros.join(', ')}</p>
+          <p className="mt-1">
+            Revise a OS nova abaixo e clique em <b>Salvar</b>. Só depois de salvar as OS {agrupa.numeros.join(', ')} ficam como "Agrupada"
+            {agrupa.fotos > 0 ? ` e as ${agrupa.fotos} foto(s) delas são copiadas para esta` : ''}. Se voltar sem salvar, nada muda.
+          </p>
+        </section>
+      )}
 
       {os && (
         <section className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -341,6 +393,25 @@ export default function FormOs() {
                   </Link>
                 </span>
               ))}
+            </span>
+          )}
+          {pode && os.agrupadas?.length > 0 && !['FATURADA', 'CANCELADA'].includes(os.status) && (
+            <span className="flex flex-wrap items-center gap-2">
+              {confirmarDesagrupar ? (
+                <>
+                  <span className="text-sm text-slate-700">As OS {os.agrupadas.map((a: any) => a.numero).join(', ')} voltam como estavam e esta OS é cancelada. Confirma?</span>
+                  <Botao type="button" variante="perigo" disabled={ocupado} onClick={desagrupar}>
+                    Sim, desfazer
+                  </Botao>
+                  <Botao type="button" variante="secundario" onClick={() => setConfirmarDesagrupar(false)}>
+                    Voltar
+                  </Botao>
+                </>
+              ) : (
+                <Botao type="button" variante="secundario" onClick={() => setConfirmarDesagrupar(true)}>
+                  Desfazer agrupamento
+                </Botao>
+              )}
             </span>
           )}
           <div className="ml-auto flex flex-wrap gap-2">
@@ -414,7 +485,12 @@ export default function FormOs() {
       )}
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
-        {novo ? (
+        {novo && agrupa ? (
+          <div className="text-sm md:col-span-2">
+            <span className="mb-1 block font-medium text-slate-700">Cliente</span>
+            {agrupa.cliente}
+          </div>
+        ) : novo ? (
           <EscolherCliente className="md:col-span-2" valor={f.clienteId} aoEscolher={(p) => setF({ ...f, clienteId: p?.id ?? '', contratoId: '' })} />
         ) : (
           <div className="text-sm md:col-span-2">
