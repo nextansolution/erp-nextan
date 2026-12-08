@@ -10,6 +10,14 @@ const opcional = (max: number) =>
     .nullable()
     .transform((v) => (v ? v : null));
 
+/** Dígito verificador do GTIN (EAN-8/12/13/14). */
+export function gtinValido(codigo: string) {
+  const d = codigo.split('').map(Number);
+  const verificador = d.pop()!;
+  const soma = d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (soma % 10)) % 10 === verificador;
+}
+
 const base = z.object({
   codigo: z.string().trim().min(1, 'Informe o código').max(40),
   descricao: z.string().trim().min(2, 'Informe a descrição').max(200),
@@ -23,9 +31,38 @@ const base = z.object({
     .transform((v) => v.toFixed(2)),
   ncm: z
     .string()
-    .regex(/^\d{8}$/, 'NCM deve ter 8 dígitos')
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => !v || /^\d{8}$/.test(v), 'NCM deve ter 8 dígitos')
+    .transform((v) => v || null)
     .optional()
     .nullable(),
+  /** Código de barras: 8, 12, 13 ou 14 dígitos, com o dígito verificador certo. */
+  gtin: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => !v || (/^(\d{8}|\d{12,14})$/.test(v) && gtinValido(v)), 'Código de barras inválido')
+    .transform((v) => v || null)
+    .optional()
+    .nullable(),
+  cest: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => !v || /^\d{7}$/.test(v), 'CEST tem 7 dígitos')
+    .transform((v) => v || null)
+    .optional()
+    .nullable(),
+  nbs: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => !v || /^\d{9}$/.test(v), 'NBS tem 9 dígitos')
+    .transform((v) => v || null)
+    .optional()
+    .nullable(),
+  perfilFiscalId: z.uuid().nullable().optional(),
   codigoServico: opcional(10),
   observacoes: opcional(5000),
   ativo: z.boolean().optional(),

@@ -65,6 +65,10 @@ export const empresas = pgTable('empresas', {
   /** Ordem dos campos de texto da OS (equipamento, problema, laudo e observações), arrastada na tela. */
   ordemCamposOs: jsonb('ordem_campos_os').$type<string[]>().notNull().default([]),
   ordemCamposPedido: jsonb('ordem_campos_pedido').$type<string[]>().notNull().default([]),
+  /** SIMPLES, SIMPLES_EXCESSO, MEI, PRESUMIDO ou REAL: define os campos fiscais sugeridos. */
+  regimeTributario: varchar('regime_tributario', { length: 20 }),
+  inscricaoEstadual: varchar('inscricao_estadual', { length: 20 }),
+  inscricaoMunicipal: varchar('inscricao_municipal', { length: 20 }),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),
@@ -144,13 +148,61 @@ export const itens = pgTable(
     preco: numeric('preco', { precision: 14, scale: 2 }).notNull().default('0'),
     /** Dados fiscais já previstos para a NF-e / NFS-e (fase seguinte). */
     ncm: varchar('ncm', { length: 8 }),
+    /** Código de barras (GTIN/EAN). Sem código de barras a nota leva "SEM GTIN". */
+    gtin: varchar('gtin', { length: 14 }),
+    cest: varchar('cest', { length: 7 }),
     codigoServico: varchar('codigo_servico', { length: 10 }),
+    /** Nomenclatura Brasileira de Serviços (NFS-e nacional). */
+    nbs: varchar('nbs', { length: 9 }),
+    /** Perfil fiscal (tributação). Vazio = o perfil padrão do tipo. */
+    perfilFiscalId: uuid('perfil_fiscal_id').references(() => perfisFiscais.id),
     observacoes: text('observacoes'),
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },
   (t) => [uniqueIndex('itens_empresa_codigo_uq').on(t.empresaId, t.codigo)],
+);
+
+/**
+ * Perfil fiscal: a tributação que se repete em vários produtos (ICMS, PIS/COFINS, IPI,
+ * IBS/CBS da reforma). O produto só aponta para o perfil e informa NCM/CEST/GTIN.
+ */
+export const perfisFiscais = pgTable(
+  'perfis_fiscais',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    nome: varchar('nome', { length: 100 }).notNull(),
+    tipo: tipoItemEnum('tipo').notNull(),
+    /** O perfil padrão do tipo entra sozinho nos produtos/serviços novos. */
+    padrao: boolean('padrao').notNull().default(false),
+    origem: varchar('origem', { length: 1 }).notNull().default('0'),
+    cfopEstadual: varchar('cfop_estadual', { length: 4 }),
+    cfopInterestadual: varchar('cfop_interestadual', { length: 4 }),
+    /** CST do ICMS (regime normal, 2 dígitos) ou CSOSN (Simples, 3 dígitos). */
+    icmsCst: varchar('icms_cst', { length: 3 }),
+    icmsAliquota: numeric('icms_aliquota', { precision: 5, scale: 2 }),
+    pisCst: varchar('pis_cst', { length: 2 }),
+    pisAliquota: numeric('pis_aliquota', { precision: 6, scale: 4 }),
+    cofinsCst: varchar('cofins_cst', { length: 2 }),
+    cofinsAliquota: numeric('cofins_aliquota', { precision: 6, scale: 4 }),
+    ipiCst: varchar('ipi_cst', { length: 2 }),
+    ipiAliquota: numeric('ipi_aliquota', { precision: 5, scale: 2 }),
+    ipiEnquadramento: varchar('ipi_enquadramento', { length: 3 }),
+    /** ISS (serviços). */
+    issAliquota: numeric('iss_aliquota', { precision: 5, scale: 2 }),
+    /** Reforma tributária: classificação de 6 dígitos; os 3 primeiros são o CST do IBS/CBS. */
+    cClassTrib: varchar('c_class_trib', { length: 6 }),
+    ibsCbsCst: varchar('ibs_cbs_cst', { length: 3 }),
+    /** Sugerido pelo ERP até alguém (o contador) conferir e marcar como conferido. */
+    conferido: boolean('conferido').notNull().default(false),
+    observacoes: text('observacoes'),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [index('perfis_fiscais_empresa_idx').on(t.empresaId)],
 );
 
 export const auditoria = pgTable(
