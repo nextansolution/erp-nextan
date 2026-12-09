@@ -43,7 +43,11 @@ const configSchema = z.object({
 
 const listaSchema = z.object({
   busca: z.string().optional(),
-  status: z.enum(['PENDENTE', 'EMITIDA', 'ERRO', 'CANCELADA']).optional(),
+  /** Uma ou mais situações separadas por vírgula (ex.: EMITIDA,PENDENTE). */
+  status: z
+    .string()
+    .regex(/^(PENDENTE|EMITIDA|ERRO|CANCELADA)(,(PENDENTE|EMITIDA|ERRO|CANCELADA))*$/, 'Situação inválida')
+    .optional(),
   lancamentoId: z.string().uuid().optional(),
   pagina: z.coerce.number().int().min(1).optional(),
   porPagina: z.coerce.number().int().min(1).max(200).optional(),

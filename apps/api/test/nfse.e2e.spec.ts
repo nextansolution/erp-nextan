@@ -230,7 +230,17 @@ describe('NFS-e Nacional', () => {
     expect(r.body.documento).toMatch(/^Contrato · .+ · /);
     const de2 = await como(A).post(`/nfse/lancamentos/${l.id}`);
     expect(de2.body.status).toBe('EMITIDA');
-    expect(sefin.ultimaDps()).toContain('<nDPS>3</nDPS>');
+    // A nova tentativa reaproveita a DPS recusada: mesmo número e mesma linha da lista (não cria outra).
+    expect(de2.body.id).toBe(r.body.id);
+    expect(de2.body.numeroDps).toBe(r.body.numeroDps);
+    expect(de2.body.erro).toBeNull();
+    expect(sefin.ultimaDps()).toContain(`<nDPS>${r.body.numeroDps}</nDPS>`);
+    expect((await como(A).get('/nfse/notas?status=ERRO')).body.dados.filter((x: any) => x.lancamentoId === l.id)).toHaveLength(0);
+    // Filtro com mais de uma situação.
+    const vivas = (await como(A).get('/nfse/notas?status=EMITIDA,PENDENTE')).body.dados;
+    expect(vivas.length).toBeGreaterThan(0);
+    expect(vivas.every((x: any) => ['EMITIDA', 'PENDENTE'].includes(x.status))).toBe(true);
+    expect((await como(A).get('/nfse/notas?status=XYZ')).status).toBe(400);
   });
 
   it('sem resposta do governo a nota fica pendente; "Atualizar" busca a nota lá', async () => {

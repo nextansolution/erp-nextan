@@ -144,7 +144,9 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 50 });
   const [pagina, setPagina] = useState(1);
   const [busca, setBusca] = useState('');
-  const [status, setStatus] = useState('');
+  // Situações marcadas no filtro; o padrão é ver só as que valem (autorizadas e aguardando).
+  const [situacoes, setSituacoes] = useState<string[]>(['EMITIDA', 'PENDENTE']);
+  const status = situacoes.join(',');
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const [cancelando, setCancelando] = useState<any>(null);
@@ -234,7 +236,7 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
           }}
         />
       )}
-      <div className="mb-4 grid gap-2 md:grid-cols-4">
+      <div className="mb-4 grid gap-2">
         <input
           placeholder="Buscar por cliente, descrição ou número"
           value={busca}
@@ -242,15 +244,33 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
             setBusca(e.target.value);
             setPagina(1);
           }}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm md:col-span-3"
+          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
-        <Selecao rotulo="" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Todas</option>
-          <option value="EMITIDA">Autorizadas</option>
-          <option value="PENDENTE">Aguardando o governo</option>
-          <option value="ERRO">Recusadas</option>
-          <option value="CANCELADA">Canceladas</option>
-        </Selecao>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">Mostrar:</span>
+          {[
+            ['EMITIDA', 'Autorizadas'],
+            ['PENDENTE', 'Aguardando o governo'],
+            ['ERRO', 'Recusadas'],
+            ['CANCELADA', 'Canceladas'],
+          ].map(([v, rotulo]) => {
+            const marcada = situacoes.includes(v);
+            return (
+              <label key={v} className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 ${marcada ? 'border-marca bg-marca-clara text-marca' : 'border-slate-300 bg-white text-slate-600'}`}>
+                <input
+                  type="checkbox"
+                  className="accent-[#66419b]"
+                  checked={marcada}
+                  onChange={() => {
+                    setSituacoes((x) => (marcada ? x.filter((y) => y !== v) : [...x, v]));
+                    setPagina(1);
+                  }}
+                />
+                {rotulo}
+              </label>
+            );
+          })}
+        </div>
       </div>
       <div className="space-y-2">
         <Aviso>{erro}</Aviso>
@@ -314,11 +334,11 @@ function Notas({ podeEmitir, os }: { podeEmitir: boolean; os?: any }) {
                         <RefreshCw className="h-4 w-4" /> Atualizar
                       </button>
                     )}
-                    {podeEmitir && n.status === 'ERRO' && n.lancamentoId && (
+                    {podeEmitir && n.status === 'ERRO' && (n.lancamentoId || n.osId) && (
                       <button
                         className="inline-flex items-center gap-1 text-marca underline disabled:opacity-50"
                         disabled={ocupado === n.id}
-                        onClick={() => acao(n.id, () => api(`/nfse/lancamentos/${n.lancamentoId}`, { metodo: 'POST' }), 'Nota emitida.')}
+                        onClick={() => acao(n.id, () => api(n.lancamentoId ? `/nfse/lancamentos/${n.lancamentoId}` : `/nfse/os/${n.osId}`, { metodo: 'POST', corpo: {} }), 'Nota emitida.')}
                       >
                         <RefreshCw className="h-4 w-4" /> Emitir de novo
                       </button>
