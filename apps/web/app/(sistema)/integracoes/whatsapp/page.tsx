@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Camera, Mic, Send } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
@@ -42,6 +43,9 @@ export default function WhatsappDaEmpresa() {
 
   return (
     <>
+      <Link href="/integracoes" className="mb-2 inline-block text-sm text-marca underline">
+        ← Integrações
+      </Link>
       <Cabecalho titulo="WhatsApp" />
       <p className="mb-4 text-sm text-slate-600">
         Mande despesas, fotos de cupom ou de boleto e pedidos de boleto para o ERP pelo WhatsApp, por texto ou áudio. O ERP entende, mostra o que vai fazer e só grava

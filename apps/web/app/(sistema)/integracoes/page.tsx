@@ -86,7 +86,7 @@ export default function Integracoes() {
           icone={MessageCircle}
           titulo="WhatsApp"
           estado={whats === undefined ? undefined : whats?.configurado ? LIGADO : whats?.simulado ? { texto: 'Modo de testes', cor: 'azul' } : PENDENTE}
-          href="/whatsapp"
+          href="/integracoes/whatsapp"
           acao={whats?.configurado ? 'Abrir' : 'Configurar e testar'}
         >
           Pela API oficial da Meta. A equipe manda despesas, cupons e pedidos de boleto por texto ou áudio, e o ERP só grava depois do Confirmar. Boletos vão só para
