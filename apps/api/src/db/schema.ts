@@ -69,6 +69,10 @@ export const empresas = pgTable('empresas', {
   regimeTributario: varchar('regime_tributario', { length: 20 }),
   inscricaoEstadual: varchar('inscricao_estadual', { length: 20 }),
   inscricaoMunicipal: varchar('inscricao_municipal', { length: 20 }),
+  /** Plano de IA: quantas mensagens de IA por mês a empresa tem (null = sem limite). Só a NEXTAN (plataforma) altera. */
+  iaFranquiaMensal: integer('ia_franquia_mensal'),
+  /** Mensagens de pacotes extras compradas e ainda não usadas (não vencem; usadas depois da franquia do mês). */
+  iaSaldoExtra: integer('ia_saldo_extra').notNull().default(0),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),
@@ -873,4 +877,34 @@ export const configIa = pgTable(
     atualizadoEm: atualizadoEm(),
   },
   (t) => [uniqueIndex('config_ia_empresa_uq').on(t.empresaId)],
+);
+
+/**
+ * Contabilidade do uso de IA (API da Anthropic): uma linha por "mensagem de IA"
+ * (uma pergunta ao assistente, uma mensagem no WhatsApp, uma sugestão fiscal),
+ * somando todas as chamadas ao Claude que ela precisou. É a base da franquia do plano.
+ */
+export const usoIa = pgTable(
+  'uso_ia',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    /** ASSISTENTE (tela), WHATSAPP ou SUGESTAO_FISCAL. */
+    recurso: varchar('recurso', { length: 30 }).notNull(),
+    modelo: varchar('modelo', { length: 60 }).notNull(),
+    chamadas: integer('chamadas').notNull().default(1),
+    tokensEntrada: integer('tokens_entrada').notNull().default(0),
+    tokensSaida: integer('tokens_saida').notNull().default(0),
+    tokensCacheLeitura: integer('tokens_cache_leitura').notNull().default(0),
+    tokensCacheEscrita: integer('tokens_cache_escrita').notNull().default(0),
+    /** Custo estimado em dólar pela tabela de preços da Anthropic (a fatura oficial é a do console da Anthropic). */
+    custoUsd: numeric('custo_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+    /** De onde saiu a mensagem: FRANQUIA do mês, pacote EXTRA ou LIVRE (empresa sem limite). */
+    origem: varchar('origem', { length: 10 }).notNull(),
+    /** Preenchido quando a chamada falhou no meio (os tokens gastos até ali contam igual). */
+    erro: varchar('erro', { length: 300 }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('uso_ia_empresa_data_idx').on(t.empresaId, t.criadoEm)],
 );

@@ -35,7 +35,7 @@ export class AuthService {
       return await this.dbs.comEmpresa(empresaId, async (tx) => {
         const [empresa] = await tx
           .insert(empresas)
-          .values({ id: empresaId, razaoSocial: d.empresa.razaoSocial, nomeFantasia: d.empresa.nomeFantasia, cnpj: d.empresa.cnpj })
+          .values({ id: empresaId, razaoSocial: d.empresa.razaoSocial, nomeFantasia: d.empresa.nomeFantasia, cnpj: d.empresa.cnpj, iaFranquiaMensal: config.iaFranquiaPadrao })
           .returning();
         const [admin] = await tx
           .insert(usuarios)

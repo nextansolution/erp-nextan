@@ -97,6 +97,9 @@ export default function Integracoes() {
           {ia?.ativo
             ? `Usando: ${ia.nome}. Responde no assistente e no WhatsApp e sugere a parte fiscal. Nada é feito sem a sua confirmação.`
             : 'Escolha entre a IA gratuita do servidor (para testes) e o Claude da Anthropic (com a chave da empresa).'}
+          <Link href="/uso-ia" className="mt-2 block text-sm font-medium text-marca underline">
+            Ver o uso de IA e a franquia do mês
+          </Link>
         </Cartao>
 
         <Cartao icone={Search} titulo="Consulta de CNPJ e CEP" estado={LIGADO}>

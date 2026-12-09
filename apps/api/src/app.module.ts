@@ -64,6 +64,8 @@ import { TransporteCloudApi, TransporteWhatsapp, TransporteWhatsappSimulado } fr
 import { Transcritor, TranscritorWhisper } from './whatsapp/transcricao';
 import { WhatsappController, WhatsappWebhookController } from './whatsapp/whatsapp.controller';
 import { WhatsappService } from './whatsapp/whatsapp.service';
+import { UsoIaController } from './uso-ia/uso-ia.controller';
+import { UsoIaService } from './uso-ia/uso-ia.service';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -79,13 +81,13 @@ import { WhatsappService } from './whatsapp/whatsapp.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
     EmailService, BoletoEmailService, LeituraEmails,
-    AssistenteService, NcmService, SugestaoFiscalService,
+    AssistenteService, NcmService, SugestaoFiscalService, UsoIaService,
     NfseService, TransporteSefin,
     { provide: TransporteWhatsapp, useFactory: () => (config.whatsappSimulado ? new TransporteWhatsappSimulado() : new TransporteCloudApi()) },
     { provide: Transcritor, useClass: TranscritorWhisper },

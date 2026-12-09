@@ -48,6 +48,11 @@ services:
       # por empresa em Configurações > Integrações > Inteligência artificial.
       IA_LOCAL_URL: ${IA_LOCAL_URL:-http://ollama:11434}
       IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:8b}
+      # Plano de IA: franquia de mensagens de IA por mês das empresas novas (vazio = sem limite),
+      # cotação do dólar para o custo em reais e o CNPJ da NEXTAN (quem vende e ajusta os planos).
+      IA_FRANQUIA_PADRAO: ${IA_FRANQUIA_PADRAO:-}
+      IA_COTACAO_DOLAR: ${IA_COTACAO_DOLAR:-5.40}
+      PLATAFORMA_CNPJS: ${PLATAFORMA_CNPJS:-}
       # WhatsApp (Cloud API da Meta): o número e as chaves de cada empresa vão na tela Integrações > WhatsApp.
       WHATSAPP_SIMULADO: ${WHATSAPP_SIMULADO:-false}
       # Transcrição dos áudios pelo serviço "whisper" abaixo (no próprio servidor, sem custo por minuto).

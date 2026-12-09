@@ -29,6 +29,6 @@ export class FiscalController {
   @Perfis('FINANCEIRO', 'OPERACIONAL')
   async sugerir(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(sugerirSchema)) d: z.infer<typeof sugerirSchema>) {
     const regime = await this.dbs.comEmpresa(u.empresaId, (tx) => regimeDa(tx));
-    return this.sugestao.sugerir(u.empresaId, d.descricao, d.tipo, regime);
+    return this.sugestao.sugerir(u, d.descricao, d.tipo, regime);
   }
 }

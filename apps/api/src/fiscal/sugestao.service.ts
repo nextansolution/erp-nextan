@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ajustarPedido, ProvedorIa } from '../ia/provedor';
 import { config } from '../config';
+import { UsoIaService } from '../uso-ia/uso-ia.service';
 import { NcmService } from './ncm.service';
 import { REGIMES } from './tabelas';
 
@@ -51,14 +52,17 @@ export class SugestaoFiscalService {
   constructor(
     private readonly ia: ProvedorIa,
     private readonly ncm: NcmService,
+    private readonly usoIa: UsoIaService,
   ) {}
 
-  async sugerir(empresaId: string, descricao: string, tipo: 'PRODUTO' | 'SERVICO', regime: string | null): Promise<SugestaoFiscal> {
-    const ia = await this.ia.obter(empresaId);
+  async sugerir(u: { id: string; empresaId: string }, descricao: string, tipo: 'PRODUTO' | 'SERVICO', regime: string | null): Promise<SugestaoFiscal> {
+    const ia = await this.ia.obter(u.empresaId);
     if (!ia.cliente) throw new ServiceUnavailableException(ia.motivo);
+    const cliente = ia.cliente;
     let msg: Anthropic.Message;
     try {
-      msg = await ia.cliente.messages.create(ajustarPedido({
+      msg = await this.usoIa.medir(u, 'SUGESTAO_FISCAL', ia.modelo, async (medidor) => {
+        const r = await cliente.messages.create(ajustarPedido({
         model: ia.modelo,
         max_tokens: 2000,
         system:
@@ -66,7 +70,8 @@ export class SugestaoFiscalService {
           'Sugira a classificação fiscal mais provável. Use apenas códigos que você conhece; se não tiver segurança, diga no motivo. ' +
           'Responda sempre pela ferramenta sugerir_fiscal, em português simples.',
         tools: [FERRAMENTA],
-        tool_choice: { type: 'tool', name: 'sugerir_fiscal' },
+        // O Opus 5.5 não aceita forçar a ferramenta (tool_choice "tool"): o pedido vai no system.
+        tool_choice: { type: 'auto' },
         messages: [
           {
             role: 'user',
@@ -74,7 +79,11 @@ export class SugestaoFiscalService {
           },
         ],
       }, ia.local));
+        medidor.somar(r.usage);
+        return r;
+      });
     } catch (e) {
+      if (e instanceof HttpException && e.getStatus() === 402) throw e; // franquia de IA acabou: o aviso vai como está
       this.log.error(`Falha na sugestão fiscal: ${e instanceof Error ? e.message : e}`);
       throw new ServiceUnavailableException('Não foi possível pedir a sugestão agora. Tente de novo em instantes.');
     }
