@@ -220,6 +220,9 @@ export class WhatsappService {
       const decisao = await this.decisao(u, r);
       if (decisao) return await this.resolver(u, decisao.id, decisao.confirmar, responder);
 
+      const ia = await this.assistente.situacao(u.empresaId);
+      if (!ia.ativo) return await responder({ tipo: 'texto', texto: `O assistente do ERP ainda não foi ligado. ${ia.motivo ?? ''}`.trim() });
+
       // 2) Monta o que o Claude vai ler.
       const conteudo: Anthropic.ContentBlockParam[] = [];
       if (r.tipo === 'audio') {
@@ -235,6 +238,7 @@ export class WhatsappService {
         conteudo.push({ type: 'text', text: r.texto?.trim() || 'Foto enviada pelo WhatsApp (cupom, nota ou boleto?). Veja o que é e proponha o lançamento.' });
       } else if (r.tipo === 'documento' && r.midia) {
         if (!r.midia.tipo.includes('pdf')) return await responder({ tipo: 'texto', texto: 'Por enquanto só leio documentos em PDF ou fotos.' });
+        if (ia.provedor === 'LOCAL') return await responder({ tipo: 'texto', texto: 'A IA gratuita do servidor não lê PDF. Mande uma foto do boleto ou digite o valor e o vencimento.' });
         conteudo.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: r.midia.dados.toString('base64') } });
         conteudo.push({ type: 'text', text: r.texto?.trim() || 'PDF enviado pelo WhatsApp (boleto ou nota?). Veja o que é e proponha o lançamento.' });
       } else if ((r.tipo === 'texto' || r.tipo === 'botao') && r.texto?.trim()) {
@@ -242,8 +246,6 @@ export class WhatsappService {
       } else {
         return await responder({ tipo: 'texto', texto: 'Recebi, mas não sei ler esse tipo de mensagem. Mande texto, áudio, foto ou PDF.' });
       }
-
-      if (!this.assistente.ativo) return await responder({ tipo: 'texto', texto: 'O assistente do ERP ainda não foi ligado (falta a chave da API da Anthropic no servidor).' });
 
       const anteriores = await this.conversaRecente(u, numero, novo.id);
       let resposta: RespostaAssistente;

@@ -38,7 +38,7 @@ function Cartao({ icone: Icone, titulo, estado, children, href, acao }: { icone:
 export default function Integracoes() {
   const [bancos, setBancos] = useState<any[] | null>(null);
   const [email, setEmail] = useState<any>(undefined);
-  const [claude, setClaude] = useState<boolean | null>(null);
+  const [ia, setIa] = useState<any>(undefined);
   const [nfse, setNfse] = useState<any>(undefined);
   const [whats, setWhats] = useState<any>(undefined);
 
@@ -47,7 +47,7 @@ export default function Integracoes() {
     api('/email/conta').then((c) => setEmail(c ?? null)).catch(() => setEmail(null));
     api('/nfse/config').then(setNfse).catch(() => setNfse(null));
     api('/whatsapp/status').then(setWhats).catch(() => setWhats(null));
-    api('/assistente/status').then((r) => setClaude(!!r.ativo)).catch(() => setClaude(false));
+    api('/assistente/status').then(setIa).catch(() => setIa(null));
   }, []);
 
   const bancosReais = (bancos ?? []).filter((b) => b.provedor === 'CORA' || b.provedor === 'C6');
@@ -93,8 +93,10 @@ export default function Integracoes() {
           clientes que aceitaram receber mensagens.
         </Cartao>
 
-        <Cartao icone={Bot} titulo="Assistente Claude" estado={claude === null ? undefined : claude ? LIGADO : PENDENTE} href={claude ? '/assistente' : undefined} acao="Abrir assistente">
-          {claude ? 'Respondendo perguntas sobre os dados da empresa. Nada é feito sem a sua confirmação.' : 'Falta cadastrar a chave da Anthropic no servidor (Coolify).'}
+        <Cartao icone={Bot} titulo="Inteligência artificial" estado={ia === undefined ? undefined : ia?.ativo ? LIGADO : PENDENTE} href="/integracoes/ia" acao="Escolher a IA">
+          {ia?.ativo
+            ? `Usando: ${ia.nome}. Responde no assistente e no WhatsApp e sugere a parte fiscal. Nada é feito sem a sua confirmação.`
+            : 'Escolha entre a IA gratuita do servidor (para testes) e o Claude da Anthropic (com a chave da empresa).'}
         </Cartao>
 
         <Cartao icone={Search} titulo="Consulta de CNPJ e CEP" estado={LIGADO}>

@@ -21,6 +21,9 @@ export const config = {
   /** Assistente (Claude). Sem chave, o assistente fica desligado e o resto do ERP funciona normalmente. */
   anthropicChave: process.env.ANTHROPIC_API_KEY ?? '',
   anthropicModelo: process.env.ANTHROPIC_MODELO ?? 'claude-opus-5-5',
+  /** IA gratuita no próprio servidor (Ollama). Vazio = não instalada. */
+  iaLocalUrl: process.env.IA_LOCAL_URL ?? '',
+  iaLocalModelo: process.env.IA_LOCAL_MODELO ?? 'qwen3-vl:8b',
   /** WhatsApp Cloud API (Meta). WHATSAPP_SIMULADO=true não fala com a Meta: guarda em memória (homologação e testes). */
   whatsappSimulado: process.env.WHATSAPP_SIMULADO === 'true',
   whatsappApiUrl: process.env.WHATSAPP_API_URL ?? 'https://graph.facebook.com/v23.0',

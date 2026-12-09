@@ -54,7 +54,7 @@ export default function WhatsappDaEmpresa() {
       {status && (
         <div className="mb-4 flex flex-wrap gap-2 text-sm">
           <Selo texto={status.configurado ? 'Número ligado na Meta' : status.simulado ? 'Modo de testes (sem a Meta)' : 'Número não configurado'} cor={status.configurado ? 'verde' : status.simulado ? 'azul' : 'vermelho'} />
-          <Selo texto={status.assistente ? 'Assistente Claude ligado' : 'Assistente desligado'} cor={status.assistente ? 'verde' : 'vermelho'} />
+          <Selo texto={status.assistente ? 'IA ligada' : 'IA desligada'} cor={status.assistente ? 'verde' : 'vermelho'} />
           <Selo texto={status.audio ? 'Entende áudio' : 'Áudio desligado'} cor={status.audio ? 'verde' : 'cinza'} />
         </div>
       )}

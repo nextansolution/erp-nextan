@@ -1,10 +1,9 @@
-import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import { and, asc, count, desc, eq, gte, ilike, lte, or, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { UsuarioLogado } from '../common/auth';
 import { hoje } from '../common/datas';
-import { config } from '../config';
 import { ContratosService } from '../contratos/contratos.service';
 import { DbService } from '../db/db.service';
 import { cobrancas, empresas, lancamentos, pessoas } from '../db/schema';
@@ -17,11 +16,10 @@ import { filtroPessoasSchema } from '../pessoas/pessoas.schemas';
 import { PessoasService } from '../pessoas/pessoas.service';
 import { agrupadoSchema, fluxoSchema } from '../relatorios/relatorios.schemas';
 import { RelatoriosService } from '../relatorios/relatorios.service';
+import { ajustarPedido, ProvedorIa } from '../ia/provedor';
 import { definicoes, entradas, NomeFerramenta, PROPOSTAS } from './ferramentas';
 
-/** Cliente da API da Anthropic. null = assistente desligado (sem ANTHROPIC_API_KEY). */
-export const CLIENTE_ANTHROPIC = Symbol('CLIENTE_ANTHROPIC');
-export type ClienteAnthropic = Pick<Anthropic, 'messages'> | null;
+export { CLIENTE_ANTHROPIC, CLIENTE_IA_LOCAL, type ClienteAnthropic } from '../ia/provedor';
 
 export const conversaSchema = z.object({
   mensagens: z
@@ -71,7 +69,7 @@ export class AssistenteService {
   private readonly log = new Logger('Assistente');
 
   constructor(
-    @Inject(CLIENTE_ANTHROPIC) private readonly claude: ClienteAnthropic,
+    private readonly ia: ProvedorIa,
     private readonly dbs: DbService,
     private readonly relatorios: RelatoriosService,
     private readonly pessoasSrv: PessoasService,
@@ -80,8 +78,10 @@ export class AssistenteService {
     private readonly pedidos: PedidosService,
   ) {}
 
-  get ativo() {
-    return this.claude !== null;
+  /** Se a empresa tem IA ligada, e qual. */
+  async situacao(empresaId: string) {
+    const r = await this.ia.obter(empresaId);
+    return r.cliente ? { ativo: true, provedor: r.local ? 'LOCAL' : 'ANTHROPIC', nome: r.nome } : { ativo: false, motivo: r.motivo };
   }
 
   async conversar(u: UsuarioLogado, c: Conversa): Promise<RespostaAssistente> {
@@ -98,7 +98,8 @@ export class AssistenteService {
   }
 
   private async rodar(u: UsuarioLogado, mensagens: Anthropic.MessageParam[], canal: 'tela' | 'whatsapp'): Promise<RespostaAssistente> {
-    if (!this.claude) throw new ServiceUnavailableException('O assistente ainda não foi ligado: falta configurar a chave da API da Anthropic no servidor.');
+    const ia = await this.ia.obter(u.empresaId);
+    if (!ia.cliente) throw new ServiceUnavailableException(ia.motivo);
 
     const empresa = await this.dbs.comEmpresa(u.empresaId, async (tx) => (await tx.select({ nome: empresas.razaoSocial }).from(empresas).where(eq(empresas.id, u.empresaId)))[0]);
     const propostas: Proposta[] = [];
@@ -107,16 +108,21 @@ export class AssistenteService {
     for (let volta = 0; volta < MAX_VOLTAS; volta++) {
       let msg: Anthropic.Message;
       try {
-        msg = await this.claude.messages.create({
-          model: config.anthropicModelo,
-          max_tokens: 16000,
-          output_config: { effort: 'medium' },
-          system: this.instrucoes(u, empresa?.nome ?? 'a empresa', canal),
-          tools: definicoes,
-          messages: mensagens,
-        });
+        msg = await ia.cliente.messages.create(
+          ajustarPedido(
+            {
+              model: ia.modelo,
+              max_tokens: ia.local ? 4000 : 16000,
+              output_config: { effort: 'medium' as const },
+              system: this.instrucoes(u, empresa?.nome ?? 'a empresa', canal),
+              tools: definicoes,
+              messages: mensagens,
+            },
+            ia.local,
+          ),
+        );
       } catch (e) {
-        throw this.traduzirErro(e);
+        throw this.traduzirErro(e, ia.local);
       }
 
       const usos = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
@@ -378,8 +384,12 @@ export class AssistenteService {
     };
   }
 
-  private traduzirErro(e: unknown) {
-    if (e instanceof Anthropic.AuthenticationError) return new ServiceUnavailableException('A chave da API da Anthropic é inválida. Confira a configuração do servidor.');
+  private traduzirErro(e: unknown, local = false) {
+    if (local) {
+      this.log.error(`IA local falhou: ${e instanceof Error ? e.message : e}`);
+      return new ServiceUnavailableException('A IA gratuita do servidor não respondeu. Ela pode estar baixando o modelo ou ocupada: tente de novo em alguns minutos.');
+    }
+    if (e instanceof Anthropic.AuthenticationError) return new ServiceUnavailableException('A chave da API da Anthropic é inválida. Confira em Configurações > Integrações > Inteligência artificial.');
     if (e instanceof Anthropic.RateLimitError) return new ServiceUnavailableException('O assistente está recebendo muitas perguntas. Tente de novo em um minuto.');
     if (e instanceof Anthropic.APIError) {
       this.log.error(`API da Anthropic respondeu ${e.status}: ${e.message}`);

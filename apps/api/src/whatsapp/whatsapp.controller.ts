@@ -78,7 +78,7 @@ export class WhatsappController {
       simulado: config.whatsappSimulado,
       configurado: !!conta?.ativo && !!credenciais(conta).token,
       audio: this.transcritor.ativo,
-      assistente: this.assistente.ativo,
+      assistente: (await this.assistente.situacao(u.empresaId)).ativo,
     };
   }
 

@@ -49,7 +49,9 @@ import { TransporteEmail, TransporteReal, TransporteSimulado } from './email/tra
 import { BoletoEmailService } from './financeiro/boleto-email';
 import Anthropic from '@anthropic-ai/sdk';
 import { AssistenteController } from './assistente/assistente.controller';
-import { AssistenteService, CLIENTE_ANTHROPIC } from './assistente/assistente.service';
+import { AssistenteService } from './assistente/assistente.service';
+import { IaController } from './ia/ia.controller';
+import { CLIENTE_ANTHROPIC, CLIENTE_IA_LOCAL, ProvedorIa } from './ia/provedor';
 import { FiscalController } from './fiscal/fiscal.controller';
 import { NcmService } from './fiscal/ncm.service';
 import { PerfisFiscaisController } from './fiscal/perfis.controller';
@@ -77,7 +79,7 @@ import { WhatsappService } from './whatsapp/whatsapp.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
@@ -88,7 +90,10 @@ import { WhatsappService } from './whatsapp/whatsapp.service';
     { provide: TransporteWhatsapp, useFactory: () => (config.whatsappSimulado ? new TransporteWhatsappSimulado() : new TransporteCloudApi()) },
     { provide: Transcritor, useClass: TranscritorWhisper },
     WhatsappService, BoletoWhatsappService,
+    ProvedorIa,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
+    // IA gratuita no servidor: o Ollama entende o formato da API da Anthropic. Sem GPU é lenta, por isso o prazo longo.
+    { provide: CLIENTE_IA_LOCAL, useFactory: () => (config.iaLocalUrl ? new Anthropic({ apiKey: 'ollama', baseURL: config.iaLocalUrl, maxRetries: 0, timeout: 600_000 }) : null) },
   ],
 })
 export class AppModule {}

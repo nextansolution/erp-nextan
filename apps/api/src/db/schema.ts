@@ -852,3 +852,25 @@ export const whatsappPendencias = pgTable(
   },
   (t) => [index('whatsapp_pendencias_usuario_idx').on(t.empresaId, t.usuarioId, t.status)],
 );
+
+export const provedorIaEnum = pgEnum('provedor_ia', ['LOCAL', 'ANTHROPIC']);
+
+/**
+ * Qual IA a empresa usa no assistente, no WhatsApp e nas sugestões:
+ * LOCAL = modelo aberto gratuito rodando no próprio servidor (Ollama), para testes;
+ * ANTHROPIC = Claude pela API oficial, com a chave da empresa guardada cifrada.
+ */
+export const configIa = pgTable(
+  'config_ia',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    provedor: provedorIaEnum('provedor').notNull().default('LOCAL'),
+    chaveAnthropicCifrada: text('chave_anthropic_cifrada'),
+    modeloAnthropic: varchar('modelo_anthropic', { length: 60 }).notNull().default('claude-opus-5-5'),
+    ultimoErro: text('ultimo_erro'),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('config_ia_empresa_uq').on(t.empresaId)],
+);
