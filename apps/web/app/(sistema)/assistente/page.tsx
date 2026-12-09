@@ -2,6 +2,7 @@
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Aviso, Botao } from '@/components/ui';
+import { BarraIa, Situacao } from '@/components/BarraIa';
 import { api, ErroApi } from '@/lib/api';
 
 interface Proposta {
@@ -45,12 +46,14 @@ export default function Assistente() {
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
   const [erro, setErro] = useState('');
+  const [franquia, setFranquia] = useState<Situacao | null>(null);
   const fim = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api<{ ativo: boolean }>('/assistente/status')
       .then((s) => setAtivo(s.ativo))
       .catch(() => setAtivo(false));
+    lerFranquia();
     try {
       const salvo = sessionStorage.getItem(CHAVE);
       if (salvo) setMensagens(JSON.parse(salvo));
@@ -63,6 +66,13 @@ export default function Assistente() {
     } catch {}
     fim.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [mensagens, pensando]);
+
+  /** Quanto da franquia de IA do mês já foi usado (a linha some quando a empresa não tem limite). */
+  function lerFranquia() {
+    api<Situacao>('/uso-ia/situacao')
+      .then(setFranquia)
+      .catch(() => {});
+  }
 
   async function enviar(pergunta: string) {
     const t = pergunta.trim();
@@ -84,6 +94,7 @@ export default function Assistente() {
       setTexto(t);
     } finally {
       setPensando(false);
+      lerFranquia();
     }
   }
 
@@ -118,6 +129,12 @@ export default function Assistente() {
           </Botao>
         )}
       </div>
+
+      {ativo && franquia && (
+        <div className="mb-4">
+          <BarraIa situacao={franquia} />
+        </div>
+      )}
 
       {ativo === false && (
         <Aviso>O assistente ainda não está ligado. Escolha a IA em Configurações › Integrações › Inteligência artificial.</Aviso>

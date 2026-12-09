@@ -16,7 +16,8 @@ import { filtroPessoasSchema } from '../pessoas/pessoas.schemas';
 import { PessoasService } from '../pessoas/pessoas.service';
 import { agrupadoSchema, fluxoSchema } from '../relatorios/relatorios.schemas';
 import { RelatoriosService } from '../relatorios/relatorios.service';
-import { ajustarPedido, ProvedorIa } from '../ia/provedor';
+import { ajustarPedido, IaResolvida, ProvedorIa } from '../ia/provedor';
+import { Medidor, UsoIaService } from '../uso-ia/uso-ia.service';
 import { definicoes, entradas, NomeFerramenta, PROPOSTAS } from './ferramentas';
 
 export { CLIENTE_ANTHROPIC, CLIENTE_IA_LOCAL, type ClienteAnthropic } from '../ia/provedor';
@@ -76,6 +77,7 @@ export class AssistenteService {
     private readonly contratos: ContratosService,
     private readonly os: OsService,
     private readonly pedidos: PedidosService,
+    private readonly usoIa: UsoIaService,
   ) {}
 
   /** Se a empresa tem IA ligada, e qual. */
@@ -100,7 +102,17 @@ export class AssistenteService {
   private async rodar(u: UsuarioLogado, mensagens: Anthropic.MessageParam[], canal: 'tela' | 'whatsapp'): Promise<RespostaAssistente> {
     const ia = await this.ia.obter(u.empresaId);
     if (!ia.cliente) throw new ServiceUnavailableException(ia.motivo);
+    // Cada pergunta conta como 1 mensagem de IA da franquia, com os tokens de todas as voltas somados.
+    return this.usoIa.medir(u, canal === 'whatsapp' ? 'WHATSAPP' : 'ASSISTENTE', ia.modelo, (medidor) => this.conversa(u, mensagens, canal, ia, medidor));
+  }
 
+  private async conversa(
+    u: UsuarioLogado,
+    mensagens: Anthropic.MessageParam[],
+    canal: 'tela' | 'whatsapp',
+    ia: Extract<IaResolvida, { cliente: object }>,
+    medidor: Medidor,
+  ): Promise<RespostaAssistente> {
     const empresa = await this.dbs.comEmpresa(u.empresaId, async (tx) => (await tx.select({ nome: empresas.razaoSocial }).from(empresas).where(eq(empresas.id, u.empresaId)))[0]);
     const propostas: Proposta[] = [];
     const consultas: string[] = [];
@@ -124,6 +136,7 @@ export class AssistenteService {
       } catch (e) {
         throw this.traduzirErro(e, ia.local);
       }
+      medidor.somar(msg.usage);
 
       const usos = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
       if (msg.stop_reason === 'refusal') return { resposta: 'Não posso ajudar com esse pedido.', propostas, consultas };

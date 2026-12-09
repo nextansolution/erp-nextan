@@ -24,6 +24,15 @@ export const config = {
   /** IA gratuita no próprio servidor (Ollama). Vazio = não instalada. */
   iaLocalUrl: process.env.IA_LOCAL_URL ?? '',
   iaLocalModelo: process.env.IA_LOCAL_MODELO ?? 'qwen3-vl:8b',
+  /**
+   * Plano de IA: mensagens de IA por mês que toda empresa NOVA recebe. Vazio = sem limite.
+   * Depois do cadastro, a NEXTAN muda a franquia de cada empresa na tela "Uso de IA".
+   */
+  iaFranquiaPadrao: process.env.IA_FRANQUIA_PADRAO ? Number(process.env.IA_FRANQUIA_PADRAO) : null,
+  /** Cotação usada só para mostrar o custo estimado da IA em reais. */
+  iaCotacaoDolar: Number(process.env.IA_COTACAO_DOLAR ?? 5.4),
+  /** CNPJs (só dígitos, separados por vírgula) da empresa dona do ERP: os ADMIN dela vendem e ajustam o plano de IA das outras. */
+  plataformaCnpjs: (process.env.PLATAFORMA_CNPJS ?? '').split(',').map((c) => c.replace(/\D/g, '')).filter(Boolean),
   /** WhatsApp Cloud API (Meta). WHATSAPP_SIMULADO=true não fala com a Meta: guarda em memória (homologação e testes). */
   whatsappSimulado: process.env.WHATSAPP_SIMULADO === 'true',
   whatsappApiUrl: process.env.WHATSAPP_API_URL ?? 'https://graph.facebook.com/v23.0',
