@@ -62,10 +62,13 @@ export async function api<T = any>(caminho: string, opcoes: { metodo?: string; c
   }
   const dados = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
   if (!r.ok) {
-    const m = dados?.message;
+    // A API responde { mensagem, erros } (validação) ou { message } (erros do Nest).
+    const m = dados?.message ?? dados;
     const campos: Record<string, string> = {};
     for (const e of m?.erros ?? []) campos[e.campo] = e.mensagem;
-    const texto = typeof m === 'string' && m !== 'Internal server error' ? m : (m?.mensagem ?? semResposta(r.status));
+    const detalhe = Object.values(campos)[0];
+    const base = typeof m === 'string' && m !== 'Internal server error' ? m : m?.mensagem;
+    const texto = base ? (base === 'Dados inválidos' && detalhe ? `Confira os campos: ${detalhe}` : base) : semResposta(r.status);
     throw new ErroApi(texto, r.status, campos);
   }
   return dados as T;

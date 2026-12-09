@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
 import { api, formatarMoeda, lerSessao } from '@/lib/api';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
@@ -65,7 +66,8 @@ export default function Cobrancas() {
     }
   }
 
-  const copiar = (texto: string, oque: string) => navigator.clipboard.writeText(texto).then(() => setAviso({ tipo: 'ok', texto: `${oque} copiado.` }));
+  const copiar = async (texto: string, oque: string) =>
+    setAviso((await copiarTexto(texto)) ? { tipo: 'ok', texto: `Copiado: ${oque}.` } : { tipo: 'erro', texto: NAO_COPIOU });
 
   return (
     <>

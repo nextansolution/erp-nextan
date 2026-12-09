@@ -137,7 +137,7 @@ export default function Assistente() {
       )}
 
       {ativo === false && (
-        <Aviso>O assistente ainda não está ligado. Escolha a IA em Configurações › Integrações › Inteligência artificial.</Aviso>
+        <Aviso fixo>O assistente ainda não está ligado. Escolha a IA em Configurações › Integrações › Inteligência artificial.</Aviso>
       )}
 
       <div className="flex-1 space-y-4">

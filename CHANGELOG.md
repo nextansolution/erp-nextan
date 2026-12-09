@@ -8,6 +8,8 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Avisos flutuantes.** As mensagens de "salvo", "enviado" e de erro agora aparecem flutuando no alto da tela, no computador e no celular, sem precisar rolar até em cima. A de sucesso some sozinha em alguns segundos; a de erro fica até você fechar no X. Quando um campo está errado, o aviso já diz qual é o problema.
+- **Aviso "Copiado".** Todo botão Copiar do ERP (URL e token do WhatsApp, linha digitável, Pix copia e cola, código Pix da OS e do pedido) mostra o aviso "Copiado" ao clicar. Se o navegador não deixar copiar, o aviso pede para selecionar o texto e copiar à mão (um toque no código já seleciona tudo).
 - **Mensagem de erro mais clara.** Quando o servidor do ERP não responde (reiniciando, fora do ar ou demorando), a tela diz isso, com o código do erro, em vez de "Não foi possível concluir a operação".
 
 - **Escolher a inteligência artificial.** Em Configurações › Integrações, o cartão "Inteligência artificial" abre a tela onde a empresa escolhe a IA usada no Assistente, no WhatsApp e na sugestão fiscal: a **IA gratuita no servidor** (modelo aberto rodando no próprio servidor, sem custo por mensagem, mais lenta e menos precisa, boa para testar) ou o **Claude, da Anthropic** (pago por uso, rápido, lê foto e PDF, indicado para o dia a dia e para vender o ERP). Cada opção mostra as observações de custo, velocidade, qualidade, foto e para que serve. A chave da Anthropic é colada ali mesmo, fica guardada com criptografia e nunca aparece de volta; dá para escolher o modelo do Claude. O botão Testar manda uma pergunta curta e mostra quanto tempo a IA levou para responder.

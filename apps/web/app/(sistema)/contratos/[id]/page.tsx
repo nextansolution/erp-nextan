@@ -182,7 +182,7 @@ export default function FormContrato() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-3 font-medium">Itens cobrados</h2>
-        {campos.itens && <Aviso>{campos.itens}</Aviso>}
+        {campos.itens && <Aviso fixo>{campos.itens}</Aviso>}
         <div className="space-y-2">
           {itens.map((i, n) => (
             <div key={n} className="grid items-end gap-2 md:grid-cols-12">
