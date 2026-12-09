@@ -176,6 +176,13 @@
       "when": 1796835725818,
       "tag": "0024_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796842207376,
+      "tag": "0025_config_ia",
+      "breakpoints": true
     }
   ]
 }

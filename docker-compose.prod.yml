@@ -44,11 +44,27 @@ services:
       # Assistente (Claude): cole a chave da API da Anthropic nas variáveis do Coolify. Vazia = assistente desligado.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODELO: ${ANTHROPIC_MODELO:-claude-opus-5-5}
+      # IA gratuita no próprio servidor (Ollama). A escolha entre ela e o Claude é feita
+      # por empresa em Configurações > Integrações > Inteligência artificial.
+      IA_LOCAL_URL: ${IA_LOCAL_URL:-http://ollama:11434}
+      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:8b}
       # WhatsApp (Cloud API da Meta): o número e as chaves de cada empresa vão na tela Integrações > WhatsApp.
       WHATSAPP_SIMULADO: ${WHATSAPP_SIMULADO:-false}
       # Transcrição dos áudios pelo serviço "whisper" abaixo (no próprio servidor, sem custo por minuto).
       WHISPER_URL: ${WHISPER_URL:-http://whisper:8000}
       WHISPER_MODELO: ${WHISPER_MODELO:-Systran/faster-whisper-small}
+
+  # IA gratuita (modelo aberto) para testes, sem custo por mensagem. Sem placa de vídeo é lenta.
+  # Na primeira vez baixa o modelo (cerca de 6 GB) e precisa de uns 8 GB de memória livre.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:8b}
+      OLLAMA_KEEP_ALIVE: 30m
+    entrypoint: ['/bin/sh', '-c', 'ollama serve & sleep 5; ollama pull "$$IA_LOCAL_MODELO"; wait']
+    volumes:
+      - ollama-modelos:/root/.ollama
 
   # Whisper: transforma os áudios do WhatsApp em texto. O áudio não sai do servidor.
   # Na primeira transcrição ele baixa o modelo (cerca de 500 MB), que fica guardado no volume.
@@ -76,3 +92,4 @@ services:
 volumes:
   pgdata:
   whisper-modelos:
+  ollama-modelos:

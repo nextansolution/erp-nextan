@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { CLIENTE_ANTHROPIC, type ClienteAnthropic } from '../assistente/assistente.service';
+import { ajustarPedido, ProvedorIa } from '../ia/provedor';
 import { config } from '../config';
 import { NcmService } from './ncm.service';
 import { REGIMES } from './tabelas';
@@ -49,16 +49,17 @@ const so = (v: unknown, n: number) => {
 export class SugestaoFiscalService {
   private readonly log = new Logger('SugestaoFiscal');
   constructor(
-    @Inject(CLIENTE_ANTHROPIC) private readonly claude: ClienteAnthropic,
+    private readonly ia: ProvedorIa,
     private readonly ncm: NcmService,
   ) {}
 
-  async sugerir(descricao: string, tipo: 'PRODUTO' | 'SERVICO', regime: string | null): Promise<SugestaoFiscal> {
-    if (!this.claude) throw new ServiceUnavailableException('A sugestão com IA ainda não foi ligada: falta configurar a chave da API da Anthropic no servidor.');
+  async sugerir(empresaId: string, descricao: string, tipo: 'PRODUTO' | 'SERVICO', regime: string | null): Promise<SugestaoFiscal> {
+    const ia = await this.ia.obter(empresaId);
+    if (!ia.cliente) throw new ServiceUnavailableException(ia.motivo);
     let msg: Anthropic.Message;
     try {
-      msg = await this.claude.messages.create({
-        model: config.anthropicModelo,
+      msg = await ia.cliente.messages.create(ajustarPedido({
+        model: ia.modelo,
         max_tokens: 2000,
         system:
           'Você é um assistente fiscal brasileiro que ajuda a cadastrar produtos e serviços num ERP. ' +
@@ -72,7 +73,7 @@ export class SugestaoFiscalService {
             content: `Tipo: ${tipo === 'SERVICO' ? 'serviço' : 'produto'}\nRegime da empresa: ${REGIMES.find((r) => r.codigo === regime)?.descricao ?? 'não informado'}\nDescrição: ${descricao}`,
           },
         ],
-      });
+      }, ia.local));
     } catch (e) {
       this.log.error(`Falha na sugestão fiscal: ${e instanceof Error ? e.message : e}`);
       throw new ServiceUnavailableException('Não foi possível pedir a sugestão agora. Tente de novo em instantes.');

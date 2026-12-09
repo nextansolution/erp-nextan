@@ -15,6 +15,7 @@
 - WhatsApp só pela Cloud API oficial da Meta, e só para clientes com opt-in (`pessoas.whatsapp_optin_em`).
   - Equipe → ERP (`apps/api/src/whatsapp`): só celulares de `usuarios.whatsapp`; o assistente devolve propostas que viram `whatsapp_pendencias` com botões Confirmar/Cancelar, e o Confirmar executa a mesma rota da tela com o perfil de quem confirmou. Áudio é transcrito pelo Whisper (`WHISPER_URL`); `WHATSAPP_SIMULADO=true` não fala com a Meta.
 - Recursos de IA (API da Anthropic) nunca emitem cobrança, pagam conta ou enviam mensagem sem confirmação humana.
+  - Qual IA usar é escolha da empresa (`config_ia`, tela Integrações > Inteligência artificial): `ProvedorIa.obter(empresaId)` devolve o cliente (Anthropic com a chave da empresa, ou a IA local Ollama, que fala o formato da API da Anthropic). Passe todo pedido por `ajustarPedido` (a IA local não aceita `output_config`, `tool_choice`, `strict` nem PDF).
   - Assistente (`apps/api/src/assistente`): ferramentas de consulta rodam dentro de `comEmpresa`; ações são ferramentas `propor_*` que só devolvem a requisição para a tela, e o usuário confirma pela rota normal com o perfil dele.
 - Testes: `pnpm --filter api test` (Postgres real em `erp_nextan_test`). Rode antes de cada commit.
 - Migrações: altere `apps/api/src/db/schema.ts`, rode `npx drizzle-kit generate --name <nome>` em `apps/api`, revise o SQL.

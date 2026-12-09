@@ -12,8 +12,8 @@ export class AssistenteController {
   constructor(private readonly service: AssistenteService) {}
 
   @Get('status')
-  status() {
-    return { ativo: this.service.ativo };
+  status(@Usuario() u: UsuarioLogado) {
+    return this.service.situacao(u.empresaId);
   }
 
   @Post('conversar')

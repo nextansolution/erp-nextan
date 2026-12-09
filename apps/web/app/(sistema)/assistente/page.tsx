@@ -120,7 +120,7 @@ export default function Assistente() {
       </div>
 
       {ativo === false && (
-        <Aviso>O assistente ainda não está ligado neste servidor. Falta configurar a chave da API da Anthropic.</Aviso>
+        <Aviso>O assistente ainda não está ligado. Escolha a IA em Configurações › Integrações › Inteligência artificial.</Aviso>
       )}
 
       <div className="flex-1 space-y-4">

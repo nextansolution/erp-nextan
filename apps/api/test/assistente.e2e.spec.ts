@@ -11,7 +11,7 @@ import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { CLIENTE_ANTHROPIC } from '../src/assistente/assistente.service';
+import { CLIENTE_ANTHROPIC, CLIENTE_IA_LOCAL } from '../src/assistente/assistente.service';
 import { hoje, somarDias } from '../src/common/datas';
 import { rodarMigracoes } from '../src/db/migrate';
 
@@ -44,6 +44,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
   let app: INestApplication;
   let http: ReturnType<typeof request>;
   const claude = new ClaudeFalso();
+  const iaLocal = new ClaudeFalso();
   let A: string;
   let B: string;
   let leitura: string;
@@ -55,6 +56,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
   const como = (token: string) => ({
     get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
     post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    put: (url: string, corpo: object = {}) => http.put(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
   });
   const perguntar = (token: string, texto: string) => como(token).post('/assistente/conversar', { mensagens: [{ papel: 'usuario', texto }] });
 
@@ -63,7 +65,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
     await owner.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
     await owner.end();
     await rodarMigracoes(OWNER_URL);
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(CLIENTE_ANTHROPIC).useValue(claude).compile();
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(CLIENTE_ANTHROPIC).useValue(claude).overrideProvider(CLIENTE_IA_LOCAL).useValue(iaLocal).compile();
     app = mod.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
@@ -87,7 +89,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
   });
 
   it('informa que está ligado', async () => {
-    expect((await como(A).get('/assistente/status')).body).toEqual({ ativo: true });
+    expect((await como(A).get('/assistente/status')).body).toMatchObject({ ativo: true, provedor: 'ANTHROPIC' });
   });
 
   it('consulta o resumo financeiro e responde com o texto do Claude', async () => {
@@ -194,16 +196,47 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
     expect(r.body.message).toContain('assistente');
   });
 
-  it('fica desligado sem chave da API, sem afetar o resto do ERP', async () => {
+  it('escolha da IA em Integrações: só administrador, chave nunca volta, cada empresa a sua', async () => {
+    expect((await como(leitura).get('/ia')).status).toBe(403);
+    expect((await como(A).put('/ia', { provedor: 'ANTHROPIC', chaveAnthropic: 'abc' })).status).toBe(400);
+    const salvo = await como(A).put('/ia', { provedor: 'ANTHROPIC', chaveAnthropic: 'sk-ant-chave-de-teste', modeloAnthropic: 'claude-haiku-5-5' });
+    expect(salvo.status).toBe(200);
+    expect(salvo.body).toMatchObject({ provedor: 'ANTHROPIC', chaveConfigurada: true, modeloAnthropic: 'claude-haiku-5-5' });
+    const lido = (await como(A).get('/ia')).body;
+    expect(JSON.stringify(lido)).not.toContain('sk-ant-chave-de-teste');
+    expect(lido.emUso).toMatchObject({ provedor: 'ANTHROPIC', modelo: 'claude-haiku-5-5' });
+    expect(lido.opcoes.LOCAL.observacoes.length).toBeGreaterThan(2);
+    // Outra empresa continua com a configuração do servidor.
+    expect((await como(B).get('/ia')).body).toMatchObject({ provedor: null, chaveConfigurada: false });
+  });
+
+  it('IA gratuita local: conversa sem os campos que ela não entende', async () => {
+    expect((await como(A).put('/ia', { provedor: 'LOCAL' })).status).toBe(200);
+    expect((await como(A).get('/assistente/status')).body).toMatchObject({ ativo: true, provedor: 'LOCAL' });
+    iaLocal.roteiro = [[{ type: 'text', text: 'Oi, sou a IA local.' }]];
+    const r = await perguntar(A, 'oi');
+    expect(r.body.resposta).toBe('Oi, sou a IA local.');
+    const p = iaLocal.pedidos[0];
+    expect(p.model).toBe('qwen3-vl:8b');
+    expect(p.output_config).toBeUndefined();
+    expect(p.tools.some((t: any) => 'strict' in t)).toBe(false);
+    expect(claude.pedidos).toHaveLength(0);
+    // O teste da tela fala com a IA escolhida.
+    iaLocal.roteiro = [[{ type: 'text', text: 'funcionando' }]];
+    expect((await como(A).post('/ia/testar')).body).toMatchObject({ ok: true });
+    await como(A).put('/ia', { provedor: 'ANTHROPIC' });
+  });
+
+  it('fica desligado sem chave da API e sem IA local, sem afetar o resto do ERP', async () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(CLIENTE_ANTHROPIC).useValue(null).compile();
     const desligado = mod.createNestApplication();
     desligado.setGlobalPrefix('api');
     await desligado.init();
     const h2 = request(desligado.getHttpServer());
-    expect((await h2.get('/api/assistente/status').set('Authorization', `Bearer ${A}`)).body).toEqual({ ativo: false });
-    const r = await h2.post('/api/assistente/conversar').set('Authorization', `Bearer ${A}`).send({ mensagens: [{ papel: 'usuario', texto: 'oi' }] });
+    expect((await h2.get('/api/assistente/status').set('Authorization', `Bearer ${B}`)).body).toMatchObject({ ativo: false });
+    const r = await h2.post('/api/assistente/conversar').set('Authorization', `Bearer ${B}`).send({ mensagens: [{ papel: 'usuario', texto: 'oi' }] });
     expect(r.status).toBe(503);
-    expect(r.body.message).toContain('chave');
+    expect(r.body.message).toContain('Integrações');
     await desligado.close();
   });
 });
