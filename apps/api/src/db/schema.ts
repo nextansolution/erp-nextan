@@ -83,12 +83,19 @@ export const usuarios = pgTable(
     email: varchar('email', { length: 200 }).notNull(),
     senhaHash: text('senha_hash').notNull(),
     perfil: perfilEnum('perfil').notNull().default('OPERACIONAL'),
+    /** Celular (só dígitos, com 55 e DDD) de onde o usuário fala com o ERP pelo WhatsApp. */
+    whatsapp: varchar('whatsapp', { length: 20 }),
     ativo: boolean('ativo').notNull().default(true),
     ultimoLoginEm: timestamp('ultimo_login_em', { withTimezone: true }),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },
-  (t) => [uniqueIndex('usuarios_email_uq').on(sql`lower(${t.email})`), index('usuarios_empresa_idx').on(t.empresaId)],
+  (t) => [
+    uniqueIndex('usuarios_email_uq').on(sql`lower(${t.email})`),
+    index('usuarios_empresa_idx').on(t.empresaId),
+    /** Um celular fala por um usuário só dentro da empresa. */
+    uniqueIndex('usuarios_whatsapp_uq').on(t.empresaId, t.whatsapp).where(sql`${t.whatsapp} is not null and ${t.ativo}`),
+  ],
 );
 
 /** Clientes e fornecedores ficam na mesma tabela: uma empresa pode ser as duas coisas. */
@@ -757,4 +764,91 @@ export const notasServico = pgTable(
     uniqueIndex('notas_servico_os_viva_uq').on(t.osId, t.ambiente).where(sql`${t.status} in ('PENDENTE', 'EMITIDA')`),
     index('notas_servico_empresa_idx').on(t.empresaId, t.criadoEm),
   ],
+);
+
+/**
+ * Número de WhatsApp da empresa na Cloud API oficial da Meta. Uma por empresa.
+ * O token de acesso e o segredo do app ficam cifrados.
+ */
+export const contasWhatsapp = pgTable(
+  'contas_whatsapp',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    /** Identificação do número na Meta (Phone number ID) e da conta (WhatsApp Business Account ID). */
+    phoneNumberId: varchar('phone_number_id', { length: 40 }).notNull(),
+    wabaId: varchar('waba_id', { length: 40 }),
+    /** Número como aparece para o cliente, só para mostrar na tela. */
+    numeroExibicao: varchar('numero_exibicao', { length: 30 }),
+    /** { token, appSecret } cifrados. */
+    credenciaisCifradas: text('credenciais_cifradas'),
+    /** Vai na URL do webhook e é o "Verify token" que se cola na Meta. */
+    webhookToken: varchar('webhook_token', { length: 64 }).notNull(),
+    /** Modelo de mensagem aprovado na Meta para mandar boleto fora da janela de 24 h. Vazio = só dentro da janela. */
+    modeloBoleto: varchar('modelo_boleto', { length: 120 }),
+    modeloIdioma: varchar('modelo_idioma', { length: 10 }).notNull().default('pt_BR'),
+    ultimoErro: text('ultimo_erro'),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [uniqueIndex('contas_whatsapp_empresa_uq').on(t.empresaId)],
+);
+
+export const direcaoWhatsappEnum = pgEnum('direcao_whatsapp', ['ENTRADA', 'SAIDA']);
+
+/**
+ * Conversa da equipe com o ERP pelo WhatsApp (lançar despesa, pedir boleto…).
+ * Mensagens com clientes ficam em `mensagens`, no histórico do cliente.
+ */
+export const whatsappMensagens = pgTable(
+  'whatsapp_mensagens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    /** Número do outro lado (só dígitos). */
+    numero: varchar('numero', { length: 20 }).notNull(),
+    direcao: direcaoWhatsappEnum('direcao').notNull(),
+    /** texto, audio, imagem, documento, botao, aviso. */
+    tipo: varchar('tipo', { length: 20 }).notNull(),
+    /** Texto digitado, transcrição do áudio ou legenda da foto. */
+    texto: text('texto'),
+    /** Id da mensagem na Meta (wamid): evita processar a mesma mensagem duas vezes. */
+    idExterno: varchar('id_externo', { length: 200 }),
+    erro: text('erro'),
+    criadoEm: criadoEm(),
+  },
+  (t) => [
+    uniqueIndex('whatsapp_mensagens_externo_uq').on(t.empresaId, t.idExterno),
+    index('whatsapp_mensagens_numero_idx').on(t.empresaId, t.numero, t.criadoEm),
+  ],
+);
+
+export const statusPendenciaEnum = pgEnum('status_pendencia', ['AGUARDANDO', 'CONFIRMADA', 'CANCELADA', 'EXPIRADA', 'ERRO']);
+
+/**
+ * Ação que o assistente montou pelo WhatsApp e que só é executada quando o usuário
+ * toca em Confirmar (regra: IA nunca age sem confirmação humana).
+ */
+export const whatsappPendencias = pgTable(
+  'whatsapp_pendencias',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id),
+    tipo: varchar('tipo', { length: 30 }).notNull(),
+    titulo: varchar('titulo', { length: 300 }).notNull(),
+    detalhes: jsonb('detalhes').$type<string[]>().notNull(),
+    /** A mesma requisição que a tela faria ao confirmar (método, caminho e corpo). */
+    requisicao: jsonb('requisicao').$type<{ metodo: 'POST'; caminho: string; corpo: Record<string, unknown> }>().notNull(),
+    status: statusPendenciaEnum('status').notNull().default('AGUARDANDO'),
+    expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+    resolvidaEm: timestamp('resolvida_em', { withTimezone: true }),
+    resultado: text('resultado'),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('whatsapp_pendencias_usuario_idx').on(t.empresaId, t.usuarioId, t.status)],
 );

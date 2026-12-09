@@ -176,6 +176,22 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     }
   }
 
+  /** Boleto pelo WhatsApp do cliente (API oficial da Meta; só cliente com autorização/opt-in). */
+  async function enviarWhatsapp(l: any) {
+    setEnviarDe(null);
+    setAviso(null);
+    setOcupado(true);
+    try {
+      await api(`/lancamentos/${l.id}/enviar-whatsapp`, { metodo: 'POST', corpo: {} });
+      setAviso({ tipo: 'ok', texto: `Boleto enviado pelo WhatsApp para ${l.pessoa?.nome ?? 'o cliente'}.` });
+      carregar();
+    } catch (e: any) {
+      setAviso({ tipo: 'erro', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   /** NFS-e da conta: mostra o número autorizado ou o motivo da recusa do governo. */
   async function emitirNfse(id: string) {
     setAviso(null);
@@ -539,10 +555,14 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                 E-mail: só a nota fiscal nº {enviarDe.nota.numero}
               </Botao>
             )}
-            <Botao variante="secundario" disabled className="py-3 text-left">
-              WhatsApp, em breve (API oficial do WhatsApp)
-            </Botao>
-            <p className="text-xs text-slate-500">O e-mail vai para o endereço de cobrança do cadastro do cliente.</p>
+            {enviarDe.cobranca?.status === 'EMITIDA' && (
+              <Botao variante="secundario" className="py-3 text-left" disabled={ocupado} onClick={() => enviarWhatsapp(enviarDe)}>
+                WhatsApp: boleto e Pix
+              </Botao>
+            )}
+            <p className="text-xs text-slate-500">
+              O e-mail vai para o endereço de cobrança do cadastro do cliente. O WhatsApp vai para o número do cadastro, só se o cliente autorizou receber mensagens.
+            </p>
             <Botao variante="secundario" className="mt-2" onClick={() => setEnviarDe(null)}>
               Voltar
             </Botao>

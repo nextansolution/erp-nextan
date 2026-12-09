@@ -5,7 +5,10 @@ import { AppModule } from './app.module';
 import { config } from './config';
 
 async function iniciar() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // Corpo original guardado para conferir a assinatura dos avisos do WhatsApp (Meta).
+    rawBody: true,
+  });
   // Fotos da OS chegam em base64 (até 5 MB): o limite padrão de 100 KB não comporta.
   app.useBodyParser('json', { limit: '8mb' });
   app.setGlobalPrefix('api');

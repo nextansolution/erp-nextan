@@ -169,6 +169,13 @@
       "when": 1796755938124,
       "tag": "0023_documento_da_nota",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796835725818,
+      "tag": "0024_whatsapp",
+      "breakpoints": true
     }
   ]
 }
