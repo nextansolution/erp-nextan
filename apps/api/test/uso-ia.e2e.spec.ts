@@ -15,6 +15,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { CLIENTE_ANTHROPIC } from '../src/ia/provedor';
 import { rodarMigracoes } from '../src/db/migrate';
+import { Medidor } from '../src/uso-ia/uso-ia.service';
 
 type Bloco = { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown };
 const USO = { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 500, cache_creation_input_tokens: 100 };
@@ -157,6 +158,13 @@ describe('ERP NEXTAN, uso de IA e franquia', () => {
     const { rows } = await owner.query(`select chamadas, erro from uso_ia where empresa_id = $1 order by criado_em desc limit 1`, [empresaB]);
     expect(rows[0].chamadas).toBe(1);
     expect(rows[0].erro).toContain('Não foi possível falar com o assistente');
+  });
+
+  it('IA gratuita do servidor (modelo aberto) conta a mensagem, mas sem custo', () => {
+    const m = new Medidor();
+    m.somar(USO);
+    expect(m.custoUsd('qwen3-vl:8b')).toBe(0);
+    expect(m.custoUsd('claude-sonnet-5-5')).toBeCloseTo((1000 * 2 + 200 * 10 + 500 * 0.1 + 100 * 2.5) / 1e6, 9);
   });
 
   it('valida o pedido da NEXTAN em português', async () => {
