@@ -791,6 +791,8 @@ export const contasWhatsapp = pgTable(
     /** Modelo de mensagem aprovado na Meta para mandar boleto fora da janela de 24 h. Vazio = só dentro da janela. */
     modeloBoleto: varchar('modelo_boleto', { length: 120 }),
     modeloIdioma: varchar('modelo_idioma', { length: 10 }).notNull().default('pt_BR'),
+    /** Modelo aprovado na Meta para o aviso da agenda fora da janela de 24 h ({{1}} compromisso, {{2}} quando, {{3}} onde/cliente). */
+    modeloAgenda: varchar('modelo_agenda', { length: 120 }),
     ultimoErro: text('ultimo_erro'),
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
@@ -907,4 +909,46 @@ export const usoIa = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [index('uso_ia_empresa_data_idx').on(t.empresaId, t.criadoEm)],
+);
+
+export const statusCompromissoEnum = pgEnum('status_compromisso', ['AGENDADO', 'CONCLUIDO', 'CANCELADO']);
+
+/**
+ * Agenda da empresa: reuniões, visitas e compromissos de cada usuário.
+ * O responsável recebe o aviso pelo WhatsApp (usuarios.whatsapp) antes do horário.
+ */
+export const compromissos = pgTable(
+  'compromissos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    titulo: varchar('titulo', { length: 200 }).notNull(),
+    descricao: text('descricao'),
+    local: varchar('local', { length: 200 }),
+    inicio: timestamp('inicio', { withTimezone: true }).notNull(),
+    fim: timestamp('fim', { withTimezone: true }).notNull(),
+    diaInteiro: boolean('dia_inteiro').notNull().default(false),
+    /** Quem vai ao compromisso e recebe o aviso. */
+    responsavelId: uuid('responsavel_id')
+      .notNull()
+      .references(() => usuarios.id),
+    /** Cliente ou fornecedor envolvido (opcional). */
+    pessoaId: uuid('pessoa_id').references(() => pessoas.id),
+    /** Minutos antes do início para avisar no WhatsApp. Vazio = sem aviso. */
+    avisoMinutos: integer('aviso_minutos'),
+    /** Quando o aviso deve sair (início − aviso, ou o "lembrar em 15 min"). */
+    avisoEm: timestamp('aviso_em', { withTimezone: true }),
+    avisoEnviadoEm: timestamp('aviso_enviado_em', { withTimezone: true }),
+    avisoErro: text('aviso_erro'),
+    status: statusCompromissoEnum('status').notNull().default('AGENDADO'),
+    /** TELA, ASSISTENTE ou WHATSAPP. */
+    origem: varchar('origem', { length: 20 }).notNull().default('TELA'),
+    criadoPor: uuid('criado_por').references(() => usuarios.id),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    index('compromissos_empresa_inicio_idx').on(t.empresaId, t.inicio),
+    index('compromissos_aviso_idx').on(t.avisoEm).where(sql`${t.status} = 'AGENDADO' and ${t.avisoEnviadoEm} is null`),
+  ],
 );

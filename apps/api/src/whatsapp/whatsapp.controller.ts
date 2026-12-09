@@ -16,6 +16,14 @@ import { Transcritor } from './transcricao';
 import { WhatsappService } from './whatsapp.service';
 
 const id = z.string().trim().regex(/^\d{5,40}$/, 'Use só os números do identificador');
+const nomeModelo = z
+  .string()
+  .trim()
+  .max(120)
+  .regex(/^[a-z0-9_]*$/, 'O nome do modelo na Meta usa só letras minúsculas, números e _')
+  .nullable()
+  .optional()
+  .transform((v) => v || null);
 const contaSchema = z.object({
   phoneNumberId: id,
   wabaId: id.nullable().optional().or(z.literal('').transform(() => null)),
@@ -23,14 +31,8 @@ const contaSchema = z.object({
   /** Só entrada. Em branco = mantém o atual. */
   token: z.string().trim().max(1000).optional(),
   appSecret: z.string().trim().max(200).optional(),
-  modeloBoleto: z
-    .string()
-    .trim()
-    .max(120)
-    .regex(/^[a-z0-9_]*$/, 'O nome do modelo na Meta usa só letras minúsculas, números e _')
-    .nullable()
-    .optional()
-    .transform((v) => v || null),
+  modeloBoleto: nomeModelo,
+  modeloAgenda: nomeModelo,
   modeloIdioma: z.string().trim().min(2).max(10).default('pt_BR'),
   ativo: z.boolean().default(true),
 });

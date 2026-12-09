@@ -6,6 +6,7 @@ import {
   BellRing,
   Bot,
   Building2,
+  CalendarDays,
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
@@ -49,6 +50,7 @@ type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
 const MENU: (Item | Grupo)[] = [
   { href: '/inicio', rotulo: 'Início', icone: House },
   { href: '/assistente', rotulo: 'Assistente', icone: Bot },
+  { href: '/agenda', rotulo: 'Agenda', icone: CalendarDays },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
   { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
   { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },

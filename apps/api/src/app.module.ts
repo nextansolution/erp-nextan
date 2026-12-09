@@ -64,6 +64,9 @@ import { TransporteCloudApi, TransporteWhatsapp, TransporteWhatsappSimulado } fr
 import { Transcritor, TranscritorWhisper } from './whatsapp/transcricao';
 import { WhatsappController, WhatsappWebhookController } from './whatsapp/whatsapp.controller';
 import { WhatsappService } from './whatsapp/whatsapp.service';
+import { AgendaController } from './agenda/agenda.controller';
+import { AgendaService } from './agenda/agenda.service';
+import { AvisoAgendaService } from './agenda/aviso-agenda';
 import { UsoIaController } from './uso-ia/uso-ia.controller';
 import { UsoIaService } from './uso-ia/uso-ia.service';
 
@@ -81,7 +84,7 @@ import { UsoIaService } from './uso-ia/uso-ia.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, AgendaController, IaController, UsoIaController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
@@ -91,7 +94,7 @@ import { UsoIaService } from './uso-ia/uso-ia.service';
     NfseService, TransporteSefin,
     { provide: TransporteWhatsapp, useFactory: () => (config.whatsappSimulado ? new TransporteWhatsappSimulado() : new TransporteCloudApi()) },
     { provide: Transcritor, useClass: TranscritorWhisper },
-    WhatsappService, BoletoWhatsappService,
+    WhatsappService, BoletoWhatsappService, AgendaService, AvisoAgendaService,
     ProvedorIa,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
     // IA gratuita no servidor: o Ollama entende o formato da API da Anthropic. Sem GPU é lenta, por isso o prazo longo.

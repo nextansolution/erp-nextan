@@ -10,9 +10,10 @@ import { api } from '@/lib/api';
 type Envio = { tipo: 'texto' | 'botoes' | 'documento' | 'modelo'; texto?: string; botoes?: { id: string; titulo: string }[]; nomeArquivo?: string; nome?: string };
 type Bolha = { de: 'eu' | 'erp'; texto: string; botoes?: { id: string; titulo: string }[]; audio?: boolean };
 
-const VAZIO = { phoneNumberId: '', wabaId: '', numeroExibicao: '', token: '', appSecret: '', modeloBoleto: '', modeloIdioma: 'pt_BR', ativo: true };
+const VAZIO = { phoneNumberId: '', wabaId: '', numeroExibicao: '', token: '', appSecret: '', modeloBoleto: '', modeloAgenda: '', modeloIdioma: 'pt_BR', ativo: true };
 type Form = typeof VAZIO;
 
+const MODELO_AGENDA = 'Lembrete: {{1}}\nQuando: {{2}}\nCom/onde: {{3}}';
 const MODELO_SUGERIDO = 'Olá, {{1}}! Segue o seu boleto de {{2}}, com vencimento em {{3}}.\nLinha digitável ou Pix: {{4}}';
 
 /** Converte as respostas do ERP em bolhas da conversa. */
@@ -307,6 +308,17 @@ function Configuracao() {
         <pre className="whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs md:col-span-2">{MODELO_SUGERIDO}</pre>
         <Campo rotulo="Nome do modelo na Meta" placeholder="boleto_cobranca" {...txt('modeloBoleto')} />
         <Campo rotulo="Idioma do modelo" {...txt('modeloIdioma')} />
+      </section>
+
+      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
+        <h2 className="font-medium md:col-span-2">Modelo do aviso da agenda</h2>
+        <p className="text-sm text-slate-600 md:col-span-2">
+          O aviso dos compromissos vai para o WhatsApp de quem vai ao compromisso. Se a pessoa não falou com o número da empresa nas últimas 24 horas, a Meta exige um modelo aprovado
+          (categoria Utilidade). Crie um com este texto e três botões de resposta rápida, nesta ordem: <strong>👍 Ok</strong>, <strong>Lembrar em 15 min</strong> e{' '}
+          <strong>Desmarcar</strong>.
+        </p>
+        <pre className="whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs md:col-span-2">{MODELO_AGENDA}</pre>
+        <Campo rotulo="Nome do modelo na Meta" placeholder="lembrete_agenda" {...txt('modeloAgenda')} />
       </section>
 
       <BarraSalvar>

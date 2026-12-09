@@ -56,3 +56,31 @@ export function dividir(total: string, n: number): string[] {
   const base = Math.floor(centavos / n);
   return Array.from({ length: n }, (_, i) => ((base + (i === 0 ? centavos - base * n : 0)) / 100).toFixed(2));
 }
+
+const FUSO = 'America/Sao_Paulo';
+
+/** Data e hora (HH:MM) de um instante, no fuso de Brasília. */
+export function noFuso(d: Date): { data: Data; hora: string; diaSemana: number } {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const data = `${p.year}-${p.month}-${p.day}`;
+  const [a, m, dd] = partes(data);
+  return { data, hora: `${p.hour}:${p.minute}`, diaSemana: new Date(Date.UTC(a, m - 1, dd)).getUTCDay() };
+}
+
+/** Instante de uma data + hora (HH:MM) no fuso de Brasília (o horário de verão, se voltar, é levado em conta). */
+export function instante(data: Data, hora = '00:00'): Date {
+  const [a, m, d] = partes(data);
+  const [h, mi] = hora.split(':').map(Number);
+  const comoUtc = Date.UTC(a, m - 1, d, h, mi);
+  const visto = noFuso(new Date(comoUtc));
+  const [va, vm, vd] = partes(visto.data);
+  const [vh, vmi] = visto.hora.split(':').map(Number);
+  const desvio = Date.UTC(va, vm - 1, vd, vh, vmi) - comoUtc;
+  return new Date(comoUtc - desvio);
+}
+
+export const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
