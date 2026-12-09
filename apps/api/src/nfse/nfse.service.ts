@@ -175,7 +175,7 @@ export class NfseService {
     const pagina = Math.max(f.pagina ?? 1, 1);
     return this.dbs.comEmpresa(empresaId, async (tx) => {
       const filtros = [
-        f.status ? eq(notasServico.status, f.status as Nota['status']) : undefined,
+        f.status ? inArray(notasServico.status, f.status.split(',') as Nota['status'][]) : undefined,
         f.lancamentoId ? eq(notasServico.lancamentoId, f.lancamentoId) : undefined,
         f.busca ? or(ilike(pessoas.nome, `%${f.busca}%`), ilike(notasServico.descricao, `%${f.busca}%`), eq(notasServico.numero, f.busca.trim())) : undefined,
       ].filter(Boolean);
@@ -197,6 +197,7 @@ export class NfseService {
           criadoEm: notasServico.criadoEm,
           lancamentoId: notasServico.lancamentoId,
           contratoId: notasServico.contratoId,
+          osId: notasServico.osId,
           cliente: { id: pessoas.id, nome: pessoas.nome },
         })
         .from(notasServico)
@@ -444,13 +445,29 @@ export class NfseService {
       const [tomador] = await tx.select().from(pessoas).where(eq(pessoas.id, o.pessoaId));
       const codigoTributacao = o.servico?.codigo ?? c.codigoTributacao!;
 
-      // Reserva o número da DPS (cada ambiente tem a sua sequência).
-      const campoNumero = ambiente === 'producao' ? configNfse.proximoNumeroProducao : configNfse.proximoNumeroHomologacao;
-      const [{ numero }] = await tx
-        .update(configNfse)
-        .set(ambiente === 'producao' ? { proximoNumeroProducao: sql`${campoNumero} + 1` } : { proximoNumeroHomologacao: sql`${campoNumero} + 1` })
-        .where(eq(configNfse.id, c.id))
-        .returning({ numero: sql<number>`${campoNumero} - 1` });
+      // Tentativa anterior recusada pelo governo para o mesmo documento: a DPS recusada não fica
+      // registrada lá, então a nova tentativa reaproveita o mesmo número (e a mesma linha da lista).
+      const doMesmo = o.lancamentoId ? eq(notasServico.lancamentoId, o.lancamentoId) : o.osId ? eq(notasServico.osId, o.osId) : undefined;
+      const [recusada] = doMesmo
+        ? await tx
+            .select()
+            .from(notasServico)
+            .where(and(doMesmo, eq(notasServico.ambiente, ambiente), eq(notasServico.status, 'ERRO'), eq(notasServico.serie, c.serie)))
+            .orderBy(desc(notasServico.criadoEm))
+            .limit(1)
+            .for('update')
+        : [];
+
+      // Senão, reserva um número novo (cada ambiente tem a sua sequência).
+      let numero = recusada?.numeroDps;
+      if (!recusada) {
+        const campoNumero = ambiente === 'producao' ? configNfse.proximoNumeroProducao : configNfse.proximoNumeroHomologacao;
+        [{ numero }] = await tx
+          .update(configNfse)
+          .set(ambiente === 'producao' ? { proximoNumeroProducao: sql`${campoNumero} + 1` } : { proximoNumeroHomologacao: sql`${campoNumero} + 1` })
+          .where(eq(configNfse.id, c.id))
+          .returning({ numero: sql<number>`${campoNumero} - 1` });
+      }
 
       const cert = this.certificado(c);
       const dps = montarDps({
@@ -459,7 +476,7 @@ export class NfseService {
         // Um minuto antes: o governo recusa DPS com horário à frente do relógio dele.
         emitidaEm: new Date(Date.now() - 60_000),
         serie: c.serie,
-        numero,
+        numero: numero!,
         competencia: hoje(),
         prestador: {
           cnpj: empresa.cnpj,
@@ -486,27 +503,36 @@ export class NfseService {
         valores: { valor: o.valor, issRetido: c.issRetido, aliquotaIss: c.aliquotaIss, percentualTributosSimples: c.percentualTributosSimples },
       });
       const xmlDps = assinarXml(dps.xml, 'infDPS', cert);
-      const [nota] = await tx
-        .insert(notasServico)
-        .values({
-          empresaId: autor.empresaId,
-          lancamentoId: o.lancamentoId,
-          contratoId: o.contratoId,
-          osId: o.osId ?? null,
-          documento,
-          pessoaId: o.pessoaId,
-          ambiente,
-          serie: c.serie,
-          numeroDps: numero,
-          idDps: dps.id,
-          valor: o.valor,
-          descricao: o.descricao,
-          codigoTributacao,
-          xmlDps,
-          usuarioId: autor.id,
-        })
-        .returning();
-      await this.auditoria.registrar(tx, autor, 'CRIAR', 'nota_servico', nota.id, null, { idDps: dps.id, valor: o.valor, ambiente, avulsa: !o.lancamentoId && !o.osId, osId: o.osId ?? undefined });
+      const valores = {
+        lancamentoId: o.lancamentoId,
+        contratoId: o.contratoId,
+        osId: o.osId ?? null,
+        documento,
+        pessoaId: o.pessoaId,
+        valor: o.valor,
+        descricao: o.descricao,
+        codigoTributacao,
+        xmlDps,
+        usuarioId: autor.id,
+      };
+      const [nota] = recusada
+        ? await tx
+            .update(notasServico)
+            .set({ ...valores, idDps: dps.id, status: 'PENDENTE', erro: null, atualizadoEm: new Date() })
+            .where(eq(notasServico.id, recusada.id))
+            .returning()
+        : await tx
+            .insert(notasServico)
+            .values({ ...valores, empresaId: autor.empresaId, ambiente, serie: c.serie, numeroDps: numero!, idDps: dps.id })
+            .returning();
+      await this.auditoria.registrar(tx, autor, recusada ? 'ALTERAR' : 'CRIAR', 'nota_servico', nota.id, recusada ? { status: 'ERRO', erro: recusada.erro } : null, {
+        idDps: dps.id,
+        valor: o.valor,
+        ambiente,
+        avulsa: !o.lancamentoId && !o.osId,
+        osId: o.osId ?? undefined,
+        novaTentativa: !!recusada || undefined,
+      });
       return { nota, cert };
     }).catch((e) => {
       if (e instanceof BadRequestException || e instanceof NotFoundException) {
