@@ -66,10 +66,26 @@ export const entradas = {
     parcelas: z.number().int().min(1).max(60).optional(),
     motivo: z.string().trim().min(3).max(300),
   }),
+  propor_despesa: z.object({
+    descricao: z.string().trim().min(2).max(300),
+    valor: z.number().positive(),
+    data: dataIso,
+    pago: z.boolean(),
+    fornecedorId: z.uuid().optional(),
+    categoria: z.string().trim().max(80).optional(),
+    codigoBarras: z.string().trim().max(80).optional(),
+    documento: z.string().trim().max(60).optional(),
+    motivo: z.string().trim().min(3).max(300),
+  }),
+  propor_envio_boleto: z.object({
+    lancamentoId: z.uuid(),
+    canal: z.enum(['whatsapp', 'email']),
+    motivo: z.string().trim().min(3).max(300),
+  }),
 } as const;
 
 export type NomeFerramenta = keyof typeof entradas;
-export const PROPOSTAS: NomeFerramenta[] = ['propor_baixa', 'propor_conta_pagar'];
+export const PROPOSTAS: NomeFerramenta[] = ['propor_baixa', 'propor_conta_pagar', 'propor_despesa', 'propor_envio_boleto'];
 
 const str = (description: string, extra: object = {}) => ({ type: 'string', description, ...extra });
 const data = (description: string) => str(`${description} (AAAA-MM-DD)`);
@@ -197,6 +213,38 @@ export const definicoes: Anthropic.Tool[] = [
         motivo: str('Resumo curto do que será feito, mostrado ao usuário'),
       },
       ['pessoaId', 'descricao', 'valor', 'vencimento', 'motivo'],
+    ),
+  },
+  {
+    name: 'propor_despesa',
+    description:
+      'PROPÕE lançar uma despesa do dia a dia: algo já pago (gasolina, almoço, estacionamento, compra no cartão) ou um boleto/conta a pagar recebido (foto ou PDF). NÃO grava nada: o usuário confere e confirma. Sem fornecedor cadastrado, deixe fornecedorId vazio (vai para "Despesas diversas"). Prefira esta ferramenta a propor_conta_pagar para gastos avulsos.',
+    input_schema: objeto(
+      {
+        descricao: str('Descrição curta, ex.: "Gasolina", "Almoço com cliente"'),
+        valor: { type: 'number', description: 'Valor em reais' },
+        data: data('Dia do gasto, se já foi pago; vencimento, se ainda vai pagar. "Hoje" = a data de hoje.'),
+        pago: { type: 'boolean', description: 'true = já foi pago (despesa feita); false = ainda vai pagar (boleto, conta)' },
+        fornecedorId: uuid('Id do fornecedor, se ele estiver cadastrado (use buscar_pessoas com papel fornecedor)'),
+        categoria: str('Categoria, ex.: Combustível, Alimentação, Transporte, Material, Energia'),
+        codigoBarras: str('Linha digitável ou código de barras do boleto, só os números'),
+        documento: str('Número da nota ou do documento, se houver'),
+        motivo: str('Resumo curto do que será feito, mostrado ao usuário'),
+      },
+      ['descricao', 'valor', 'data', 'pago', 'motivo'],
+    ),
+  },
+  {
+    name: 'propor_envio_boleto',
+    description:
+      'PROPÕE enviar ao cliente o boleto/Pix já emitido de uma conta a receber, por WhatsApp ou e-mail. NÃO envia nada: o usuário confere e confirma. Use listar_lancamentos (tipo RECEBER, status ABERTO ou VENCIDO) para achar a conta; ela precisa ter boleto emitido. Se houver mais de uma conta em aberto do cliente e o pedido não disser qual, pergunte antes.',
+    input_schema: objeto(
+      {
+        lancamentoId: uuid('Id da conta a receber'),
+        canal: enumeracao('Por onde enviar. Pedido feito pelo WhatsApp e sem canal dito = whatsapp.', ['whatsapp', 'email']),
+        motivo: str('Resumo curto do que será feito, mostrado ao usuário'),
+      },
+      ['lancamentoId', 'canal', 'motivo'],
     ),
   },
 ].map((t) => ({ ...t, strict: true }));

@@ -21,6 +21,13 @@ export const config = {
   /** Assistente (Claude). Sem chave, o assistente fica desligado e o resto do ERP funciona normalmente. */
   anthropicChave: process.env.ANTHROPIC_API_KEY ?? '',
   anthropicModelo: process.env.ANTHROPIC_MODELO ?? 'claude-opus-5-5',
+  /** WhatsApp Cloud API (Meta). WHATSAPP_SIMULADO=true não fala com a Meta: guarda em memória (homologação e testes). */
+  whatsappSimulado: process.env.WHATSAPP_SIMULADO === 'true',
+  whatsappApiUrl: process.env.WHATSAPP_API_URL ?? 'https://graph.facebook.com/v23.0',
+  /** Transcrição de áudio (Whisper, API compatível com a da OpenAI). Vazio = áudio desligado. */
+  whisperUrl: process.env.WHISPER_URL ?? '',
+  whisperModelo: process.env.WHISPER_MODELO ?? 'Systran/faster-whisper-small',
+  whisperChave: process.env.WHISPER_CHAVE ?? '',
 };
 
 if (process.env.NODE_ENV === 'production' && config.jwtSegredo.startsWith('troque')) {

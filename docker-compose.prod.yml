@@ -44,6 +44,22 @@ services:
       # Assistente (Claude): cole a chave da API da Anthropic nas variáveis do Coolify. Vazia = assistente desligado.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODELO: ${ANTHROPIC_MODELO:-claude-opus-5-5}
+      # WhatsApp (Cloud API da Meta): o número e as chaves de cada empresa vão na tela Integrações > WhatsApp.
+      WHATSAPP_SIMULADO: ${WHATSAPP_SIMULADO:-false}
+      # Transcrição dos áudios pelo serviço "whisper" abaixo (no próprio servidor, sem custo por minuto).
+      WHISPER_URL: ${WHISPER_URL:-http://whisper:8000}
+      WHISPER_MODELO: ${WHISPER_MODELO:-Systran/faster-whisper-small}
+
+  # Whisper: transforma os áudios do WhatsApp em texto. O áudio não sai do servidor.
+  # Na primeira transcrição ele baixa o modelo (cerca de 500 MB), que fica guardado no volume.
+  whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    restart: unless-stopped
+    environment:
+      WHISPER__MODEL: ${WHISPER_MODELO:-Systran/faster-whisper-small}
+      WHISPER__INFERENCE_DEVICE: cpu
+    volumes:
+      - whisper-modelos:/root/.cache/huggingface
 
   web:
     build:
@@ -59,3 +75,4 @@ services:
 
 volumes:
   pgdata:
+  whisper-modelos:

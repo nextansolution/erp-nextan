@@ -57,6 +57,11 @@ import { SugestaoFiscalService } from './fiscal/sugestao.service';
 import { NfseController } from './nfse/nfse.controller';
 import { NfseService } from './nfse/nfse.service';
 import { TransporteSefin } from './nfse/sefin';
+import { BoletoWhatsappService } from './whatsapp/boleto-whatsapp';
+import { TransporteCloudApi, TransporteWhatsapp, TransporteWhatsappSimulado } from './whatsapp/cloud-api';
+import { Transcritor, TranscritorWhisper } from './whatsapp/transcricao';
+import { WhatsappController, WhatsappWebhookController } from './whatsapp/whatsapp.controller';
+import { WhatsappService } from './whatsapp/whatsapp.service';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -72,7 +77,7 @@ import { TransporteSefin } from './nfse/sefin';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
@@ -80,6 +85,9 @@ import { TransporteSefin } from './nfse/sefin';
     EmailService, BoletoEmailService, LeituraEmails,
     AssistenteService, NcmService, SugestaoFiscalService,
     NfseService, TransporteSefin,
+    { provide: TransporteWhatsapp, useFactory: () => (config.whatsappSimulado ? new TransporteWhatsappSimulado() : new TransporteCloudApi()) },
+    { provide: Transcritor, useClass: TranscritorWhisper },
+    WhatsappService, BoletoWhatsappService,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
   ],
 })

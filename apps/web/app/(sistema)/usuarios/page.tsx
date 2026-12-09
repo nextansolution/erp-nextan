@@ -11,9 +11,15 @@ const PERFIS: Record<string, string> = {
   LEITURA: 'Somente leitura',
 };
 
+/** 5541999991111 → (41) 99999-1111 */
+function formatarCelular(n: string) {
+  const d = n.replace(/^55/, '');
+  return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : n;
+}
+
 export default function Usuarios() {
   const [lista, setLista] = useState<any[]>([]);
-  const [novo, setNovo] = useState({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL' });
+  const [novo, setNovo] = useState({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL', whatsapp: '' });
   const [erro, setErro] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
 
@@ -27,8 +33,8 @@ export default function Usuarios() {
     setErro('');
     setCampos({});
     try {
-      await api('/usuarios', { metodo: 'POST', corpo: novo });
-      setNovo({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL' });
+      await api('/usuarios', { metodo: 'POST', corpo: { ...novo, whatsapp: novo.whatsapp || null } });
+      setNovo({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL', whatsapp: '' });
       carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -57,6 +63,7 @@ export default function Usuarios() {
               <th className="p-3">Nome</th>
               <th className="p-3">E-mail</th>
               <th className="p-3">Perfil</th>
+              <th className="p-3" title="Celular de onde a pessoa manda despesas e pedidos ao ERP pelo WhatsApp">WhatsApp</th>
               <th className="p-3">Último acesso</th>
               <th className="p-3"></th>
             </tr>
@@ -77,6 +84,20 @@ export default function Usuarios() {
                     ))}
                   </select>
                 </td>
+                <td className="p-3">
+                  <input
+                    key={u.whatsapp ?? 'vazio'}
+                    defaultValue={u.whatsapp ? formatarCelular(u.whatsapp) : ''}
+                    placeholder="(41) 99999-0000"
+                    inputMode="tel"
+                    aria-label={`WhatsApp de ${u.nome}`}
+                    onBlur={(e) => {
+                      const v = e.target.value.replace(/\D/g, '');
+                      if (v !== (u.whatsapp ?? '').replace(/^55/, '') && v !== (u.whatsapp ?? '')) alterar(u.id, { whatsapp: v || null });
+                    }}
+                    className="w-40 rounded border px-2 py-1"
+                  />
+                </td>
                 <td className="p-3">{u.ultimoLoginEm ? new Date(u.ultimoLoginEm).toLocaleString('pt-BR') : 'nunca'}</td>
                 <td className="p-3 text-right">
                   <button onClick={() => alterar(u.id, { ativo: !u.ativo })} className="text-marca underline">
@@ -88,8 +109,12 @@ export default function Usuarios() {
           </tbody>
         </table>
       </div>
-      <form onSubmit={criar} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-5">
-        <h2 className="font-medium md:col-span-5">Novo usuário</h2>
+      <p className="mb-4 text-sm text-slate-600">
+        O <strong>WhatsApp</strong> de cada usuário é o celular de onde ele pode mandar despesas, fotos de cupom e pedidos de boleto para o ERP. O ERP só conversa com
+        os números cadastrados aqui, e cada um só faz o que o perfil dele permite.
+      </p>
+      <form onSubmit={criar} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-6">
+        <h2 className="font-medium md:col-span-6">Novo usuário</h2>
         <Campo rotulo="Nome" required value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} erro={campos.nome} />
         <Campo rotulo="E-mail" type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} erro={campos.email} />
         <Campo rotulo="Senha inicial" type="password" required value={novo.senha} onChange={(e) => setNovo({ ...novo, senha: e.target.value })} erro={campos.senha} />
@@ -100,6 +125,7 @@ export default function Usuarios() {
             </option>
           ))}
         </Selecao>
+        <Campo rotulo="WhatsApp (opcional)" inputMode="tel" placeholder="(41) 99999-0000" value={novo.whatsapp} onChange={(e) => setNovo({ ...novo, whatsapp: e.target.value })} erro={campos.whatsapp} />
         <div className="flex items-end">
           <Botao className="w-full">Adicionar</Botao>
         </div>

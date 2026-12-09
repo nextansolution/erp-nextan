@@ -9,6 +9,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService, Tx } from '../db/db.service';
 import { cobrancas, contasBancarias, lancamentos, pessoas } from '../db/schema';
 import { listaDeEmails } from '../email/email.service';
+import { BoletoWhatsappService } from '../whatsapp/boleto-whatsapp';
 import { BoletoEmailService } from './boleto-email';
 import { CobrancaService } from './cobranca.service';
 
@@ -50,7 +51,7 @@ const camposLancamento = {
   observacoes: texto(2000),
   contaBancariaId: z.uuid().nullable().optional(),
 };
-const avulsoSchema = z.object({
+export const avulsoSchema = z.object({
   tipo: z.enum(['RECEBER', 'PAGAR']),
   pessoaId: z.uuid(),
   ...camposLancamento,
@@ -60,11 +61,29 @@ const avulsoSchema = z.object({
   modoValor: z.enum(['PARCELA', 'TOTAL']).default('PARCELA'),
 });
 const alterarSchema = z.object(camposLancamento).partial();
-const baixaSchema = z.object({ valorPago: valor.optional(), pagoEm: dataIso.optional(), contaBancariaId: z.uuid().nullable().optional() });
+/**
+ * Despesa do dia a dia (gasolina, almoço, boleto de fornecedor), do jeito que chega
+ * pelo WhatsApp ou pelo assistente. Sem fornecedor, vai para "Despesas diversas".
+ */
+export const despesaSchema = z.object({
+  descricao: z.string().trim().min(2).max(300),
+  valor,
+  /** Dia do gasto (quando já foi pago) ou vencimento (quando ainda vai pagar). */
+  data: dataIso,
+  pago: z.boolean().default(true),
+  pessoaId: z.uuid().nullable().optional(),
+  categoria: camposLancamento.categoria,
+  documento: camposLancamento.documento,
+  codigoBarras: camposLancamento.codigoBarras,
+  observacoes: camposLancamento.observacoes,
+  contaBancariaId: camposLancamento.contaBancariaId,
+});
+export const FORNECEDOR_DIVERSOS = 'Despesas diversas';
+export const baixaSchema = z.object({ valorPago: valor.optional(), pagoEm: dataIso.optional(), contaBancariaId: z.uuid().nullable().optional() });
 
 export { dividir };
 const emitirSchema = z.object({ contaBancariaId: z.uuid().nullable().optional(), enviarEmail: z.boolean().optional() });
-const enviarEmailSchema = z.object({
+export const enviarEmailSchema = z.object({
   /** Opcional: outros destinatários só para este envio ("a@x.com; b@y.com"). Vazio = e-mail de cobrança do cliente. */
   para: z
     .string()
@@ -83,6 +102,7 @@ export class LancamentosController {
     private readonly cobranca: CobrancaService,
     private readonly auditoria: AuditoriaService,
     private readonly boletoEmail: BoletoEmailService,
+    private readonly boletoWhatsapp: BoletoWhatsappService,
   ) {}
 
   @Get()
@@ -192,6 +212,52 @@ export class LancamentosController {
     });
   }
 
+  /** Despesa avulsa: já paga (gasolina, almoço) ou a pagar (boleto de fornecedor). */
+  @Post('despesa')
+  @Perfis('FINANCEIRO')
+  despesa(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(despesaSchema)) d: z.infer<typeof despesaSchema>) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      let pessoaId = d.pessoaId ?? null;
+      if (pessoaId) {
+        const [p] = await tx.select().from(pessoas).where(eq(pessoas.id, pessoaId));
+        if (!p) throw new BadRequestException('Fornecedor não encontrado');
+        if (!p.ehFornecedor) throw new BadRequestException(`${p.nome} não está marcado como fornecedor`);
+      } else {
+        // Fornecedor genérico, criado uma vez por empresa, para gastos sem nota de um fornecedor cadastrado.
+        const [diversos] = await tx
+          .select({ id: pessoas.id })
+          .from(pessoas)
+          .where(and(eq(pessoas.nome, FORNECEDOR_DIVERSOS), eq(pessoas.ehFornecedor, true)))
+          .limit(1);
+        if (diversos) pessoaId = diversos.id;
+        else {
+          const [novo] = await tx
+            .insert(pessoas)
+            .values({ empresaId: u.empresaId, tipoPessoa: 'PJ', nome: FORNECEDOR_DIVERSOS, ehCliente: false, ehFornecedor: true, observacoes: 'Criado pelo ERP para despesas sem fornecedor cadastrado.' })
+            .returning();
+          await this.auditoria.registrar(tx, u, 'CRIAR', 'pessoa', novo.id, null, novo);
+          pessoaId = novo.id;
+        }
+      }
+      await this.validarConta(tx, d.contaBancariaId);
+      const { data, pago, pessoaId: _, ...campos } = d;
+      const [l] = await tx
+        .insert(lancamentos)
+        .values({
+          ...campos,
+          empresaId: u.empresaId,
+          tipo: 'PAGAR',
+          origem: 'AVULSO',
+          pessoaId,
+          vencimento: data,
+          ...(pago ? { status: 'PAGO' as const, valorPago: d.valor, pagoEm: data } : {}),
+        })
+        .returning();
+      await this.auditoria.registrar(tx, u, 'CRIAR', 'lancamento', l.id, null, l);
+      return l;
+    });
+  }
+
   /** Corrige um lançamento ainda em aberto. */
   @Patch(':id')
   @Perfis('FINANCEIRO')
@@ -247,6 +313,14 @@ export class LancamentosController {
     });
     if (!c) throw new BadRequestException('Este lançamento não tem boleto emitido em aberto: emita a cobrança antes');
     return this.boletoEmail.enviar(u, c.id, { para: d.para });
+  }
+
+  /** Manda o boleto vivo do lançamento para o WhatsApp do cliente (só com opt-in). */
+  @Post(':id/enviar-whatsapp')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  enviarWhatsapp(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.boletoWhatsapp.enviar(u, id);
   }
 
   @Post(':id/baixa')

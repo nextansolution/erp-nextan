@@ -13,6 +13,7 @@
 - Bancos de cobrança (Fase 2+) ficam atrás de uma interface única de provedor (Cora, C6, futuro banco próprio). O banco é escolhido por empresa > cliente > contrato > emissão.
 - E-mail sai sempre por `EmailService.enviar` (caixa SMTP/IMAP da empresa em `contas_email`) e fica em `mensagens`. Respostas só entram se costurarem numa conversa do ERP. HTML recebido nunca é exibido, só o texto.
 - WhatsApp só pela Cloud API oficial da Meta, e só para clientes com opt-in (`pessoas.whatsapp_optin_em`).
+  - Equipe → ERP (`apps/api/src/whatsapp`): só celulares de `usuarios.whatsapp`; o assistente devolve propostas que viram `whatsapp_pendencias` com botões Confirmar/Cancelar, e o Confirmar executa a mesma rota da tela com o perfil de quem confirmou. Áudio é transcrito pelo Whisper (`WHISPER_URL`); `WHATSAPP_SIMULADO=true` não fala com a Meta.
 - Recursos de IA (API da Anthropic) nunca emitem cobrança, pagam conta ou enviam mensagem sem confirmação humana.
   - Assistente (`apps/api/src/assistente`): ferramentas de consulta rodam dentro de `comEmpresa`; ações são ferramentas `propor_*` que só devolvem a requisição para a tela, e o usuário confirma pela rota normal com o perfil dele.
 - Testes: `pnpm --filter api test` (Postgres real em `erp_nextan_test`). Rode antes de cada commit.

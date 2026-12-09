@@ -40,11 +40,13 @@ export default function Integracoes() {
   const [email, setEmail] = useState<any>(undefined);
   const [claude, setClaude] = useState<boolean | null>(null);
   const [nfse, setNfse] = useState<any>(undefined);
+  const [whats, setWhats] = useState<any>(undefined);
 
   useEffect(() => {
     api('/contas-bancarias').then((r) => setBancos(r.filter((c: any) => c.ativo))).catch(() => setBancos([]));
     api('/email/conta').then((c) => setEmail(c ?? null)).catch(() => setEmail(null));
     api('/nfse/config').then(setNfse).catch(() => setNfse(null));
+    api('/whatsapp/status').then(setWhats).catch(() => setWhats(null));
     api('/assistente/status').then((r) => setClaude(!!r.ativo)).catch(() => setClaude(false));
   }, []);
 
@@ -80,8 +82,15 @@ export default function Integracoes() {
           {email ? `Enviando por ${email.endereco}${email.imapHost ? ', e lendo as respostas' : ''}.` : 'Ainda sem caixa de e-mail. Os boletos e avisos saem por ela.'}
         </Cartao>
 
-        <Cartao icone={MessageCircle} titulo="WhatsApp" estado={EM_BREVE}>
-          Pela API oficial da Meta, só para clientes que aceitaram receber mensagens. Vai mandar boletos e a régua de cobrança.
+        <Cartao
+          icone={MessageCircle}
+          titulo="WhatsApp"
+          estado={whats === undefined ? undefined : whats?.configurado ? LIGADO : whats?.simulado ? { texto: 'Modo de testes', cor: 'azul' } : PENDENTE}
+          href="/integracoes/whatsapp"
+          acao={whats?.configurado ? 'Abrir' : 'Configurar e testar'}
+        >
+          Pela API oficial da Meta. A equipe manda despesas, cupons e pedidos de boleto por texto ou áudio, e o ERP só grava depois do Confirmar. Boletos vão só para
+          clientes que aceitaram receber mensagens.
         </Cartao>
 
         <Cartao icone={Bot} titulo="Assistente Claude" estado={claude === null ? undefined : claude ? LIGADO : PENDENTE} href={claude ? '/assistente' : undefined} acao="Abrir assistente">

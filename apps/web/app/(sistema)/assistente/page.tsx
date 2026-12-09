@@ -6,7 +6,7 @@ import { api, ErroApi } from '@/lib/api';
 
 interface Proposta {
   id: string;
-  tipo: 'BAIXA' | 'CONTA_PAGAR';
+  tipo: 'BAIXA' | 'CONTA_PAGAR' | 'DESPESA' | 'ENVIAR_BOLETO';
   titulo: string;
   detalhes: string[];
   requisicao: { metodo: 'POST'; caminho: string; corpo: Record<string, unknown> };
