@@ -23,7 +23,7 @@ export const config = {
   anthropicModelo: process.env.ANTHROPIC_MODELO ?? 'claude-opus-5-5',
   /** IA gratuita no próprio servidor (Ollama). Vazio = não instalada. */
   iaLocalUrl: process.env.IA_LOCAL_URL ?? '',
-  iaLocalModelo: process.env.IA_LOCAL_MODELO ?? 'qwen3-vl:8b',
+  iaLocalModelo: process.env.IA_LOCAL_MODELO ?? 'qwen3-vl:4b',
   /**
    * Plano de IA: mensagens de IA por mês que toda empresa NOVA recebe. Vazio = sem limite.
    * Depois do cadastro, a NEXTAN muda a franquia de cada empresa na tela "Uso de IA".
