@@ -399,8 +399,9 @@ export class AssistenteService {
 
   private traduzirErro(e: unknown, local = false) {
     if (local) {
-      this.log.error(`IA local falhou: ${e instanceof Error ? e.message : e}`);
-      return new ServiceUnavailableException('A IA gratuita do servidor não respondeu. Ela pode estar baixando o modelo ou ocupada: tente de novo em alguns minutos.');
+      const motivo = String(e instanceof Error ? e.message : e).slice(0, 200);
+      this.log.error(`IA local falhou: ${motivo}`);
+      return new ServiceUnavailableException(`A IA gratuita do servidor não respondeu (${motivo}). Ela pode estar baixando o modelo ou ocupada: tente de novo em alguns minutos.`);
     }
     if (e instanceof Anthropic.AuthenticationError) return new ServiceUnavailableException('A chave da API da Anthropic é inválida. Confira em Configurações > Integrações > Inteligência artificial.');
     if (e instanceof Anthropic.RateLimitError) return new ServiceUnavailableException('O assistente está recebendo muitas perguntas. Tente de novo em um minuto.');
