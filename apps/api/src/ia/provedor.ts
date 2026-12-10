@@ -89,5 +89,8 @@ export function ajustarPedido<T extends Record<string, any>>(pedido: T, local: b
   if (!local) return pedido;
   const { output_config, tool_choice, ...resto }: Record<string, any> = pedido;
   if (resto.tools) resto.tools = resto.tools.map(({ strict, ...t }: any) => t);
+  // O qwen3 "pensa" antes de responder, e o pensamento gasta os tokens da resposta (vinha vazia)
+  // e deixa tudo mais lento na CPU. Para o uso do ERP a resposta direta basta.
+  resto.thinking = { type: 'disabled' };
   return resto as T;
 }

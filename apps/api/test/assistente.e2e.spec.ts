@@ -219,6 +219,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
     const p = iaLocal.pedidos[0];
     expect(p.model).toBe('qwen3-vl:4b');
     expect(p.output_config).toBeUndefined();
+    expect(p.thinking).toEqual({ type: 'disabled' });
     expect(p.tools.some((t: any) => 'strict' in t)).toBe(false);
     expect(claude.pedidos).toHaveLength(0);
     // O teste da tela fala com a IA escolhida.

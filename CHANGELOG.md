@@ -8,6 +8,7 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **IA gratuita responde direto.** O modelo gratuito "pensava" antes de responder e gastava a resposta nisso (vinha vazia e demorava mais). Agora responde direto. Se a IA responder sem texto, o Testar avisa em vez de dizer que deu certo.
 - **IA gratuita mais leve.** O modelo da IA gratuita passou para uma versão menor (4b), que cabe na memória do servidor. A de antes ocupava quase toda a memória e o servidor a derrubava ("signal: killed"). Se a memória faltar, cai só a IA, e o resto do ERP continua no ar.
 - **IA gratuita sem "erro 500".** A tela deixava de esperar a resposta depois de 30 segundos e mostrava "Erro no servidor (código 500)", mesmo com a IA ainda pensando. Agora espera até 10 minutos (Testar, Assistente e Testar conversa do WhatsApp).
 - **Avisos flutuantes.** As mensagens de "salvo", "enviado" e de erro agora aparecem flutuando no alto da tela, no computador e no celular, sem precisar rolar até em cima. A de sucesso some sozinha em alguns segundos; a de erro fica até você fechar no X. Quando um campo está errado, o aviso já diz qual é o problema.
