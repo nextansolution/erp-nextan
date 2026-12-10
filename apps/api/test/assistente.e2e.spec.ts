@@ -217,7 +217,7 @@ describe('ERP NEXTAN, assistente (Claude)', () => {
     const r = await perguntar(A, 'oi');
     expect(r.body.resposta).toBe('Oi, sou a IA local.');
     const p = iaLocal.pedidos[0];
-    expect(p.model).toBe('qwen3-vl:8b');
+    expect(p.model).toBe('qwen3-vl:4b');
     expect(p.output_config).toBeUndefined();
     expect(p.tools.some((t: any) => 'strict' in t)).toBe(false);
     expect(claude.pedidos).toHaveLength(0);
