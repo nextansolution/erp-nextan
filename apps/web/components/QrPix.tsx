@@ -4,6 +4,8 @@ import { Check, Copy, QrCode, Share2 } from 'lucide-react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
+import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
+import { Aviso } from './ui';
 import { api, formatarMoeda } from '@/lib/api';
 import { dividirValor } from '@/lib/pagamento';
 
@@ -41,6 +43,7 @@ export function usePix(valor: number, txid?: string) {
 export function QrPix({ valor, txid, rotulo = 'Pix', admin = false }: { valor: number; txid?: string; rotulo?: string; admin?: boolean }) {
   const { pix, erro } = usePix(valor, txid);
   const [copiado, setCopiado] = useState(false);
+  const [falhou, setFalhou] = useState(false);
   if (!(valor > 0)) return null;
   if (erro)
     return (
@@ -59,11 +62,12 @@ export function QrPix({ valor, txid, rotulo = 'Pix', admin = false }: { valor: n
   if (!pix) return <p className="text-xs text-slate-500">Gerando o QR code do Pix…</p>;
 
   async function copiar() {
-    try {
-      await navigator.clipboard.writeText(pix!.codigo);
+    const ok = await copiarTexto(pix!.codigo);
+    setFalhou(!ok);
+    if (ok) {
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2000);
-    } catch {}
+    }
   }
   const podeCompartilhar = typeof navigator !== 'undefined' && 'share' in navigator;
 
@@ -78,7 +82,9 @@ export function QrPix({ valor, txid, rotulo = 'Pix', admin = false }: { valor: n
           </b>
           <span className="block text-xs text-slate-500">Conta: {pix.conta}. O cliente aponta a câmera do app do banco ou cola o código abaixo.</span>
         </p>
-        <p className="break-all rounded bg-slate-50 p-2 font-mono text-[11px] leading-snug text-slate-600">{pix.codigo}</p>
+        {copiado && <Aviso tipo="ok">Código Pix copiado.</Aviso>}
+        {falhou && <Aviso>{NAO_COPIOU}</Aviso>}
+        <p className="select-all break-all rounded bg-slate-50 p-2 font-mono text-[11px] leading-snug text-slate-600">{pix.codigo}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={copiar} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:border-marca hover:text-marca">
             {copiado ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}

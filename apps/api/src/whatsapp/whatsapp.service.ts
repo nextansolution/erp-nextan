@@ -71,18 +71,30 @@ export class WhatsappService {
    */
   async receber(empresaId: string, token: string, corpo: any, corpoBruto: Buffer | undefined, assinatura: string | undefined) {
     const conta = await this.dbs.comEmpresa(empresaId, (tx) => contaAtiva(tx)).catch(() => null);
-    if (!conta || conta.webhookToken !== token) throw new NotFoundException();
+    if (!conta || conta.webhookToken !== token) {
+      this.log.warn('Aviso da Meta recusado: endereço (URL) do webhook não confere com o da tela do WhatsApp, ou a conta está inativa');
+      throw new NotFoundException();
+    }
     const { appSecret } = credenciais(conta);
     if (appSecret) {
-      if (!corpoBruto || !assinaturaValida(corpoBruto, assinatura, appSecret)) throw new ForbiddenException('Assinatura inválida');
+      if (!corpoBruto || !assinaturaValida(corpoBruto, assinatura, appSecret)) {
+        this.log.warn('Aviso da Meta recusado: assinatura inválida. Confira a "Chave secreta do app" (App Secret) na tela do WhatsApp');
+        throw new ForbiddenException('Assinatura inválida');
+      }
     } else if (!config.whatsappSimulado) {
+      this.log.warn('Aviso da Meta recusado: falta a chave secreta do app (App Secret) na tela do WhatsApp');
       throw new ForbiddenException('Falta o segredo do app (App Secret) em Integrações > WhatsApp');
     }
+    const qtd = (corpo?.entry ?? []).flatMap((e: any) => e?.changes ?? []).reduce((n: number, c: any) => n + (c?.value?.messages?.length ?? 0), 0);
+    this.log.log(`Aviso da Meta recebido: ${qtd} mensagem(ns)`);
 
     for (const entry of corpo?.entry ?? []) {
       for (const ch of entry?.changes ?? []) {
         const v = ch?.value;
-        if (v?.metadata?.phone_number_id && v.metadata.phone_number_id !== conta.phoneNumberId) continue;
+        if (v?.metadata?.phone_number_id && v.metadata.phone_number_id !== conta.phoneNumberId) {
+          this.log.warn(`Aviso de outro número (Phone number ID ${v.metadata.phone_number_id}), diferente do configurado no ERP: ignorado`);
+          continue;
+        }
         for (const m of v?.messages ?? []) {
           const p = this.processarDaMeta(conta, m).catch((e) => this.log.error(`Mensagem ${m?.id}: ${e?.message ?? e}`));
           this.emAndamento.add(p);
@@ -100,12 +112,16 @@ export class WhatsappService {
       try {
         await this.transporte.enviar(acesso(conta), de, e);
       } catch (err: any) {
-        this.log.warn(`Resposta para ${de.slice(0, 4)}… não saiu: ${err?.message}`);
+        this.log.warn(`Resposta para ${de.slice(0, 4)}…${de.slice(-4)} não saiu: ${err?.message}`);
       }
     };
 
     const usuario = await this.usuarioDoCelular(conta.empresaId, de);
-    if (!usuario) return this.registrarCliente(conta, de, m);
+    if (!usuario) {
+      this.log.log(`Mensagem de ${de.slice(0, 4)}…${de.slice(-4)}: não é celular de usuário (Configurações > Usuários); tratada como cliente`);
+      return this.registrarCliente(conta, de, m);
+    }
+    this.log.log(`Mensagem de ${usuario.nome ?? 'usuário'} (${m?.type ?? '?'}): atendendo`);
 
     let r: Recebida;
     try {

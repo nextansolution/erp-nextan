@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Camera, Mic, Send } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selo } from '@/components/ui';
+import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
 import { api } from '@/lib/api';
 
 type Envio = { tipo: 'texto' | 'botoes' | 'documento' | 'modelo'; texto?: string; botoes?: { id: string; titulo: string }[]; nomeArquivo?: string; nome?: string };
@@ -219,7 +220,7 @@ function Configuracao() {
       const c = await api('/whatsapp/conta', { metodo: 'PUT', corpo: { ...f, token: f.token || undefined, appSecret: f.appSecret || undefined, wabaId: f.wabaId || null } });
       setSalvo(c);
       setF((x) => ({ ...x, token: '', appSecret: '' }));
-      setOk('Configuração salva. Use "Testar conexão" para conferir com a Meta.');
+      setOk('Configuração salva. Agora clique em "Testar conexão", ao lado do Salvar.');
     } catch (e: any) {
       setErro(e.message);
       setCampos(e.campos ?? {});
@@ -241,13 +242,18 @@ function Configuracao() {
     }
   }
 
-  const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => setOk('Copiado.'));
+  async function copiar(t: string, oque: string) {
+    setErro('');
+    setOk('');
+    if (await copiarTexto(t)) setOk(`Copiado: ${oque}. Agora cole na Meta.`);
+    else setErro(NAO_COPIOU);
+  }
 
   return (
     <form onSubmit={salvar} className="space-y-6">
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
-      {salvo?.ultimoErro && <Aviso>Último teste falhou: {salvo.ultimoErro}</Aviso>}
+      {salvo?.ultimoErro && <Aviso fixo>Último teste falhou: {salvo.ultimoErro}</Aviso>}
 
       <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
         <h2 className="font-medium text-slate-900">Como ligar (uma vez só)</h2>
@@ -284,17 +290,14 @@ function Configuracao() {
             <div key={r}>
               <p className="text-sm text-slate-500">{r}</p>
               <div className="flex gap-2">
-                <code className="min-w-0 flex-1 break-all rounded bg-slate-50 px-2 py-1 text-xs">{v}</code>
-                <Botao type="button" variante="secundario" onClick={() => copiar(v)}>
+                <code className="min-w-0 flex-1 select-all break-all rounded bg-slate-50 px-2 py-1 text-xs">{v}</code>
+                <Botao type="button" variante="secundario" onClick={() => copiar(v, r)}>
                   Copiar
                 </Botao>
               </div>
             </div>
           ))}
           <p className="text-xs text-slate-500">A Meta só aceita endereço com https: precisa do domínio próprio do ERP.</p>
-          <Botao type="button" variante="secundario" onClick={testar} disabled={testando}>
-            {testando ? 'Testando…' : 'Testar conexão'}
-          </Botao>
         </section>
       )}
 
@@ -310,6 +313,11 @@ function Configuracao() {
       </section>
 
       <BarraSalvar>
+        {salvo && (
+          <Botao type="button" variante="secundario" onClick={testar} disabled={testando}>
+            {testando ? 'Testando…' : 'Testar conexão'}
+          </Botao>
+        )}
         <Botao>Salvar</Botao>
       </BarraSalvar>
     </form>

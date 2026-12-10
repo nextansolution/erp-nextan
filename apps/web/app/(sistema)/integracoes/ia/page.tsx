@@ -84,7 +84,7 @@ export default function InteligenciaArtificial() {
       </div>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
-      {!dados.emUso && dados.motivo && <Aviso>{dados.motivo}</Aviso>}
+      {!dados.emUso && dados.motivo && <Aviso fixo>{dados.motivo}</Aviso>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {(['LOCAL', 'ANTHROPIC'] as Provedor[]).map((p) => {
