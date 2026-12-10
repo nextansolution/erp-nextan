@@ -97,7 +97,7 @@ export default function EmailDaEmpresa() {
       </p>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
-      {salvo?.ultimoErro && <Aviso>Última leitura da caixa falhou: {salvo.ultimoErro}</Aviso>}
+      {salvo?.ultimoErro && <Aviso fixo>Última leitura da caixa falhou: {salvo.ultimoErro}</Aviso>}
       {salvo?.ultimaLeituraEm && !salvo.ultimoErro && <p className="text-xs text-slate-500">Caixa de entrada lida pela última vez em {new Date(salvo.ultimaLeituraEm).toLocaleString('pt-BR')}.</p>}
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">

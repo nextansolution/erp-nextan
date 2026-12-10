@@ -33,6 +33,18 @@ export class ErroApi extends Error {
   }
 }
 
+/**
+ * Quando a resposta nem chega da API (servidor reiniciando, fora do ar, demorou demais),
+ * diz isso em vez de uma mensagem genérica, com o código para quem for investigar.
+ */
+function semResposta(status: number) {
+  if (status === 502 || status === 503) return `O servidor do ERP não respondeu (erro ${status}). Ele pode estar reiniciando ou fora do ar: espere um minuto e tente de novo. Se continuar, veja os registros (Logs) do serviço "api" no Coolify.`;
+  if (status === 504) return 'O servidor do ERP demorou demais para responder (erro 504). Tente de novo em instantes.';
+  if (status === 413) return 'O que foi enviado é grande demais (erro 413).';
+  if (status >= 500) return `Erro no servidor do ERP (código ${status}). Veja os registros (Logs) do serviço "api" no Coolify.`;
+  return `Não foi possível concluir a operação (código ${status}).`;
+}
+
 /** Chama a API com o token da sessão e transforma erros em mensagens legíveis. */
 export async function api<T = any>(caminho: string, opcoes: { metodo?: string; corpo?: unknown } = {}): Promise<T> {
   const sessao = lerSessao();
@@ -50,10 +62,13 @@ export async function api<T = any>(caminho: string, opcoes: { metodo?: string; c
   }
   const dados = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
   if (!r.ok) {
-    const m = dados?.message;
+    // A API responde { mensagem, erros } (validação) ou { message } (erros do Nest).
+    const m = dados?.message ?? dados;
     const campos: Record<string, string> = {};
     for (const e of m?.erros ?? []) campos[e.campo] = e.mensagem;
-    const texto = typeof m === 'string' ? m : (m?.mensagem ?? 'Não foi possível concluir a operação');
+    const detalhe = Object.values(campos)[0];
+    const base = typeof m === 'string' && m !== 'Internal server error' ? m : m?.mensagem;
+    const texto = base ? (base === 'Dados inválidos' && detalhe ? `Confira os campos: ${detalhe}` : base) : semResposta(r.status);
     throw new ErroApi(texto, r.status, campos);
   }
   return dados as T;

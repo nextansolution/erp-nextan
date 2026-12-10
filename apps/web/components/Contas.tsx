@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { Dialogo } from '@/components/Dialogo';
+import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { mensagemNota, resultadoEmail } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
@@ -208,7 +209,8 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     }
   }
 
-  const copiar = (t: string, oque = 'Código de barras') => navigator.clipboard.writeText(t).then(() => setAviso({ tipo: 'ok', texto: `${oque} copiado.` }));
+  const copiar = async (t: string, oque = 'Código de barras') =>
+    setAviso((await copiarTexto(t)) ? { tipo: 'ok', texto: `Copiado: ${oque}.` } : { tipo: 'erro', texto: NAO_COPIOU });
   const parcelas = Number(form?.parcelas) || 1;
 
   return (

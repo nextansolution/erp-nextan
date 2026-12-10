@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import type { ComponentProps, ReactNode } from 'react';
+import { isValidElement, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { CheckCircle2, X, XCircle } from 'lucide-react';
 
 export function Botao({ variante = 'primario', className = '', ...p }: ComponentProps<'button'> & { variante?: 'primario' | 'secundario' | 'perigo' }) {
   const cores = {
@@ -53,10 +55,61 @@ export function Caixa({ marcado, onChange, rotulo }: { marcado: boolean; onChang
   );
 }
 
-export function Aviso({ tipo = 'erro', children }: { tipo?: 'erro' | 'ok'; children: ReactNode }) {
+/** Texto de um conteúdo React, para saber quando a mensagem mudou. */
+function textoDe(n: ReactNode): string {
+  if (n === null || n === undefined || typeof n === 'boolean') return '';
+  if (typeof n === 'string' || typeof n === 'number') return String(n);
+  if (Array.isArray(n)) return n.map(textoDe).join('');
+  if (isValidElement(n)) return textoDe((n.props as { children?: ReactNode }).children);
+  return '';
+}
+
+/** Caixa no topo da tela onde os avisos flutuantes se empilham (criada uma vez). */
+function caixaFlutuante() {
+  let c = document.getElementById('avisos-flutuantes');
+  if (!c) {
+    c = document.createElement('div');
+    c.id = 'avisos-flutuantes';
+    c.setAttribute('aria-live', 'polite');
+    c.className = 'pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-3';
+    document.body.appendChild(c);
+  }
+  return c;
+}
+
+/**
+ * Resultado de uma ação (salvou, deu erro, testou). Regra do ERP: flutua no topo da
+ * tela, visível sem rolar, no PC e no celular. Sucesso some sozinho em 6 s; erro fica
+ * até a pessoa fechar. `fixo` = aviso que faz parte da tela (situação permanente), no lugar.
+ */
+export function Aviso({ tipo = 'erro', children, fixo = false }: { tipo?: 'erro' | 'ok'; children: ReactNode; fixo?: boolean }) {
+  const chave = textoDe(children);
+  const [aberto, setAberto] = useState(true);
+  const [montado, setMontado] = useState(false);
+  useEffect(() => setMontado(true), []);
+  // Mensagem nova (mesmo que igual à anterior depois de fechada) aparece de novo.
+  useEffect(() => {
+    setAberto(true);
+    if (fixo || tipo === 'erro' || !chave) return;
+    const t = setTimeout(() => setAberto(false), 6000);
+    return () => clearTimeout(t);
+  }, [chave, tipo, fixo]);
+
   if (!children) return null;
   const cor = tipo === 'erro' ? 'bg-red-50 text-red-800 border-red-200' : 'bg-green-50 text-green-800 border-green-200';
-  return <div className={`rounded-lg border px-4 py-3 text-sm ${cor}`}>{children}</div>;
+  if (fixo) return <div className={`rounded-lg border px-4 py-3 text-sm ${cor}`}>{children}</div>;
+  if (!aberto || !montado) return null;
+  const Icone = tipo === 'erro' ? XCircle : CheckCircle2;
+  return createPortal(
+    <div role={tipo === 'erro' ? 'alert' : 'status'} className={`pointer-events-auto flex w-full max-w-lg items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${cor}`}>
+      <Icone className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+      <button type="button" onClick={() => setAberto(false)} aria-label="Fechar aviso" className="-m-1 shrink-0 rounded p-1 opacity-70 hover:opacity-100">
+        <X className="h-4 w-4" />
+      </button>
+    </div>,
+    caixaFlutuante(),
+  );
 }
 
 export function Cabecalho({ titulo, children }: { titulo: string; children?: ReactNode }) {
