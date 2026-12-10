@@ -444,7 +444,7 @@ export default function Agenda() {
               </label>
             </fieldset>
             {erro && <Aviso>{erro}</Aviso>}
-            {editando.status === 'CANCELADO' && <Aviso>Este compromisso foi desmarcado.</Aviso>}
+            {editando.status === 'CANCELADO' && <Aviso fixo>Este compromisso foi desmarcado.</Aviso>}
             {podeEscrever && editando.status !== 'CANCELADO' && (
               <BarraSalvar embutida>
                 {editando.id && editando.status === 'AGENDADO' && (
