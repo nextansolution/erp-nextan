@@ -99,7 +99,9 @@ export class IaController {
         .join(' ')
         .trim();
       await this.dbs.comEmpresa(u.empresaId, (tx) => tx.update(configIa).set({ ultimoErro: null }));
-      return { ok: true, mensagem: `${r.nome} respondeu em ${((Date.now() - inicio) / 1000).toFixed(1)} s: "${texto.slice(0, 80)}"` };
+      const tempo = ((Date.now() - inicio) / 1000).toFixed(1);
+      if (!texto) return { ok: false, mensagem: `${r.nome} respondeu em ${tempo} s, mas sem texto. Tente de novo; se repetir, avise o suporte.` };
+      return { ok: true, mensagem: `${r.nome} respondeu em ${tempo} s: "${texto.slice(0, 80)}"` };
     } catch (e: any) {
       const m = e instanceof Anthropic.AuthenticationError ? 'chave inválida' : (e?.message ?? 'erro');
       await this.dbs.comEmpresa(u.empresaId, (tx) => tx.update(configIa).set({ ultimoErro: String(m).slice(0, 500) }));
