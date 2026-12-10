@@ -47,7 +47,7 @@ services:
       # IA gratuita no próprio servidor (Ollama). A escolha entre ela e o Claude é feita
       # por empresa em Configurações > Integrações > Inteligência artificial.
       IA_LOCAL_URL: ${IA_LOCAL_URL:-http://ollama:11434}
-      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:8b}
+      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:4b}
       # Plano de IA: franquia de mensagens de IA por mês das empresas novas (vazio = sem limite),
       # cotação do dólar para o custo em reais e o CNPJ da NEXTAN (quem vende e ajusta os planos).
       IA_FRANQUIA_PADRAO: ${IA_FRANQUIA_PADRAO:-}
@@ -60,14 +60,21 @@ services:
       WHISPER_MODELO: ${WHISPER_MODELO:-Systran/faster-whisper-small}
 
   # IA gratuita (modelo aberto) para testes, sem custo por mensagem. Sem placa de vídeo é lenta.
-  # Na primeira vez baixa o modelo (cerca de 6 GB) e precisa de uns 8 GB de memória livre.
+  # Na primeira vez baixa o modelo (qwen3-vl:4b, cerca de 3,3 GB) e usa uns 4 a 5 GB de memória ao responder.
+  # O modelo de 8b (6 GB, ~8 GB de memória) não cabe num servidor de 8 GB junto com o resto: o sistema
+  # derrubava a IA ("signal: killed"). O limite de memória abaixo protege o ERP: se faltar, cai só a IA.
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
+    mem_limit: 5500m
     environment:
-      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:8b}
+      IA_LOCAL_MODELO: ${IA_LOCAL_MODELO:-qwen3-vl:4b}
       OLLAMA_KEEP_ALIVE: 30m
-    entrypoint: ['/bin/sh', '-c', 'ollama serve & sleep 5; ollama pull "$$IA_LOCAL_MODELO"; wait']
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_CONTEXT_LENGTH: 8192
+    # Baixa o modelo escolhido e apaga o de 8b, se ficou de antes (libera 6 GB de disco).
+    entrypoint: ['/bin/sh', '-c', 'ollama serve & sleep 5; ollama pull "$$IA_LOCAL_MODELO"; [ "$$IA_LOCAL_MODELO" = qwen3-vl:8b ] || ollama rm qwen3-vl:8b 2>/dev/null; wait']
     volumes:
       - ollama-modelos:/root/.ollama
 
