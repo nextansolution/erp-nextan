@@ -220,7 +220,7 @@ function Configuracao() {
       const c = await api('/whatsapp/conta', { metodo: 'PUT', corpo: { ...f, token: f.token || undefined, appSecret: f.appSecret || undefined, wabaId: f.wabaId || null } });
       setSalvo(c);
       setF((x) => ({ ...x, token: '', appSecret: '' }));
-      setOk('Configuração salva. Use "Testar conexão" para conferir com a Meta.');
+      setOk('Configuração salva. Agora clique em "Testar conexão", ao lado do Salvar.');
     } catch (e: any) {
       setErro(e.message);
       setCampos(e.campos ?? {});
@@ -298,9 +298,6 @@ function Configuracao() {
             </div>
           ))}
           <p className="text-xs text-slate-500">A Meta só aceita endereço com https: precisa do domínio próprio do ERP.</p>
-          <Botao type="button" variante="secundario" onClick={testar} disabled={testando}>
-            {testando ? 'Testando…' : 'Testar conexão'}
-          </Botao>
         </section>
       )}
 
@@ -316,6 +313,11 @@ function Configuracao() {
       </section>
 
       <BarraSalvar>
+        {salvo && (
+          <Botao type="button" variante="secundario" onClick={testar} disabled={testando}>
+            {testando ? 'Testando…' : 'Testar conexão'}
+          </Botao>
+        )}
         <Botao>Salvar</Botao>
       </BarraSalvar>
     </form>
