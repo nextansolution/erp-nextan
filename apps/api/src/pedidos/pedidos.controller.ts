@@ -4,12 +4,16 @@ import { ZodPipe } from '../common/zod.pipe';
 import { Faturar, faturarSchema } from '../os/os.schemas';
 import { AlterarPedido, alterarPedidoSchema, CriarPedido, criarPedidoSchema, FiltroPedidos, filtroPedidosSchema, mudarStatusPedidoSchema } from './pedidos.schemas';
 import { PedidosService } from './pedidos.service';
+import { DadosEstorno, EstornoService, estornoSchema } from '../financeiro/estorno';
 import { Modulo } from '../modulos/modulo.guard';
 
 @Modulo('pedidos')
 @Controller('pedidos')
 export class PedidosController {
-  constructor(private readonly service: PedidosService) {}
+  constructor(
+    private readonly service: PedidosService,
+    private readonly estorno: EstornoService,
+  ) {}
 
   @Get()
   listar(@Usuario() u: UsuarioLogado, @Query(new ZodPipe(filtroPedidosSchema)) f: FiltroPedidos) {
@@ -50,5 +54,20 @@ export class PedidosController {
   @Perfis('FINANCEIRO')
   faturar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(faturarSchema)) d: Faturar) {
     return this.service.faturar(u, id, d);
+  }
+
+  /** O que o estorno vai desfazer (contas, recebimentos, NFS-e), para confirmar na tela. */
+  @Get(':id/estorno')
+  previaEstorno(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.estorno.previa(u, { tipo: 'PEDIDO', id });
+  }
+
+  /** Desfaz o faturamento: contas a receber, boletos, NFS-e, e o pedido volta para aprovado (só o financeiro). */
+  @Post(':id/estornar')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  async estornar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(estornoSchema)) d: DadosEstorno) {
+    const estorno = await this.estorno.estornar(u, { tipo: 'PEDIDO', id }, d);
+    return { ...(await this.service.obter(u, id)), estorno };
   }
 }

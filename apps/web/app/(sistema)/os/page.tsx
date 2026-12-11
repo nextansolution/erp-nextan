@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Dialogo } from '@/components/Dialogo';
+import { Estornar, textoEstorno } from '@/components/Estornar';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
 import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
 import { api, apiArquivo, formatarMoeda, lerSessao } from '@/lib/api';
@@ -30,7 +31,9 @@ export default function OrdensServico() {
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const [recarga, setRecarga] = useState(0);
-  /** Ação que pede confirmação (cancelar, estornar, excluir). */
+  /** OS que está sendo estornada (abre a confirmação com tudo o que está ligado). */
+  const [estornar, setEstornar] = useState<string | null>(null);
+  /** Ação que pede confirmação (cancelar, excluir). */
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
   const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string; anexo: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -120,16 +123,10 @@ export default function OrdensServico() {
     ];
     if (o.status === 'FATURADA' && financeiro)
       lista.push({
-        rotulo: 'Estornar faturamento',
+        rotulo: 'Estornar',
         icone: Undo2,
-        dica: 'Cancela as contas a receber e os boletos',
-        aoClicar: () =>
-          setConfirmar({
-            titulo: `Estornar o faturamento da ${nome}?`,
-            texto: 'As contas a receber desta OS são canceladas, os boletos/Pix ainda abertos são cancelados no banco e a OS volta para concluída. Se o cliente já pagou alguma parcela, estorne o recebimento em Contas a receber antes.',
-            botao: 'Sim, estornar',
-            executar: () => api(`/ordens-servico/${o.id}/estornar`, { metodo: 'POST' }),
-          }),
+        dica: 'Desfaz o financeiro, os boletos e a NFS-e; a OS volta para concluída',
+        aoClicar: () => setEstornar(o.id),
       });
     if (emAberto && pode)
       lista.push({
@@ -322,6 +319,18 @@ export default function OrdensServico() {
       />
       {erro && <Aviso>{erro}</Aviso>}
       {ok && <Aviso tipo="ok">{ok}</Aviso>}
+      {estornar && (
+        <Estornar
+          caminho={`/ordens-servico/${estornar}`}
+          aoFechar={() => setEstornar(null)}
+          aoEstornar={(r) => {
+            setEstornar(null);
+            setErro('');
+            setOk(textoEstorno(r));
+            setRecarga((n) => n + 1);
+          }}
+        />
+      )}
       {confirmar && (
         <Dialogo titulo={confirmar.titulo} aoFechar={() => setConfirmar(null)}>
           <p className="text-sm text-slate-600">{confirmar.texto}</p>
