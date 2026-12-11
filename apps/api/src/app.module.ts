@@ -66,6 +66,9 @@ import { TransporteCloudApi, TransporteWhatsapp, TransporteWhatsappSimulado } fr
 import { Transcritor, TranscritorWhisper } from './whatsapp/transcricao';
 import { WhatsappController, WhatsappWebhookController } from './whatsapp/whatsapp.controller';
 import { WhatsappService } from './whatsapp/whatsapp.service';
+import { AgendaController } from './agenda/agenda.controller';
+import { AgendaService } from './agenda/agenda.service';
+import { AvisoAgendaService } from './agenda/aviso-agenda';
 import { UsoIaController } from './uso-ia/uso-ia.controller';
 import { UsoIaService } from './uso-ia/uso-ia.service';
 import { ModulosController } from './modulos/modulos.controller';
@@ -86,7 +89,7 @@ import { ModulosService } from './modulos/modulos.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController, ModulosController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, AgendaController, IaController, UsoIaController, ModulosController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     // Depois do AuthGuard: bloqueia rotas de módulo que a empresa não tem ligado.
@@ -100,7 +103,7 @@ import { ModulosService } from './modulos/modulos.service';
     NfseService, TransporteSefin,
     { provide: TransporteWhatsapp, useFactory: () => (config.whatsappSimulado ? new TransporteWhatsappSimulado() : new TransporteCloudApi()) },
     { provide: Transcritor, useClass: TranscritorWhisper },
-    WhatsappService, BoletoWhatsappService,
+    WhatsappService, BoletoWhatsappService, AgendaService, AvisoAgendaService,
     ProvedorIa,
     { provide: CLIENTE_ANTHROPIC, useFactory: () => (config.anthropicChave ? new Anthropic({ apiKey: config.anthropicChave, maxRetries: 2, timeout: 120_000 }) : null) },
     // IA gratuita no servidor: o Ollama entende o formato da API da Anthropic. Sem GPU é lenta, por isso o prazo longo.

@@ -11,6 +11,7 @@ import { z } from 'zod';
  */
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
+const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora no formato HH:MM');
 
 export const entradas = {
   resumo_financeiro: z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/).optional() }),
@@ -82,10 +83,53 @@ export const entradas = {
     canal: z.enum(['whatsapp', 'email']),
     motivo: z.string().trim().min(3).max(300),
   }),
+  listar_compromissos: z.object({
+    de: dataIso.optional(),
+    ate: dataIso.optional(),
+    de_quem: z.enum(['meus', 'todos']).optional(),
+    busca: z.string().trim().max(100).optional(),
+  }),
+  propor_compromisso: z.object({
+    titulo: z.string().trim().min(2).max(200),
+    data: dataIso,
+    hora: hora.optional(),
+    horaFim: hora.optional(),
+    diaInteiro: z.boolean().optional(),
+    local: z.string().trim().max(200).optional(),
+    descricao: z.string().trim().max(2000).optional(),
+    pessoaId: z.uuid().optional(),
+    responsavelId: z.uuid().optional(),
+    avisoMinutos: z.number().int().min(0).max(10080).optional(),
+    semAviso: z.boolean().optional(),
+    motivo: z.string().trim().min(3).max(300),
+  }),
+  propor_remarcar_compromisso: z.object({
+    compromissoId: z.uuid(),
+    data: dataIso,
+    hora: hora.optional(),
+    horaFim: hora.optional(),
+    motivo: z.string().trim().min(3).max(300),
+  }),
+  propor_desmarcar_compromisso: z.object({
+    compromissoId: z.uuid(),
+    motivo: z.string().trim().min(3).max(300),
+  }),
+  listar_usuarios: z.object({}),
 } as const;
 
 export type NomeFerramenta = keyof typeof entradas;
-export const PROPOSTAS: NomeFerramenta[] = ['propor_baixa', 'propor_conta_pagar', 'propor_despesa', 'propor_envio_boleto'];
+/** Ferramentas do módulo Agenda (somem quando a empresa não tem a agenda ligada). */
+export const FERRAMENTAS_AGENDA: NomeFerramenta[] = ['listar_compromissos', 'propor_compromisso', 'propor_remarcar_compromisso', 'propor_desmarcar_compromisso'];
+
+export const PROPOSTAS: NomeFerramenta[] = [
+  'propor_baixa',
+  'propor_conta_pagar',
+  'propor_despesa',
+  'propor_envio_boleto',
+  'propor_compromisso',
+  'propor_remarcar_compromisso',
+  'propor_desmarcar_compromisso',
+];
 
 const str = (description: string, extra: object = {}) => ({ type: 'string', description, ...extra });
 const data = (description: string) => str(`${description} (AAAA-MM-DD)`);
@@ -246,5 +290,62 @@ export const definicoes: Anthropic.Tool[] = [
       },
       ['lancamentoId', 'canal', 'motivo'],
     ),
+  },
+  {
+    name: 'listar_compromissos',
+    description:
+      'Lista os compromissos da agenda (reuniões, visitas) num período, com id, dia, horário, responsável, cliente e local. Use para "o que tenho amanhã?", e para achar o id antes de remarcar ou desmarcar.',
+    input_schema: objeto({
+      de: data('Início do período. Omitir = hoje.'),
+      ate: data('Fim do período. Omitir = 7 dias a partir do início.'),
+      de_quem: enumeracao('Só os compromissos de quem está falando (meus) ou de toda a equipe (todos). Omitir = todos.', ['meus', 'todos']),
+      busca: str('Texto no assunto, local ou nome do cliente'),
+    }),
+  },
+  {
+    name: 'listar_usuarios',
+    description: 'Lista os usuários (equipe) da empresa com o id, para marcar um compromisso para outra pessoa ("marca para o João").',
+    input_schema: objeto({}),
+  },
+  {
+    name: 'propor_compromisso',
+    description:
+      'PROPÕE marcar um compromisso na agenda (reunião, visita, ligação, lembrete). NÃO grava nada: o usuário confere e confirma. Converta "amanhã", "sexta", "semana que vem", "daqui a 2 horas" em data e hora a partir de hoje. Sem hora dita e sem ser de dia inteiro, pergunte a hora antes. O responsável padrão é quem está falando. O aviso padrão no WhatsApp é 30 minutos antes.',
+    input_schema: objeto(
+      {
+        titulo: str('Assunto curto, ex.: "Reunião com a Padaria Pão Bom", "Visita técnica"'),
+        data: data('Dia do compromisso'),
+        hora: str('Hora de início HH:MM (24 h). Omitir só se for de dia inteiro.'),
+        horaFim: str('Hora de término HH:MM. Omitir = 1 hora de duração.'),
+        diaInteiro: { type: 'boolean', description: 'true quando não tem hora (ex.: "dia 15 é o aniversário da empresa")' },
+        local: str('Onde (endereço, "online", "no cliente")'),
+        descricao: str('Observações, pauta'),
+        pessoaId: uuid('Id do cliente/fornecedor envolvido (use buscar_pessoas)'),
+        responsavelId: uuid('Id do usuário que vai ao compromisso, se não for quem está falando (use listar_usuarios)'),
+        avisoMinutos: { type: 'integer', description: 'Minutos antes para avisar no WhatsApp (ex.: 60 = 1 hora, 1440 = 1 dia). Omitir = 30.' },
+        semAviso: { type: 'boolean', description: 'true se a pessoa pediu para não avisar' },
+        motivo: str('Resumo curto do que será feito, mostrado ao usuário'),
+      },
+      ['titulo', 'data', 'motivo'],
+    ),
+  },
+  {
+    name: 'propor_remarcar_compromisso',
+    description: 'PROPÕE mudar o dia/horário de um compromisso que já está na agenda (use listar_compromissos para achar o id). NÃO grava nada: o usuário confirma.',
+    input_schema: objeto(
+      {
+        compromissoId: uuid('Id do compromisso'),
+        data: data('Novo dia'),
+        hora: str('Nova hora de início HH:MM. Omitir = dia inteiro.'),
+        horaFim: str('Nova hora de término HH:MM. Omitir = mantém a duração.'),
+        motivo: str('Resumo curto do que será feito, mostrado ao usuário'),
+      },
+      ['compromissoId', 'data', 'motivo'],
+    ),
+  },
+  {
+    name: 'propor_desmarcar_compromisso',
+    description: 'PROPÕE desmarcar (cancelar) um compromisso da agenda (use listar_compromissos para achar o id). NÃO grava nada: o usuário confirma.',
+    input_schema: objeto({ compromissoId: uuid('Id do compromisso'), motivo: str('Resumo curto do que será feito, mostrado ao usuário') }, ['compromissoId', 'motivo']),
   },
 ].map((t) => ({ ...t, strict: true }));
