@@ -216,12 +216,20 @@ export class CobrancaService {
     return this.dbs.comEmpresa(empresaId, async (tx) => {
       const [conta] = await tx.select().from(contasBancarias).where(eq(contasBancarias.id, contaId));
       if (!conta || conta.webhookToken !== token) throw new NotFoundException();
-      const evento = this.bancos.obter(conta.provedor).lerWebhook(corpo, cabecalhos);
+      const provedor = this.bancos.obter(conta.provedor);
+      const evento = provedor.lerWebhook(corpo, cabecalhos);
       if (!evento) return { ok: true, ignorado: true };
+      // Banco que manda aviso sem assinatura (Cora): a palavra final é a consulta ao próprio banco.
+      if (provedor.consultar && evento.situacao !== 'OUTRO') {
+        const real = await provedor.consultar(this.ctx(conta), evento.idExterno);
+        if (real.situacao !== evento.situacao) return { ok: true, ignorado: true, motivo: 'o banco não confirmou o aviso' };
+        evento.valorPago = real.valorPago ?? evento.valorPago;
+        evento.pagoEm = real.pagoEm ?? evento.pagoEm;
+      }
 
       const [novo] = await tx
         .insert(webhookEventos)
-        .values({ empresaId, contaBancariaId: contaId, chave: evento.chave, payload: corpo ?? {} })
+        .values({ empresaId, contaBancariaId: contaId, chave: evento.chave, payload: corpo && Object.keys(corpo).length ? corpo : { ...evento } })
         .onConflictDoNothing()
         .returning({ id: webhookEventos.id });
       if (!novo) return { ok: true, repetido: true };
@@ -244,6 +252,64 @@ export class CobrancaService {
       await tx.update(webhookEventos).set({ resultado }).where(eq(webhookEventos.id, novo.id));
       return { ok: true, resultado };
     });
+  }
+
+  private ctx(conta: typeof contasBancarias.$inferSelect) {
+    return { credenciais: conta.credenciaisCifradas ? decifrar(conta.credenciaisCifradas) : {}, ambiente: conta.ambiente as 'homologacao' | 'producao' };
+  }
+
+  /** Última cobrança emitida do lançamento, com a conta e o provedor dela. */
+  private async cobrancaEmitida(tx: Tx, lancamentoId: string) {
+    const [c] = await tx
+      .select()
+      .from(cobrancas)
+      .where(and(eq(cobrancas.lancamentoId, lancamentoId), eq(cobrancas.status, 'EMITIDA')))
+      .orderBy(sql`${cobrancas.criadoEm} desc`)
+      .limit(1);
+    if (!c?.idExterno) throw new BadRequestException('Este lançamento não tem boleto emitido');
+    const [conta] = await tx.select().from(contasBancarias).where(eq(contasBancarias.id, c.contaBancariaId));
+    return { c, conta, provedor: this.bancos.obter(c.provedor) };
+  }
+
+  /**
+   * Pergunta ao banco se o boleto já foi pago (ou cancelado) e atualiza o ERP.
+   * Serve quando o aviso automático não chegou.
+   */
+  async conferirNoBanco(autor: Autor, lancamentoId: string) {
+    const { c, conta, provedor } = await this.dbs.comEmpresa(autor.empresaId, (tx) => this.cobrancaEmitida(tx, lancamentoId));
+    if (!provedor.consultar) throw new BadRequestException('Este banco não permite consultar o boleto pelo ERP');
+    const real = await provedor.consultar(this.ctx(conta), c.idExterno!).catch((e) => {
+      throw new BadRequestException(e.message);
+    });
+    return this.dbs.comEmpresa(autor.empresaId, async (tx) => {
+      const [atual] = await tx.select().from(cobrancas).where(eq(cobrancas.id, c.id)).for('update');
+      if (atual.status !== 'EMITIDA') return { situacao: atual.status, mudou: false };
+      if (real.situacao === 'PAGA') {
+        const valorPago = real.valorPago ?? atual.valor;
+        const pagoEm = real.pagoEm ?? hojeBr();
+        await tx.update(cobrancas).set({ status: 'PAGA', valorPago, pagoEm, atualizadoEm: new Date() }).where(eq(cobrancas.id, c.id));
+        await this.auditoria.registrar(tx, autor, 'ALTERAR', 'cobranca', c.id, { status: 'EMITIDA' }, { status: 'PAGA', valorPago, pagoEm });
+        await this.baixar(tx, autor, atual.lancamentoId, valorPago, pagoEm, c.id);
+        return { situacao: 'PAGA', mudou: true, valorPago, pagoEm };
+      }
+      if (real.situacao === 'CANCELADA') {
+        await tx.update(cobrancas).set({ status: 'CANCELADA', atualizadoEm: new Date() }).where(eq(cobrancas.id, c.id));
+        await this.auditoria.registrar(tx, autor, 'CANCELAR', 'cobranca', c.id, { status: 'EMITIDA' }, { status: 'CANCELADA', motivo: 'cancelado no banco' });
+        return { situacao: 'CANCELADA', mudou: true };
+      }
+      return { situacao: 'EM_ABERTO', mudou: false };
+    });
+  }
+
+  /** Homologação: paga o boleto de mentira no banco de testes. O aviso do banco faz a baixa. */
+  async simularPagamento(autor: Autor, lancamentoId: string) {
+    const { c, conta, provedor } = await this.dbs.comEmpresa(autor.empresaId, (tx) => this.cobrancaEmitida(tx, lancamentoId));
+    if (conta.ambiente === 'producao' || !provedor.simularPagamento) throw new BadRequestException('Pagamento simulado só existe em conta de homologação da Cora');
+    await provedor.simularPagamento(this.ctx(conta), c.idExterno!).catch((e) => {
+      throw new BadRequestException(e.message);
+    });
+    await this.dbs.comEmpresa(autor.empresaId, (tx) => this.auditoria.registrar(tx, autor, 'SIMULAR_PAGAMENTO', 'cobranca', c.id, null, { idExterno: c.idExterno }));
+    return { ok: true };
   }
 
   async atualizarSituacaoCliente(tx: Tx, autor: Autor, pessoaId: string, hoje: Data) {
