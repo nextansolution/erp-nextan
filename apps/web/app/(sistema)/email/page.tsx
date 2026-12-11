@@ -3,6 +3,7 @@
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Caixa, Campo } from '@/components/ui';
+import { ResultadoTeste, Teste } from '@/components/ResultadoTeste';
 import { api } from '@/lib/api';
 
 const VAZIO = {
@@ -31,6 +32,7 @@ export default function EmailDaEmpresa() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<Teste | null>(null);
 
   useEffect(() => {
     api('/email/conta').then((c) => {
@@ -72,9 +74,15 @@ export default function EmailDaEmpresa() {
     setTestando(true);
     try {
       const r = await api('/email/conta/testar', { metodo: 'POST' });
-      const msg = `Envio (SMTP): ${r.smtp}. Leitura (IMAP): ${r.imap}.`;
-      if (r.smtp.startsWith('ok') && (r.imap.startsWith('ok') || r.imap === 'não configurado')) setOk(msg);
-      else setErro(msg);
+      const smtpOk = r.smtp.startsWith('ok');
+      const imapOk = r.imap.startsWith('ok') || r.imap === 'não configurado';
+      setTeste({
+        ok: smtpOk && imapOk,
+        etapas: [
+          { nome: 'Envio (SMTP)', ok: smtpOk, detalhe: r.smtp },
+          { nome: 'Leitura das respostas (IMAP)', ok: imapOk, detalhe: r.imap },
+        ],
+      });
     } catch (e: any) {
       setErro(e.message);
     } finally {
@@ -97,6 +105,7 @@ export default function EmailDaEmpresa() {
       </p>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
+      <ResultadoTeste titulo="Teste do e-mail da empresa" teste={teste} aoFechar={() => setTeste(null)} />
       {salvo?.ultimoErro && <Aviso fixo>Última leitura da caixa falhou: {salvo.ultimoErro}</Aviso>}
       {salvo?.ultimaLeituraEm && !salvo.ultimoErro && <p className="text-xs text-slate-500">Caixa de entrada lida pela última vez em {new Date(salvo.ultimaLeituraEm).toLocaleString('pt-BR')}.</p>}
 

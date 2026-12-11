@@ -2,17 +2,16 @@
 
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, FileText, Plus, Printer, RefreshCw, Settings, XCircle } from 'lucide-react';
+import { Download, FileText, Plus, Printer, RefreshCw, Settings } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Dialogo } from '@/components/Dialogo';
 import { EscolherCliente } from '@/components/EscolherCliente';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, formatarMoeda, lerSessao, somenteDigitos } from '@/lib/api';
 import { NotaEmitida } from '@/components/NotaEmitida';
+import { ResultadoTeste, Teste } from '@/components/ResultadoTeste';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { baixarXmlNota, mensagemNota } from '@/lib/nfse';
-
-type Teste = { ok: boolean; etapas: { nome: string; ok: boolean; detalhe: string }[] };
 
 const SITUACAO: Record<string, { texto: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul' }> = {
   EMITIDA: { texto: 'Autorizada', cor: 'verde' },
@@ -617,18 +616,7 @@ function Configuracao({ admin, mudou }: { admin: boolean; mudou: () => void }) {
 
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
-      {teste && teste !== 'testando' && (
-        <ul className={`space-y-1 rounded-lg p-3 text-sm ${teste.ok ? 'bg-green-50' : 'bg-red-50'}`}>
-          {teste.etapas.map((e) => (
-            <li key={e.nome} className="flex gap-2">
-              {e.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />}
-              <span>
-                <span className="font-medium">{e.nome}:</span> {e.detalhe}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ResultadoTeste titulo="Teste da NFS-e" teste={teste === 'testando' ? null : teste} aoFechar={() => setTeste(null)} />
       {admin && (
         <BarraSalvar>
           <Botao type="button" variante="secundario" disabled={teste === 'testando' || !c.configurada} onClick={testar}>

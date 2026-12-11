@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Camera, Mic, Send } from 'lucide-react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selo } from '@/components/ui';
+import { ResultadoTeste, Teste } from '@/components/ResultadoTeste';
 import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
 import { api } from '@/lib/api';
 
@@ -199,6 +200,7 @@ function Configuracao() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<Teste | null>(null);
 
   useEffect(() => {
     api('/whatsapp/conta').then((c) => {
@@ -234,8 +236,7 @@ function Configuracao() {
     setTestando(true);
     try {
       const r = await api('/whatsapp/conta/testar', { metodo: 'POST' });
-      if (r.ok) setOk(r.mensagem);
-      else setErro(r.mensagem);
+      setTeste({ ok: !!r.ok, etapas: [{ nome: 'WhatsApp', ok: !!r.ok, detalhe: r.mensagem }] });
     } catch (e: any) {
       setErro(e.message);
     } finally {
@@ -254,6 +255,7 @@ function Configuracao() {
     <form onSubmit={salvar} className="space-y-6">
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
+      <ResultadoTeste titulo="Teste do WhatsApp" teste={teste} aoFechar={() => setTeste(null)} />
       {salvo?.ultimoErro && <Aviso fixo>Último teste falhou: {salvo.ultimoErro}</Aviso>}
 
       <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
