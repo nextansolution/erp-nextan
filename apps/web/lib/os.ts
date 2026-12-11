@@ -1,9 +1,11 @@
-export const STATUS_OS: Record<string, { rotulo: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul' }> = {
-  ABERTA: { rotulo: 'Aberta', cor: 'azul' },
+import type { CorSelo } from '@/components/ui';
+/** Cada situação tem a sua cor, para bater o olho e saber onde a OS está. */
+export const STATUS_OS: Record<string, { rotulo: string; cor: CorSelo }> = {
+  ABERTA: { rotulo: 'Aberta', cor: 'celeste' },
   EM_ANDAMENTO: { rotulo: 'Em andamento', cor: 'azul' },
-  AGUARDANDO: { rotulo: 'Aguardando', cor: 'cinza' },
+  AGUARDANDO: { rotulo: 'Aguardando', cor: 'amarelo' },
   CONCLUIDA: { rotulo: 'Concluída', cor: 'verde' },
-  FATURADA: { rotulo: 'Faturada', cor: 'verde' },
+  FATURADA: { rotulo: 'Faturada', cor: 'turquesa' },
   CANCELADA: { rotulo: 'Cancelada', cor: 'vermelho' },
   AGRUPADA: { rotulo: 'Agrupada', cor: 'cinza' },
 };

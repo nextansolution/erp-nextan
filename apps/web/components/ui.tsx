@@ -141,7 +141,16 @@ export function Paginacao({ pagina, total, porPagina, ir }: { pagina: number; to
   );
 }
 
-export function Selo({ texto, cor = 'cinza' }: { texto: string; cor?: 'verde' | 'vermelho' | 'cinza' | 'azul' }) {
-  const c = { verde: 'bg-green-100 text-green-800', vermelho: 'bg-red-100 text-red-800', cinza: 'bg-slate-100 text-slate-700', azul: 'bg-marca-clara text-marca' }[cor];
+export type CorSelo = 'verde' | 'vermelho' | 'cinza' | 'azul' | 'celeste' | 'amarelo' | 'turquesa';
+export function Selo({ texto, cor = 'cinza' }: { texto: string; cor?: CorSelo }) {
+  const c = {
+    verde: 'bg-green-100 text-green-800',
+    vermelho: 'bg-red-100 text-red-800',
+    cinza: 'bg-slate-100 text-slate-700',
+    azul: 'bg-marca-clara text-marca',
+    celeste: 'bg-sky-100 text-sky-800',
+    amarelo: 'bg-amber-100 text-amber-800',
+    turquesa: 'bg-teal-600 text-white',
+  }[cor];
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${c}`}>{texto}</span>;
 }
