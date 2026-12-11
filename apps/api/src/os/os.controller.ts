@@ -5,6 +5,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { Agrupar, agruparSchema, AlterarOs, alterarOsSchema, anexoSchema, NovoAnexo, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
 import { OsEmailService } from './os-email.service';
 import { OsService } from './os.service';
+import { DadosEstorno, EstornoService, estornoSchema } from '../financeiro/estorno';
 import { z } from 'zod';
 import { Modulo } from '../modulos/modulo.guard';
 
@@ -20,6 +21,7 @@ export class OsController {
   constructor(
     private readonly service: OsService,
     private readonly emailOs: OsEmailService,
+    private readonly estorno: EstornoService,
   ) {}
 
   /** PDF da OS (o mesmo que vai anexado no e-mail). */
@@ -100,12 +102,19 @@ export class OsController {
     return this.service.faturar(u, id, d);
   }
 
-  /** Desfaz o faturamento (só o financeiro). */
+  /** O que o estorno vai desfazer (contas, recebimentos, NFS-e), para confirmar na tela. */
+  @Get(':id/estorno')
+  previaEstorno(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.estorno.previa(u, { tipo: 'OS', id });
+  }
+
+  /** Desfaz o faturamento: contas a receber, boletos, NFS-e, e a OS volta para concluída (só o financeiro). */
   @Post(':id/estornar')
   @HttpCode(200)
   @Perfis('FINANCEIRO')
-  estornar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.estornar(u, id);
+  async estornar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(estornoSchema)) d: DadosEstorno) {
+    const estorno = await this.estorno.estornar(u, { tipo: 'OS', id }, d);
+    return { ...(await this.service.obter(u, id)), estorno };
   }
 
   /** Tira a OS das listas (só o administrador; nada é apagado de verdade). */

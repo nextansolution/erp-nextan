@@ -118,6 +118,24 @@ describe('ERP NEXTAN, pedidos de venda', () => {
     expect((await como(A).patch(`/pedidos/${p1.id}`, { frete: 0 })).status).toBe(400);
   });
 
+  it('estorna o pedido faturado pela conta a receber: contas e boletos cancelados, pedido volta para aprovado', async () => {
+    const [l] = (await como(A).get('/lancamentos?tipo=RECEBER&status=ABERTO')).body.dados;
+    await como(A).post(`/lancamentos/${l.id}/baixa`, {});
+    const prev = await como(A).get(`/lancamentos/${l.id}/estorno`);
+    expect(prev.body).toMatchObject({ tipo: 'PEDIDO', id: p1.id, documento: 'Pedido 1', contas: 3, pagas: 1, boletos: 2, notas: [] });
+    expect((await como(tokenOper).post(`/lancamentos/${l.id}/estornar`)).status).toBe(403);
+    expect((await como(B).post(`/lancamentos/${l.id}/estornar`)).status).toBe(404);
+    const r = await como(A).post(`/lancamentos/${l.id}/estornar`);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ contasCanceladas: 3, recebidasEstornadas: 1 });
+    const p = (await como(A).get(`/pedidos/${p1.id}`)).body;
+    expect(p.status).toBe('APROVADO');
+    expect(p.faturamento.every((x: any) => x.status === 'CANCELADO')).toBe(true);
+    expect((await como(A).post(`/pedidos/${p1.id}/estornar`)).status).toBe(400);
+    // Fatura de novo.
+    expect((await como(A).post(`/pedidos/${p1.id}/faturar`, { vencimento: '2027-01-10' })).body.status).toBe('FATURADO');
+  });
+
   it('cancela orçamento e numera em sequência', async () => {
     const p2 = (await como(A).post('/pedidos', { clienteId: cliente, itens: [{ descricao: 'Cabo', valorUnitario: 10 }] })).body;
     expect(p2.numero).toBe(2);

@@ -1,6 +1,7 @@
 'use client';
 
 import { BarraSalvar } from '@/components/BarraSalvar';
+import { Estornar, textoEstorno } from '@/components/Estornar';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
@@ -59,6 +60,7 @@ export default function FormPedido() {
     return m ? datasDoMeio(m.dias) : o.vencimentos?.length ? o.vencimentos : [hoje()];
   };
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
+  const [estornando, setEstornando] = useState(false);
   const [aviso, setAviso] = useState<{
     tipo: 'erro' | 'ok';
     texto: string;
@@ -235,6 +237,17 @@ export default function FormPedido() {
         )}
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+      {estornando && (
+        <Estornar
+          caminho={`/pedidos/${id}`}
+          aoFechar={() => setEstornando(false)}
+          aoEstornar={async (r) => {
+            setEstornando(false);
+            aplicar(await api(`/pedidos/${id}`));
+            setAviso({ tipo: 'ok', texto: textoEstorno(r) });
+          }}
+        />
+      )}
 
       {pedido && (
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
@@ -268,6 +281,11 @@ export default function FormPedido() {
                 }
               >
                 Faturar {formatarMoeda(pedido.total)}
+              </Botao>
+            )}
+            {financeiro && pedido.status === 'FATURADO' && pedido.faturamento?.some((l: any) => l.status !== 'CANCELADO') && (
+              <Botao type="button" variante="perigo" disabled={ocupado} onClick={() => setEstornando(true)} title="Desfaz o financeiro, os boletos e a NFS-e; o pedido volta para aprovado">
+                Estornar
               </Botao>
             )}
             {pode && !confirmarCancelar && ['ORCAMENTO', 'APROVADO'].includes(pedido.status) && (
