@@ -6,15 +6,11 @@ import type { UsuarioLogado } from '../common/auth';
 import { hoje } from '../common/datas';
 import { DbService, Tx } from '../db/db.service';
 import { cobrancas, lancamentos, notasServico, ordensServico, pedidos } from '../db/schema';
-import { NfseService } from '../nfse/nfse.service';
 import { CobrancaService } from './cobranca.service';
 
 /** O que o estorno desfaz: a OS inteira, o pedido inteiro ou uma conta avulsa/de contrato. */
 export type AlvoEstorno = { tipo: 'OS' | 'PEDIDO' | 'LANCAMENTO'; id: string };
-export const estornoSchema = z.object({
-  /** Motivo que vai para o governo no cancelamento da NFS-e. Vazio = "Estorno do faturamento: OS 12". */
-  motivoNota: z.string().trim().max(255).optional().refine((v) => !v || v.length >= 15, 'Explique o motivo com pelo menos 15 letras'),
-});
+export const estornoSchema = z.object({});
 export type DadosEstorno = z.infer<typeof estornoSchema>;
 
 type Lancamento = typeof lancamentos.$inferSelect;
@@ -23,7 +19,8 @@ type NotaViva = { id: string; numero: string | null; status: string };
 /**
  * Estorno: desfaz tudo o que está ligado ao faturamento, de uma vez.
  * - contas a receber (em aberto ou já recebidas) ficam canceladas, com os boletos/Pix vivos cancelados no banco;
- * - a NFS-e autorizada é cancelada no governo (antes de mexer no resto: se o governo recusar, nada muda);
+ * - a NFS-e NÃO é cancelada aqui (decisão do Cleverson, 11/12/2026): o prazo de cancelamento é do governo,
+ *   então o usuário cancela em Fiscal › NFS-e. O estorno só avisa quais notas continuam autorizadas;
  * - a OS volta para concluída e o pedido para aprovado, prontos para corrigir e faturar de novo.
  * O dinheiro que o cliente já pagou não volta sozinho: a devolução, se houver, é feita no banco.
  */
@@ -33,7 +30,6 @@ export class EstornoService {
     private readonly dbs: DbService,
     private readonly auditoria: AuditoriaService,
     private readonly cobranca: CobrancaService,
-    private readonly nfse: NfseService,
   ) {}
 
   /** Conta a receber: se veio de OS ou pedido, o estorno é do documento inteiro. */
@@ -60,30 +56,13 @@ export class EstornoService {
         valorPago: pagas.reduce((s, l) => s + Number(l.valorPago ?? l.valor), 0).toFixed(2),
         boletos: (await this.cobrancasVivas(tx, vivas)).length,
         notas,
-        motivoNota: motivoPadrao(documento),
       };
     });
   }
 
-  async estornar(u: UsuarioLogado, alvo: AlvoEstorno, d: DadosEstorno = {}) {
-    const { documento, notas } = await this.dbs.comEmpresa(u.empresaId, (tx) => this.levantar(tx, alvo, false));
-    const pendente = notas.find((n) => n.status === 'PENDENTE');
-    if (pendente) throw new BadRequestException('A NFS-e ainda está aguardando o governo. Use "Atualizar" em Fiscal › NFS-e e tente de novo.');
-    // A nota sai primeiro: falar com o governo não cabe numa transação, e se ele recusar o resto fica como está.
-    const motivo = d.motivoNota?.trim() || motivoPadrao(documento);
-    const canceladas: string[] = [];
-    for (const n of notas) {
-      try {
-        await this.nfse.cancelar(u, n.id, { codigoMotivo: '9', motivo });
-      } catch (e: any) {
-        const ja = canceladas.length ? ` A NFS-e nº ${canceladas.join(', ')} já foi cancelada.` : '';
-        throw new BadRequestException(`Estorno não feito: ${e?.response?.message ?? e?.message ?? 'erro ao cancelar a nota'}.${ja}`);
-      }
-      canceladas.push(n.numero ?? '?');
-    }
-
+  async estornar(u: UsuarioLogado, alvo: AlvoEstorno, _d: DadosEstorno = {}) {
     return this.dbs.comEmpresa(u.empresaId, async (tx) => {
-      const { contas, pessoaId } = await this.levantar(tx, alvo, true);
+      const { documento, contas, pessoaId, notas } = await this.levantar(tx, alvo, true);
       const vivas = contas.filter((l) => l.status !== 'CANCELADO');
       for (const l of vivas) {
         const [depois] = await tx.update(lancamentos).set({ status: 'CANCELADO', atualizadoEm: new Date() }).where(eq(lancamentos.id, l.id)).returning();
@@ -93,7 +72,7 @@ export class EstornoService {
       await this.cobranca.atualizarSituacaoCliente(tx, u, pessoaId, hoje());
       for (const contratoId of new Set(vivas.map((l) => l.contratoId).filter((x): x is string => !!x))) await this.cobranca.reativarSeEmDia(tx, u, contratoId, hoje());
 
-      const resumo = { contasCanceladas: vivas.length, recebidasEstornadas: vivas.filter((l) => l.status === 'PAGO').length, notasCanceladas: canceladas };
+      const resumo = { contasCanceladas: vivas.length, recebidasEstornadas: vivas.filter((l) => l.status === 'PAGO').length, notasParaCancelar: notas };
       if (alvo.tipo === 'OS') {
         await tx.update(ordensServico).set({ status: 'CONCLUIDA', atualizadoEm: new Date() }).where(eq(ordensServico.id, alvo.id));
         await this.auditoria.registrar(tx, u, 'ESTORNAR', 'os', alvo.id, { status: 'FATURADA' }, { status: 'CONCLUIDA', ...resumo });
@@ -165,6 +144,3 @@ export class EstornoService {
       );
   }
 }
-
-/** Motivo que vai para o governo no cancelamento da nota (mínimo 15 letras). */
-const motivoPadrao = (documento: string) => `Estorno do faturamento: ${documento}`.slice(0, 255);
