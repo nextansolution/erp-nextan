@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, LucideIcon } from 'lucide-react';
-import { CSSProperties, useEffect, useRef, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export type Acao = {
@@ -19,7 +19,7 @@ export type Acao = {
  * Botão "Ações" que abre uma lista de opções. No computador abre logo abaixo do
  * botão; no celular sobe do rodapé, com botões grandes para o dedo.
  */
-export function MenuAcoes({ acoes, titulo }: { acoes: Acao[]; titulo?: string }) {
+export function MenuAcoes({ acoes, titulo, gatilho, rotulo }: { acoes: Acao[]; titulo?: string; gatilho?: ReactNode; rotulo?: string }) {
   const [aberto, setAberto] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const botao = useRef<HTMLButtonElement>(null);
@@ -54,9 +54,14 @@ export function MenuAcoes({ acoes, titulo }: { acoes: Acao[]; titulo?: string })
         onClick={abrir}
         aria-haspopup="menu"
         aria-expanded={aberto}
-        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-marca hover:text-marca"
+        aria-label={rotulo}
+        className={
+          gatilho
+            ? 'inline-flex items-center gap-1 rounded-full border border-transparent py-0.5 pr-1.5 hover:border-marca/40 hover:bg-marca-clara'
+            : 'inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-marca hover:text-marca'
+        }
       >
-        Ações <ChevronDown className="h-4 w-4" aria-hidden />
+        {gatilho ?? 'Ações'} <ChevronDown className={gatilho ? 'h-3.5 w-3.5 text-slate-500' : 'h-4 w-4'} aria-hidden />
       </button>
       {aberto &&
         createPortal(

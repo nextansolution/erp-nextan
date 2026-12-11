@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, CheckSquare, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
+import { Ban, CheckCircle2, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ import { api, apiArquivo, formatarMoeda, lerSessao } from '@/lib/api';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { mensagemNota } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
-import { PRIORIDADE, STATUS_OS } from '@/lib/os';
+import { PRIORIDADE, STATUS_OS, TRANSICOES_OS } from '@/lib/os';
 
 const ABAS = [
   { v: 'EM_ABERTO', r: 'Em aberto' },
@@ -247,6 +247,42 @@ export default function OrdensServico() {
     }
   }
 
+  /** Opções do botão da coluna Situação: só as mudanças que a OS aceita. */
+  function opcoesSituacao(o: any): Acao[] {
+    const icones: Record<string, Acao['icone']> = { EM_ANDAMENTO: PlayCircle, AGUARDANDO: Clock, CONCLUIDA: CheckCircle2, CANCELADA: Ban };
+    const dicas: Record<string, string> = {
+      EM_ANDAMENTO: o.status === 'CONCLUIDA' ? 'Reabre a OS para continuar o serviço' : 'O serviço começou',
+      AGUARDANDO: 'Esperando peça, cliente ou aprovação',
+      CONCLUIDA: 'Serviço pronto; a OS vai para "Concluídas (a faturar)"',
+      CANCELADA: 'Não dá para desfazer',
+    };
+    return (TRANSICOES_OS[o.status] ?? []).map((s) => ({
+      rotulo: STATUS_OS[s].rotulo,
+      icone: icones[s],
+      dica: dicas[s],
+      aoClicar: () =>
+        s === 'CANCELADA'
+          ? setConfirmar({
+              titulo: `Cancelar a OS ${o.numero}?`,
+              texto: 'A OS fica como cancelada e não pode mais ser alterada nem faturada. Não dá para desfazer.',
+              botao: 'Sim, cancelar',
+              executar: () => api(`/ordens-servico/${o.id}/status`, { metodo: 'POST', corpo: { status: 'CANCELADA' } }),
+            })
+          : mudarSituacao(o, s),
+    }));
+  }
+
+  async function mudarSituacao(o: any, s: string) {
+    setErro('');
+    try {
+      await api(`/ordens-servico/${o.id}/status`, { metodo: 'POST', corpo: { status: s } });
+      setOk(`OS ${o.numero} agora está ${STATUS_OS[s].rotulo.toLowerCase()}.`);
+      setRecarga((r) => r + 1);
+    } catch (e: any) {
+      setErro(`OS ${o.numero}: ${e.message}`);
+    }
+  }
+
   async function concluirEFaturar(o: any) {
     setErro('');
     try {
@@ -429,7 +465,16 @@ export default function OrdensServico() {
                 <td className="p-3">{o.previsao ? new Date(o.previsao + 'T12:00').toLocaleDateString('pt-BR') : ''}</td>
                 <td className="p-3 text-right">{formatarMoeda(o.total)}</td>
                 <td className="p-3">
-                  <Selo texto={STATUS_OS[o.status].rotulo} cor={STATUS_OS[o.status].cor} />
+                  {pode && TRANSICOES_OS[o.status] ? (
+                    <MenuAcoes
+                      titulo={`Mudar a situação da OS ${o.numero}`}
+                      rotulo={`Situação: ${STATUS_OS[o.status].rotulo}. Mudar a situação da OS ${o.numero}`}
+                      gatilho={<Selo texto={STATUS_OS[o.status].rotulo} cor={STATUS_OS[o.status].cor} />}
+                      acoes={opcoesSituacao(o)}
+                    />
+                  ) : (
+                    <Selo texto={STATUS_OS[o.status].rotulo} cor={STATUS_OS[o.status].cor} />
+                  )}
                 </td>
                 <td className="p-3 text-right">
                   <MenuAcoes titulo={`OS ${o.numero} · ${o.cliente.nomeFantasia || o.cliente.nome}`} acoes={acoes(o)} />
