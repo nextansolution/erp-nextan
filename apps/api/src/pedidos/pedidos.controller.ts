@@ -4,7 +4,9 @@ import { ZodPipe } from '../common/zod.pipe';
 import { Faturar, faturarSchema } from '../os/os.schemas';
 import { AlterarPedido, alterarPedidoSchema, CriarPedido, criarPedidoSchema, FiltroPedidos, filtroPedidosSchema, mudarStatusPedidoSchema } from './pedidos.schemas';
 import { PedidosService } from './pedidos.service';
+import { Modulo } from '../modulos/modulo.guard';
 
+@Modulo('pedidos')
 @Controller('pedidos')
 export class PedidosController {
   constructor(private readonly service: PedidosService) {}
