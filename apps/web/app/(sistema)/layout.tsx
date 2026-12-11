@@ -8,6 +8,7 @@ import {
   Bot,
   Building2,
   CalendarDays,
+  Handshake,
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
@@ -45,36 +46,38 @@ import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
 
 /** secao: subtítulo dentro do grupo (ex.: Configurações > Financeiro). */
-type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean; secao?: string };
+/** modulo: módulo vendável a que a tela pertence (base para ligar/desligar módulos por empresa no futuro). */
+type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean; secao?: string; modulo?: string };
 type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
 
 const MENU: (Item | Grupo)[] = [
   { href: '/inicio', rotulo: 'Início', icone: House },
-  { href: '/assistente', rotulo: 'Assistente', icone: Bot },
-  { href: '/agenda', rotulo: 'Agenda', icone: CalendarDays },
+  { href: '/assistente', rotulo: 'Assistente', icone: Bot, modulo: 'ia' },
+  { href: '/agenda', rotulo: 'Agenda', icone: CalendarDays, modulo: 'agenda' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
-  { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
-  { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
+  { href: '/crm', rotulo: 'CRM (em breve)', icone: Handshake, modulo: 'crm' },
+  { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench, modulo: 'os' },
+  { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart, modulo: 'pedidos' },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
   { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
   {
     grupo: 'Financeiro',
     icone: CircleDollarSign,
     itens: [
-      { href: '/contratos', rotulo: 'Contratos', icone: FileText },
-      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
-      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
-      { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
+      { href: '/contratos', rotulo: 'Contratos', icone: FileText, modulo: 'contratos' },
+      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins, modulo: 'financeiro' },
+      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing, modulo: 'financeiro' },
+      { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet, modulo: 'financeiro' },
     ],
   },
   {
     grupo: 'Fiscal',
     icone: FileCheck,
     itens: [
-      { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText },
-      { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt },
-      { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode },
-      { href: '/perfis-fiscais', rotulo: 'Perfis fiscais', icone: Scale },
+      { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText, modulo: 'nfse' },
+      { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt, modulo: 'nfe' },
+      { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode, modulo: 'nfce' },
+      { href: '/perfis-fiscais', rotulo: 'Perfis fiscais', icone: Scale, modulo: 'fiscal' },
     ],
   },
   {
@@ -86,10 +89,10 @@ const MENU: (Item | Grupo)[] = [
       { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
       { href: '/email/enviados', rotulo: 'E-mails enviados', icone: MailCheck },
       { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
-      { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true },
+      { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true, modulo: 'ia' },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
-      { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro' },
-      { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro' },
+      { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
+      { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
     ],
   },
 ];
