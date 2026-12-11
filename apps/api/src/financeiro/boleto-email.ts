@@ -4,6 +4,7 @@ import { DbService } from '../db/db.service';
 import { cobrancas, empresas, lancamentos, notasServico, pessoas } from '../db/schema';
 import { urlConsultaPublica } from '../nfse/nfse.service';
 import { EmailService, listaDeEmails, Mensagem } from '../email/email.service';
+import { anexoLogo, CID_LOGO, logoDaEmpresa } from '../empresa/logo';
 
 type Autor = { id: string | null; empresaId: string };
 
@@ -63,10 +64,11 @@ export class BoletoEmailService {
         .where(and(eq(notasServico.lancamentoId, l.id), eq(notasServico.status, 'EMITIDA')))
         .orderBy(desc(notasServico.criadoEm))
         .limit(1);
-      return { c, l, p, e, nf };
+      const logo = await logoDaEmpresa(tx);
+      return { c, l, p, e, nf, logo };
     });
     if (!dados) return null;
-    const { c, l, p, e, nf } = dados;
+    const { c, l, p, e, nf, logo } = dados;
 
     const empresa = e.nomeFantasia || e.razaoSocial;
     const cliente = p.nomeFantasia || p.nome;
@@ -94,6 +96,7 @@ export class BoletoEmailService {
     const bloco = (titulo: string, valor: string) =>
       `<p style="margin:16px 0 4px;color:#555">${esc(titulo)}</p><div style="font-family:monospace;font-size:14px;background:#f4f4f5;padding:10px;border-radius:6px;word-break:break-all">${esc(valor)}</div>`;
     const html = `<div style="font-family:Arial,sans-serif;color:#18181b;max-width:560px">
+${logo ? `<p style="margin:0 0 16px"><img src="cid:${CID_LOGO}" alt="${esc(empresa)}" height="40" style="display:block;border:0;height:40px;width:auto;max-width:240px"></p>` : ''}
 <p>Olá, ${esc(cliente)}.</p>
 <p>Segue a cobrança referente a: <b>${esc(l.descricao)}</b>.</p>
 <table style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 16px 4px 0;color:#555">Valor</td><td style="font-size:18px"><b>${esc(reais(c.valor))}</b></td></tr>
@@ -114,7 +117,10 @@ ${c.urlPdf ? `<p style="margin-top:16px"><a href="${esc(c.urlPdf)}" style="backg
       texto: linhas.join('\n'),
       html,
       // XML da NFS-e da mesma parcela, quando já autorizada.
-      anexos: nf?.xmlNfse ? [{ nome: `NFSe-${nf.numero}-${nf.chaveAcesso}.xml`, conteudo: nf.xmlNfse, tipo: 'application/xml' }] : undefined,
+      anexos: [
+        ...(nf?.xmlNfse ? [{ nome: `NFSe-${nf.numero}-${nf.chaveAcesso}.xml`, conteudo: nf.xmlNfse, tipo: 'application/xml' }] : []),
+        ...(logo ? [anexoLogo(logo)] : []),
+      ],
     });
   }
 }
