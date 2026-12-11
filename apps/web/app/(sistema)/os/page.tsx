@@ -389,6 +389,7 @@ export default function OrdensServico() {
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
               <th className="p-3">Nº</th>
+              <th className="p-3">Data</th>
               <th className="p-3">Cliente</th>
               <th className="p-3">Solicitação</th>
               <th className="p-3">Prioridade</th>
@@ -419,6 +420,7 @@ export default function OrdensServico() {
                     </Link>
                   </span>
                 </td>
+                <td className="whitespace-nowrap p-3">{o.dataAbertura ? new Date(o.dataAbertura + 'T12:00').toLocaleDateString('pt-BR') : ''}</td>
                 <td className="p-3">{o.cliente.nomeFantasia || o.cliente.nome}</td>
                 <td className="max-w-sm truncate p-3">
                   <Link href={`/os/${o.id}`}>{o.solicitacao}</Link>
@@ -436,7 +438,7 @@ export default function OrdensServico() {
             ))}
             {!res.dados.length && (
               <tr>
-                <td colSpan={8} className="p-6 text-center text-slate-500">
+                <td colSpan={9} className="p-6 text-center text-slate-500">
                   Nenhuma ordem de serviço aqui.
                 </td>
               </tr>
