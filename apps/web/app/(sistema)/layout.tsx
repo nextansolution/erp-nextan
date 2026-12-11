@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  MailCheck,
   BellRing,
   Bot,
   Building2,
@@ -56,6 +57,7 @@ const MENU: (Item | Grupo)[] = [
   { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
   { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
+  { href: '/email/enviados', rotulo: 'E-mails enviados', icone: MailCheck },
   {
     grupo: 'Financeiro',
     icone: CircleDollarSign,
@@ -138,7 +140,10 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   if (!sessao) return null;
 
   const podeVer = (m: Item) => !m.admin || sessao.usuario.perfil === 'ADMIN';
-  const estaAtivo = (m: Item) => caminho.startsWith(m.base ?? m.href);
+  // O item mais específico ganha (ex.: /email/enviados não acende também "E-mail da empresa").
+  const TODOS = MENU.flatMap((x) => ('itens' in x ? x.itens : [x]));
+  const prefixo = (m: Item) => m.base ?? m.href;
+  const estaAtivo = (m: Item) => caminho.startsWith(prefixo(m)) && !TODOS.some((o) => prefixo(o).length > prefixo(m).length && caminho.startsWith(prefixo(o)));
   const link = (m: Item) => {
     const ativo = estaAtivo(m);
     const Icone = m.icone;

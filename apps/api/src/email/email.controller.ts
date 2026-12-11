@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
-import { and, desc, eq, isNull, SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, isNotNull, isNull, or, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
-import { cifrar } from '../common/cripto';
+import { Perfis, Publico, Usuario, UsuarioLogado } from '../common/auth';
+import { cifrar, decifrar } from '../common/cripto';
 import { ZodPipe } from '../common/zod.pipe';
 import { config } from '../config';
 import { DbService } from '../db/db.service';
-import { contasEmail, mensagens, pessoas } from '../db/schema';
+import { contasEmail, mensagens, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
 import { EmailService, listaDeEmails } from './email.service';
 import { TransporteEmail } from './transporte';
@@ -43,6 +43,17 @@ const filtroSchema = z.object({
   lancamentoId: z.uuid().optional(),
   limite: z.coerce.number().int().min(1).max(200).default(100),
 });
+const enviadasSchema = z.object({
+  busca: z.string().trim().max(100).optional(),
+  /** ENVIADA (ainda não aberto), ABERTA, ERRO (falhou ou devolvido), SEM_DESTINATARIO. */
+  situacao: z.enum(['ENVIADA', 'ABERTA', 'ERRO', 'SEM_DESTINATARIO']).optional(),
+  usuarioId: z.uuid().optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+});
+const POR_PAGINA = 30;
+/** GIF transparente de 1x1. */
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 const responderSchema = z.object({ texto: z.string().trim().min(1, 'Escreva a resposta').max(20_000) });
 const novoSchema = z.object({
   pessoaId: z.uuid(),
@@ -111,6 +122,42 @@ export class EmailController {
     return this.transporte.testar(this.email.acesso(c));
   }
 
+  /** Testa o login da caixa de e-mail própria do usuário (Usuários > E-mail de envio), no servidor da caixa geral. */
+  @Post('usuarios/:id/testar')
+  @HttpCode(200)
+  @Perfis('ADMIN')
+  async testarUsuario(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    const { c, dono } = await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [c] = await tx.select().from(contasEmail);
+      // usuarios não tem RLS: filtra pela empresa.
+      const [dono] = await tx
+        .select({ emailEnvio: usuarios.emailEnvio, senha: usuarios.emailEnvioSenhaCifrada })
+        .from(usuarios)
+        .where(and(eq(usuarios.id, id), eq(usuarios.empresaId, u.empresaId)));
+      return { c, dono };
+    });
+    if (!c) throw new BadRequestException('Configure primeiro o e-mail da empresa: o usuário usa o mesmo servidor');
+    if (!dono) throw new NotFoundException('Usuário não encontrado');
+    if (!dono.emailEnvio || !dono.senha) throw new BadRequestException('Salve o e-mail de envio e a senha do usuário antes de testar');
+    const geral = this.email.acesso(c);
+    const r = await this.transporte.testar({ ...geral, endereco: dono.emailEnvio, usuario: dono.emailEnvio, senha: decifrar<{ senha: string }>(dono.senha).senha, imapHost: null });
+    return { smtp: r.smtp };
+  }
+
+  /** Imagem invisível do e-mail: quando o programa do cliente a carrega, o e-mail conta como aberto. */
+  @Get('aberto/:codigo')
+  @Publico()
+  @Header('Content-Type', 'image/gif')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  async aberto(@Param('codigo') codigo: string) {
+    try {
+      await this.email.registrarAbertura(String(codigo).replace(/\.gif$/, ''));
+    } catch {
+      /* nunca falha para quem abriu o e-mail */
+    }
+    return GIF;
+  }
+
   /** Lê a caixa de entrada agora (o ERP também lê sozinho de tempos em tempos). */
   @Post('sincronizar')
   @HttpCode(200)
@@ -145,6 +192,52 @@ export class MensagensController {
         .orderBy(desc(mensagens.criadoEm))
         .limit(f.limite)
         .then((r) => r.map(({ m, autor }) => ({ ...m, autor })));
+    });
+  }
+
+  /** Log dos e-mails que o ERP mandou: para quem, por quem, se saiu, se voltou e se o cliente abriu. */
+  @Get('enviadas')
+  enviadas(@Usuario() u: UsuarioLogado, @Query(new ZodPipe(enviadasSchema)) f: z.infer<typeof enviadasSchema>) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const conds: SQL[] = [eq(mensagens.direcao, 'SAIDA'), eq(mensagens.canal, 'EMAIL')];
+      if (f.busca) {
+        const t = `%${f.busca}%`;
+        conds.push(or(ilike(mensagens.para, t), ilike(mensagens.assunto, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t))!);
+      }
+      if (f.usuarioId) conds.push(eq(mensagens.usuarioId, f.usuarioId));
+      if (f.situacao === 'ABERTA') conds.push(isNotNull(mensagens.abertaEm));
+      if (f.situacao === 'ENVIADA') conds.push(eq(mensagens.status, 'ENVIADA'), isNull(mensagens.abertaEm));
+      if (f.situacao === 'ERRO') conds.push(or(eq(mensagens.status, 'ERRO'), eq(mensagens.status, 'DEVOLVIDA'))!);
+      if (f.situacao === 'SEM_DESTINATARIO') conds.push(eq(mensagens.status, 'SEM_DESTINATARIO'));
+      const onde = and(...conds);
+      const [{ total }] = await tx.select({ total: sql<number>`count(*)::int` }).from(mensagens).innerJoin(pessoas, eq(pessoas.id, mensagens.pessoaId)).where(onde);
+      const itens = await tx
+        .select({
+          id: mensagens.id,
+          criadoEm: mensagens.criadoEm,
+          de: mensagens.de,
+          para: mensagens.para,
+          assunto: mensagens.assunto,
+          status: mensagens.status,
+          erro: mensagens.erro,
+          abertaEm: mensagens.abertaEm,
+          aberturas: mensagens.aberturas,
+          leituraConfirmadaEm: mensagens.leituraConfirmadaEm,
+          devolvidaEm: mensagens.devolvidaEm,
+          rastreado: sql<boolean>`${mensagens.rastreio} is not null`,
+          lancamentoId: mensagens.lancamentoId,
+          pessoa: { id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia },
+          // RLS não cobre usuarios: o nome vem por subconsulta filtrada pela empresa.
+          autor: sql<string | null>`(select u.nome from usuarios u where u.id = ${mensagens.usuarioId} and u.empresa_id = ${u.empresaId})`,
+          respostas: sql<number>`(select count(*)::int from mensagens r where r.resposta_de_id = ${mensagens.id} and r.direcao = 'ENTRADA')`,
+        })
+        .from(mensagens)
+        .innerJoin(pessoas, eq(pessoas.id, mensagens.pessoaId))
+        .where(onde)
+        .orderBy(desc(mensagens.criadoEm))
+        .limit(POR_PAGINA)
+        .offset((f.pagina - 1) * POR_PAGINA);
+      return { total, porPagina: POR_PAGINA, itens };
     });
   }
 
@@ -210,6 +303,7 @@ export class MensagensController {
       assunto: assunto.slice(0, 200),
       texto: `${d.texto}\n\nEm ${quando}, ${original.de} escreveu:\n${citado}`,
       respostaDe: original,
+      manual: true,
     });
   }
 
@@ -221,7 +315,7 @@ export class MensagensController {
     if (!p) throw new NotFoundException('Cliente não encontrado');
     const para = listaDeEmails(d.para || p.email || p.emailCobranca);
     if (!para.length) throw new BadRequestException('Cliente sem e-mail cadastrado: informe o destinatário');
-    return this.email.enviar(u, { pessoaId: p.id, para, assunto: d.assunto, texto: d.texto });
+    return this.email.enviar(u, { pessoaId: p.id, para, assunto: d.assunto, texto: d.texto, manual: true });
   }
 }
 

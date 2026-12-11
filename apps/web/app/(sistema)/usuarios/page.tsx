@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { EmailEnvioUsuario } from '@/components/EmailEnvioUsuario';
 import { CLASSE_DESTAQUE } from '@/lib/destaque';
 import { api } from '@/lib/api';
 
@@ -75,6 +76,7 @@ export default function Usuarios() {
               <th className="p-3">E-mail</th>
               <th className="p-3">Perfil</th>
               <th className="p-3" title="Celular de onde a pessoa manda despesas e pedidos ao ERP pelo WhatsApp">WhatsApp</th>
+              <th className="p-3" title="Caixa por onde saem a OS e os e-mails que a pessoa manda">E-mail de envio</th>
               <th className="p-3">Último acesso</th>
               <th className="p-3"></th>
             </tr>
@@ -109,6 +111,12 @@ export default function Usuarios() {
                     className="w-40 rounded border px-2 py-1"
                   />
                 </td>
+                <td className="p-3">
+                  <EmailEnvioUsuario u={u} aoSalvar={() => {
+                    setDestaque(u.id);
+                    carregar();
+                  }} />
+                </td>
                 <td className="p-3">{u.ultimoLoginEm ? new Date(u.ultimoLoginEm).toLocaleString('pt-BR') : 'nunca'}</td>
                 <td className="p-3 text-right">
                   <button onClick={() => alterar(u.id, { ativo: !u.ativo })} className="text-marca underline">
@@ -123,6 +131,10 @@ export default function Usuarios() {
       <p className="mb-4 text-sm text-slate-600">
         O <strong>WhatsApp</strong> de cada usuário é o celular de onde ele pode mandar despesas, fotos de cupom e pedidos de boleto para o ERP. O ERP só conversa com
         os números cadastrados aqui, e cada um só faz o que o perfil dele permite.
+      </p>
+      <p className="mb-4 text-sm text-slate-600">
+        O <strong>E-mail de envio</strong> é a caixa por onde saem a OS, os e-mails avulsos e as respostas que a pessoa manda. Sem ele, sai pelo e-mail geral da empresa.
+        Boleto e avisos automáticos saem sempre pelo e-mail geral.
       </p>
       <form onSubmit={criar} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-6">
         <h2 className="font-medium md:col-span-6">Novo usuário</h2>
