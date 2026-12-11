@@ -277,6 +277,10 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null):
   return fim;
 }
 
+/** Identificador da logo dentro do e-mail (vai como imagem embutida, não como anexo). */
+export const CID_LOGO = 'logo-empresa@erp';
+export { LOGO_PNG };
+
 /** Nome do arquivo anexado. */
 export const nomePdfOs = (numero: number) => `OS-${numero}.pdf`;
 
@@ -329,6 +333,7 @@ export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mens
   const html = `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;padding:0;background:#f4f2f8">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2f8;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Manrope,Arial,Helvetica,sans-serif;color:${TEXTO};font-size:15px;line-height:1.5">
+<tr><td style="padding:20px 24px 16px;background:#ffffff"><img src="cid:${CID_LOGO}" alt="${esc(nomeEmpresa)}" width="150" height="35" style="display:block;border:0;height:35px;width:150px"></td></tr>
 <tr><td style="background:${ROXO};padding:20px 24px;color:#ffffff">
 <div style="font-size:13px;opacity:.85">${esc(nomeEmpresa)}</div>
 <div style="font-size:22px;font-weight:bold">Ordem de serviço nº ${os.numero}</div>
