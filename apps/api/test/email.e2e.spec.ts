@@ -52,6 +52,7 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
     post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
     put: (url: string, corpo: object) => http.put(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    delete: (url: string) => http.delete(`/api${url}`).set('Authorization', `Bearer ${token}`),
     patch: (url: string, corpo: object) => http.patch(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
   });
   const novoLancamento = async (pessoaId: string, descricao: string) =>
@@ -284,10 +285,9 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect(r.body).toMatchObject({ status: 'ENVIADA', pessoaId: clienteComEmail, para: 'maria@cliente.com' });
     expect(caixa.enviados).toHaveLength(antes + 1);
     const { mensagem } = caixa.enviados[caixa.enviados.length - 1];
-    expect(mensagem.anexos).toHaveLength(2);
-    expect(mensagem.anexos![1]).toMatchObject({ tipo: 'image/png', cid: 'logo-empresa@erp' });
-    expect(mensagem.html).toContain('cid:logo-empresa@erp');
-    expect(caixa.enviados[caixa.enviados.length - 1].bruto.toString()).toMatch(/Content-Disposition: inline/);
+    // Sem logo enviada: só o PDF, e o e-mail não tem a faixa da logo.
+    expect(mensagem.anexos).toHaveLength(1);
+    expect(mensagem.html).not.toContain('cid:');
     expect(mensagem.anexos![0]).toMatchObject({ nome: `OS-${os.numero}.pdf`, tipo: 'application/pdf' });
     expect(mensagem.html).toContain(`Ordem de serviço nº ${os.numero}`);
     expect(mensagem.html).toContain('Tela azul &lt;b&gt;');
@@ -299,5 +299,40 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     // Outra empresa não vê nem envia a OS desta.
     expect((await como(B).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(404);
     expect((await como(B).post(`/ordens-servico/${os.id}/email`, { para: 'x@y.com', assunto: 'OS', mensagem: 'Oi' })).status).toBe(404);
+  });
+
+  it('logo da empresa: enviada em Dados da empresa, vai embutida no e-mail da OS e no do boleto', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    expect((await como(A).get('/empresa')).body.logoVersao).toBeNull();
+    expect((await como(A).get('/empresa/logo')).status).toBe(404);
+    expect((await como(A).put('/empresa/logo', { conteudoBase64: Buffer.from('não é imagem').toString('base64') })).status).toBe(400);
+    const r = await como(A).put('/empresa/logo', { conteudoBase64: `data:image/png;base64,${png.toString('base64')}` });
+    expect(r.status).toBe(200);
+    expect((await como(A).get('/empresa')).body.logoVersao).toBe(r.body.logoVersao);
+    const img = await como(A).get('/empresa/logo');
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    // A outra empresa não vê a logo desta.
+    expect((await como(B).get('/empresa/logo')).status).toBe(404);
+    expect((await como(B).get('/empresa')).body.logoVersao).toBeNull();
+
+    const os = (await como(A).post('/ordens-servico', { clienteId: clienteComEmail, solicitacao: 'Teste da logo' })).body;
+    expect((await como(A).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(200);
+    await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: 'OS', mensagem: 'Oi' });
+    const m = caixa.enviados[caixa.enviados.length - 1];
+    expect(m.mensagem.anexos).toHaveLength(2);
+    expect(m.mensagem.anexos![1]).toMatchObject({ tipo: 'image/png', cid: 'logo-empresa@erp' });
+    expect(m.mensagem.html).toContain('cid:logo-empresa@erp');
+    expect(m.bruto.toString()).toMatch(/Content-Disposition: inline/);
+
+    const l = await novoLancamento(clienteComEmail, 'Boleto com logo');
+    await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    const b = caixa.enviados[caixa.enviados.length - 1];
+    expect(b.mensagem.assunto).toContain('boleto');
+    expect(b.mensagem.html).toContain('cid:logo-empresa@erp');
+    expect(b.mensagem.anexos?.some((a) => a.cid === 'logo-empresa@erp')).toBe(true);
+
+    expect((await como(A).delete('/empresa/logo')).status).toBe(200);
+    expect((await como(A).get('/empresa')).body.logoVersao).toBeNull();
   });
 });

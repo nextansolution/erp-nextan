@@ -78,6 +78,16 @@ export const empresas = pgTable('empresas', {
   atualizadoEm: atualizadoEm(),
 });
 
+/** Logo da empresa (PNG ou JPEG), usada no PDF e no e-mail da OS, nas impressões e no e-mail do boleto. Uma por empresa. */
+export const empresaLogos = pgTable('empresa_logos', {
+  empresaId: uuid('empresa_id')
+    .primaryKey()
+    .references(() => empresas.id),
+  tipoConteudo: varchar('tipo_conteudo', { length: 30 }).notNull(),
+  conteudo: bytea('conteudo').notNull(),
+  atualizadoEm: atualizadoEm(),
+});
+
 export const usuarios = pgTable(
   'usuarios',
   {
