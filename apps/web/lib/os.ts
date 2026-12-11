@@ -7,6 +7,13 @@ export const STATUS_OS: Record<string, { rotulo: string; cor: 'verde' | 'vermelh
   CANCELADA: { rotulo: 'Cancelada', cor: 'vermelho' },
   AGRUPADA: { rotulo: 'Agrupada', cor: 'cinza' },
 };
+/** Para qual situação cada OS pode ir pela tela (igual ao servidor; Faturada só pelo faturamento). */
+export const TRANSICOES_OS: Record<string, string[]> = {
+  ABERTA: ['EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA', 'CANCELADA'],
+  EM_ANDAMENTO: ['AGUARDANDO', 'CONCLUIDA', 'CANCELADA'],
+  AGUARDANDO: ['EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'],
+  CONCLUIDA: ['EM_ANDAMENTO'],
+};
 export const PRIORIDADE: Record<string, string> = { BAIXA: 'Baixa', NORMAL: 'Normal', ALTA: 'Alta', URGENTE: 'Urgente' };
 
 export const STATUS_PEDIDO: Record<string, { rotulo: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul' }> = {
