@@ -72,7 +72,13 @@ function conferirCertificado(cred: Record<string, string>, agora: Date): Etapa[]
     cert = new X509Certificate(cred.certificado);
     const vence = new Date(cert.validTo);
     const venceu = vence < agora;
-    etapas.push({ nome: 'Certificado', ok: !venceu, detalhe: venceu ? `Venceu em ${data(vence)}. Gere um novo no banco.` : `Válido até ${data(vence)}.` });
+    const cn = cnDoCertificado(cred.certificado);
+    const emitido = `${data(new Date(cert.validFrom))}${cn ? `, para ${cn}` : ''}`;
+    etapas.push({
+      nome: 'Certificado',
+      ok: !venceu,
+      detalhe: venceu ? `Venceu em ${data(vence)}. Gere um novo no banco.` : `Emitido em ${emitido}. Válido até ${data(vence)}.`,
+    });
   } catch {
     etapas.push({ nome: 'Certificado', ok: false, detalhe: 'Não é um certificado válido. Cole o conteúdo inteiro, de -----BEGIN CERTIFICATE----- até o fim.' });
   }
@@ -125,7 +131,7 @@ export async function testarConexao(
 
   // O certificado da Cora costuma trazer o próprio Client ID no nome (CN=int-...): confere se bate com o digitado.
   const cn = cnDoCertificado(cred.certificado);
-  if (provedor === 'CORA' && cn?.startsWith('int-') && cn !== cred.clientId.trim()) {
+  if (provedor === 'CORA' && cn?.toLowerCase().startsWith('int-') && cn !== cred.clientId.trim()) {
     etapas.push({
       nome: 'Client ID',
       ok: false,
