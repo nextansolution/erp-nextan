@@ -284,7 +284,10 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect(r.body).toMatchObject({ status: 'ENVIADA', pessoaId: clienteComEmail, para: 'maria@cliente.com' });
     expect(caixa.enviados).toHaveLength(antes + 1);
     const { mensagem } = caixa.enviados[caixa.enviados.length - 1];
-    expect(mensagem.anexos).toHaveLength(1);
+    expect(mensagem.anexos).toHaveLength(2);
+    expect(mensagem.anexos![1]).toMatchObject({ tipo: 'image/png', cid: 'logo-empresa@erp' });
+    expect(mensagem.html).toContain('cid:logo-empresa@erp');
+    expect(caixa.enviados[caixa.enviados.length - 1].bruto.toString()).toMatch(/Content-Disposition: inline/);
     expect(mensagem.anexos![0]).toMatchObject({ nome: `OS-${os.numero}.pdf`, tipo: 'application/pdf' });
     expect(mensagem.html).toContain(`Ordem de serviço nº ${os.numero}`);
     expect(mensagem.html).toContain('Tela azul &lt;b&gt;');

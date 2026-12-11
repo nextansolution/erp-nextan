@@ -5,7 +5,7 @@ import { DbService } from '../db/db.service';
 import { empresas, meiosPagamento, pessoas } from '../db/schema';
 import { EmailService, listaDeEmails } from '../email/email.service';
 import { pixDaEmpresa } from '../pagamento/pix.controller';
-import { emailDaOs, EmpresaOs, mensagemPadraoOs, nomePdfOs, OsDoc, pdfDaOs, PixOs, valorPixNaHora } from './os-documento';
+import { CID_LOGO, emailDaOs, LOGO_PNG, EmpresaOs, mensagemPadraoOs, nomePdfOs, OsDoc, pdfDaOs, PixOs, valorPixNaHora } from './os-documento';
 import { OsService } from './os.service';
 
 /** PDF da OS e o e-mail dela para o cliente (HTML + PDF anexo), sempre revisado pelo usuário antes de sair. */
@@ -60,7 +60,10 @@ export class OsEmailService {
       assunto: d.assunto,
       texto,
       html,
-      anexos: [{ nome: nomePdfOs(os.numero), conteudo: pdf, tipo: 'application/pdf' }],
+      anexos: [
+        { nome: nomePdfOs(os.numero), conteudo: pdf, tipo: 'application/pdf' },
+        { nome: 'logo.png', conteudo: LOGO_PNG, tipo: 'image/png', cid: CID_LOGO },
+      ],
     });
   }
 }

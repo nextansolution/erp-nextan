@@ -35,6 +35,8 @@ export interface Anexo {
   nome: string;
   conteudo: string | Buffer;
   tipo?: string;
+  /** Imagem dentro do corpo do e-mail (<img src="cid:...">), em vez de anexo solto. */
+  cid?: string;
 }
 
 /** Onde parou a leitura da caixa de entrada. */
@@ -71,7 +73,7 @@ export async function montarBruto(m: MensagemParaEnviar): Promise<Buffer> {
     messageId: m.idMensagem,
     inReplyTo: m.emRespostaA ?? undefined,
     references: m.referencias?.length ? m.referencias : undefined,
-    attachments: m.anexos?.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo })),
+    attachments: m.anexos?.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo, ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}) })),
     date: new Date(),
   })
     .compile()
