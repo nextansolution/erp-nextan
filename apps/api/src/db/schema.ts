@@ -73,6 +73,8 @@ export const empresas = pgTable('empresas', {
   iaFranquiaMensal: integer('ia_franquia_mensal'),
   /** Mensagens de pacotes extras compradas e ainda não usadas (não vencem; usadas depois da franquia do mês). */
   iaSaldoExtra: integer('ia_saldo_extra').notNull().default(0),
+  /** Módulos que a NEXTAN desligou para esta empresa (ver apps/api/src/modulos/catalogo.ts). Vazio = todos ligados. */
+  modulosDesligados: jsonb('modulos_desligados').$type<string[]>().notNull().default([]),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
   atualizadoEm: atualizadoEm(),

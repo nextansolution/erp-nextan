@@ -6,6 +6,7 @@ import { Agrupar, agruparSchema, AlterarOs, alterarOsSchema, anexoSchema, NovoAn
 import { OsEmailService } from './os-email.service';
 import { OsService } from './os.service';
 import { z } from 'zod';
+import { Modulo } from '../modulos/modulo.guard';
 
 const emailOsSchema = z.object({
   para: z.string().trim().min(3, 'Informe o e-mail do cliente').max(600),
@@ -13,6 +14,7 @@ const emailOsSchema = z.object({
   mensagem: z.string().trim().min(1, 'Escreva a mensagem').max(10_000),
 });
 
+@Modulo('os')
 @Controller('ordens-servico')
 export class OsController {
   constructor(

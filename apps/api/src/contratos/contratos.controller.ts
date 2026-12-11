@@ -6,12 +6,14 @@ import { ContratosService } from './contratos.service';
 import { ReajusteService } from './reajuste.service';
 import { z } from 'zod';
 import { decimal } from './contratos.schemas';
+import { Modulo } from '../modulos/modulo.guard';
 
 const reajustarSchema = z.object({
   /** Percentual digitado (opcional). Sem ele, usa o índice do contrato. */
   percentual: decimal(4).refine((v) => Number(v) >= 0 && Number(v) <= 100, 'Informe um percentual entre 0 e 100').optional(),
 });
 
+@Modulo('contratos')
 @Controller('contratos')
 export class ContratosController {
   constructor(
