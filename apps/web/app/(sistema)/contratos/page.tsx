@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { BotaoLink, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
+import { Aviso, BotaoLink, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, formatarMoeda } from '@/lib/api';
+import { CLASSE_DESTAQUE, comSalvoNoTopo, useCadastroSalvo } from '@/lib/destaque';
 
 const COR: Record<string, 'verde' | 'vermelho' | 'cinza'> = { ATIVO: 'verde', SUSPENSO: 'vermelho', ENCERRADO: 'cinza' };
 
@@ -12,6 +13,8 @@ export default function Contratos() {
   const [status, setStatus] = useState('ATIVO');
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 20 });
+  /** Contrato que acabou de ser salvo: aparece no topo, selecionado. */
+  const salvo = useCadastroSalvo<any>((id) => `/contratos/${id}`);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -26,6 +29,7 @@ export default function Contratos() {
       <Cabecalho titulo="Contratos">
         <BotaoLink href="/contratos/novo">Novo contrato</BotaoLink>
       </Cabecalho>
+      <Aviso tipo="ok">{salvo ? `Contrato ${salvo.numero} salvo.` : ''}</Aviso>
       <div className="mb-4 grid gap-3 md:grid-cols-4">
         <input
           placeholder="Buscar por cliente ou descrição"
@@ -56,8 +60,8 @@ export default function Contratos() {
             </tr>
           </thead>
           <tbody>
-            {res.dados.map((c) => (
-              <tr key={c.id} className="border-t hover:bg-slate-50">
+            {comSalvoNoTopo(res.dados, salvo, busca).map((c) => (
+              <tr key={c.id} data-doc={c.id} className={`border-t ${c.id === salvo?.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
                 <td className="p-3">
                   <Link href={`/contratos/${c.id}`} className="font-medium text-marca">
                     {c.numero}

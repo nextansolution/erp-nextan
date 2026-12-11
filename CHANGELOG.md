@@ -9,6 +9,7 @@ Como funciona:
 ## Próxima versão (em testes)
 
 - **IA gratuita mais rápida no WhatsApp.** No WhatsApp, a IA gratuita recebe só o que precisa para lançar despesa e mandar boleto, e não a lista inteira de consultas. Assim ela tem menos texto para ler antes de responder.
+- **Salvar sempre à vista e volta para a lista.** Em todas as telas de cadastro o botão Salvar fica flutuando no rodapé da tela, mesmo quando o formulário é curto, no computador e no celular. Ao salvar um produto/serviço, contrato ou cliente, a tela volta para a lista com ele selecionado no topo e mostra o aviso "salvo". Em Usuários, quem foi criado ou alterado fica destacado na lista.
 - **IA gratuita responde direto.** O modelo gratuito "pensava" antes de responder e gastava a resposta nisso (vinha vazia e demorava mais). Agora responde direto. Se a IA responder sem texto, o Testar avisa em vez de dizer que deu certo.
 - **IA gratuita mais leve.** O modelo da IA gratuita passou para uma versão menor (4b), que cabe na memória do servidor. A de antes ocupava quase toda a memória e o servidor a derrubava ("signal: killed"). Se a memória faltar, cai só a IA, e o resto do ERP continua no ar.
 - **IA gratuita sem "erro 500".** A tela deixava de esperar a resposta depois de 30 segundos e mostrava "Erro no servidor (código 500)", mesmo com a IA ainda pensando. Agora espera até 10 minutos (Testar, Assistente e Testar conversa do WhatsApp).
