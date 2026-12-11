@@ -7,6 +7,7 @@
   - `usuarios` é a única tabela sem RLS: filtre por `empresa_id` manualmente.
   - Nova tabela de negócio = nova política RLS na mesma migração.
 - Toda alteração de dado relevante grava em `auditoria` dentro da mesma transação (`AuditoriaService.registrar`).
+- Modular é regra (11/12/2026): o ERP é vendido por módulos (CRM, OS, pedidos, contratos, financeiro, NFS-e, NF-e, NFC-e, IA, WhatsApp…) que cada empresa liga ou desliga. Toda tela, rota e recurso novo pertence a um módulo: marque o item do menu com `modulo` (`apps/web/app/(sistema)/layout.tsx`) e, quando existir o controle por empresa, proteja as rotas da API do módulo. Módulos não dependem uns dos outros para funcionar (ex.: OS sem financeiro ligado não gera conta a receber). O núcleo (clientes, produtos/serviços, usuários, configurações) é sempre ligado.
 - Nada é apagado de verdade: cadastros são inativados.
 - Validação de entrada com Zod (`ZodPipe`), mensagens em português.
 - Perfis: ADMIN (tudo), FINANCEIRO, OPERACIONAL, LEITURA (só consulta). Use `@Perfis(...)` nas rotas de escrita.
