@@ -1,5 +1,5 @@
 {
-  "id": "5ba80933-c3e5-4d19-b046-a7e7ef0cb3ed",
+  "id": "fcf84d5e-0abb-499e-9ede-c08b84279fd4",
   "prevId": "d67c548a-3310-4815-8dbb-eb5af692324a",
   "version": "7",
   "dialect": "postgresql",
@@ -298,231 +298,6 @@
           "tableTo": "contas_bancarias",
           "columnsFrom": [
             "conta_bancaria_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.compromissos": {
-      "name": "compromissos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "empresa_id": {
-          "name": "empresa_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "titulo": {
-          "name": "titulo",
-          "type": "varchar(200)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "descricao": {
-          "name": "descricao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "local": {
-          "name": "local",
-          "type": "varchar(200)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inicio": {
-          "name": "inicio",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fim": {
-          "name": "fim",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dia_inteiro": {
-          "name": "dia_inteiro",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "responsavel_id": {
-          "name": "responsavel_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pessoa_id": {
-          "name": "pessoa_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "aviso_minutos": {
-          "name": "aviso_minutos",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "aviso_em": {
-          "name": "aviso_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "aviso_enviado_em": {
-          "name": "aviso_enviado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "aviso_erro": {
-          "name": "aviso_erro",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "status_compromisso",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'AGENDADO'"
-        },
-        "origem": {
-          "name": "origem",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'TELA'"
-        },
-        "criado_por": {
-          "name": "criado_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "criado_em": {
-          "name": "criado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "atualizado_em": {
-          "name": "atualizado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "compromissos_empresa_inicio_idx": {
-          "name": "compromissos_empresa_inicio_idx",
-          "columns": [
-            {
-              "expression": "empresa_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "inicio",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "compromissos_aviso_idx": {
-          "name": "compromissos_aviso_idx",
-          "columns": [
-            {
-              "expression": "aviso_em",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"compromissos\".\"status\" = 'AGENDADO' and \"compromissos\".\"aviso_enviado_em\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "compromissos_empresa_id_empresas_id_fk": {
-          "name": "compromissos_empresa_id_empresas_id_fk",
-          "tableFrom": "compromissos",
-          "tableTo": "empresas",
-          "columnsFrom": [
-            "empresa_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "compromissos_responsavel_id_usuarios_id_fk": {
-          "name": "compromissos_responsavel_id_usuarios_id_fk",
-          "tableFrom": "compromissos",
-          "tableTo": "usuarios",
-          "columnsFrom": [
-            "responsavel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "compromissos_pessoa_id_pessoas_id_fk": {
-          "name": "compromissos_pessoa_id_pessoas_id_fk",
-          "tableFrom": "compromissos",
-          "tableTo": "pessoas",
-          "columnsFrom": [
-            "pessoa_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "compromissos_criado_por_usuarios_id_fk": {
-          "name": "compromissos_criado_por_usuarios_id_fk",
-          "tableFrom": "compromissos",
-          "tableTo": "usuarios",
-          "columnsFrom": [
-            "criado_por"
           ],
           "columnsTo": [
             "id"
@@ -1237,12 +1012,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'pt_BR'"
-        },
-        "modelo_agenda": {
-          "name": "modelo_agenda",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false
         },
         "ultimo_erro": {
           "name": "ultimo_erro",
@@ -2441,6 +2210,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "os_id": {
+          "name": "os_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "canal": {
           "name": "canal",
           "type": "canal_mensagem",
@@ -2659,6 +2434,21 @@
           "method": "btree",
           "with": {}
         },
+        "mensagens_os_idx": {
+          "name": "mensagens_os_idx",
+          "columns": [
+            {
+              "expression": "os_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "mensagens_enviadas_idx": {
           "name": "mensagens_enviadas_idx",
           "columns": [
@@ -2749,6 +2539,19 @@
           "tableTo": "cobrancas",
           "columnsFrom": [
             "cobranca_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "mensagens_os_id_ordens_servico_id_fk": {
+          "name": "mensagens_os_id_ordens_servico_id_fk",
+          "tableFrom": "mensagens",
+          "tableTo": "ordens_servico",
+          "columnsFrom": [
+            "os_id"
           ],
           "columnsTo": [
             "id"
@@ -5488,15 +5291,6 @@
         "PAGA",
         "CANCELADA",
         "ERRO"
-      ]
-    },
-    "public.status_compromisso": {
-      "name": "status_compromisso",
-      "schema": "public",
-      "values": [
-        "AGENDADO",
-        "CONCLUIDO",
-        "CANCELADO"
       ]
     },
     "public.status_contrato": {

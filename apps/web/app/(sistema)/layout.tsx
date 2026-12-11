@@ -57,7 +57,6 @@ const MENU: (Item | Grupo)[] = [
   { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
   { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
-  { href: '/email/enviados', rotulo: 'E-mails enviados', icone: MailCheck },
   {
     grupo: 'Financeiro',
     icone: CircleDollarSign,
@@ -85,6 +84,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/empresa', rotulo: 'Dados da empresa', icone: Building2, admin: true },
       { href: '/observacoes', rotulo: 'Observações', icone: NotebookPen, admin: true },
       { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
+      { href: '/email/enviados', rotulo: 'E-mails enviados', icone: MailCheck },
       { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
       { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },

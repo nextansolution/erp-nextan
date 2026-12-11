@@ -48,6 +48,7 @@ const enviadasSchema = z.object({
   /** ENVIADA (ainda não aberto), ABERTA, ERRO (falhou ou devolvido), SEM_DESTINATARIO. */
   situacao: z.enum(['ENVIADA', 'ABERTA', 'ERRO', 'SEM_DESTINATARIO']).optional(),
   usuarioId: z.uuid().optional(),
+  osId: z.uuid().optional(),
   pagina: z.coerce.number().int().min(1).default(1),
 });
 const POR_PAGINA = 30;
@@ -205,6 +206,7 @@ export class MensagensController {
         conds.push(or(ilike(mensagens.para, t), ilike(mensagens.assunto, t), ilike(pessoas.nome, t), ilike(pessoas.nomeFantasia, t))!);
       }
       if (f.usuarioId) conds.push(eq(mensagens.usuarioId, f.usuarioId));
+      if (f.osId) conds.push(eq(mensagens.osId, f.osId));
       if (f.situacao === 'ABERTA') conds.push(isNotNull(mensagens.abertaEm));
       if (f.situacao === 'ENVIADA') conds.push(eq(mensagens.status, 'ENVIADA'), isNull(mensagens.abertaEm));
       if (f.situacao === 'ERRO') conds.push(or(eq(mensagens.status, 'ERRO'), eq(mensagens.status, 'DEVOLVIDA'))!);

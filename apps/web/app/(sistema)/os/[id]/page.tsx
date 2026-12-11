@@ -9,6 +9,7 @@ import { EscolherCliente } from '@/components/EscolherCliente';
 import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
 import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { FotosOs } from '@/components/FotosOs';
+import { EmailsDaOs } from '@/components/EmailsDaOs';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
@@ -622,6 +623,13 @@ export default function FormOs() {
         <h2 className="mb-3 font-medium">Fotos</h2>
         {novo ? <p className="text-sm text-slate-500">Salve a OS para anexar fotos.</p> : os && <FotosOs osId={id} anexos={os.anexos ?? []} podeAlterar={pode} aoMudar={recarregar} />}
       </section>
+
+      {!novo && (
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-3 font-medium">E-mails enviados</h2>
+          <EmailsDaOs osId={id} />
+        </section>
+      )}
 
       {!novo && os?.faturamento?.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
