@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Aviso, Cabecalho, Paginacao, Selo } from '@/components/ui';
 import { api } from '@/lib/api';
+import { quandoEmail as quando, situacaoEmail as situacao } from '@/lib/emails';
 
 const SITUACOES: [string, string][] = [
   ['', 'Todos'],
@@ -12,19 +13,6 @@ const SITUACOES: [string, string][] = [
   ['ERRO', 'Com problema (falhou ou voltou)'],
   ['SEM_DESTINATARIO', 'Cliente sem e-mail'],
 ];
-
-const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-/** Situação do e-mail em palavras simples, com a cor do selo. */
-function situacao(m: any): { texto: string; cor: 'verde' | 'vermelho' | 'cinza' | 'azul'; detalhe?: string } {
-  if (m.status === 'DEVOLVIDA') return { texto: 'Voltou', cor: 'vermelho', detalhe: m.erro };
-  if (m.status === 'ERRO') return { texto: 'Não saiu', cor: 'vermelho', detalhe: m.erro };
-  if (m.status === 'SEM_DESTINATARIO') return { texto: 'Cliente sem e-mail', cor: 'cinza' };
-  if (m.status === 'PENDENTE') return { texto: 'Enviando', cor: 'cinza' };
-  if (m.leituraConfirmadaEm) return { texto: 'Leitura confirmada', cor: 'verde', detalhe: `Confirmou em ${quando(m.leituraConfirmadaEm)}` };
-  if (m.abertaEm) return { texto: 'Aberto', cor: 'verde', detalhe: `Aberto em ${quando(m.abertaEm)}${m.aberturas > 1 ? ` (${m.aberturas} vezes)` : ''}` };
-  return { texto: 'Enviado', cor: 'azul', detalhe: m.rastreado ? 'Ainda não abriu (ou o programa dele bloqueia imagens)' : undefined };
-}
 
 /** Log dos e-mails que o ERP mandou: para quem, por quem, se saiu, se voltou e se o cliente abriu. */
 export default function EmailsEnviados() {
@@ -46,7 +34,11 @@ export default function EmailsEnviados() {
 
   return (
     <>
-      <Cabecalho titulo="E-mails enviados" />
+      <Cabecalho titulo="E-mails enviados">
+        <Link href="/email" className="text-sm text-marca underline">
+          Configurar o e-mail da empresa
+        </Link>
+      </Cabecalho>
       <Aviso>{erro}</Aviso>
       <p className="mb-4 text-sm text-slate-600">
         Tudo o que o ERP mandou por e-mail: OS, boletos, e-mails avulsos e respostas. <b>Aberto</b> aparece quando o programa de e-mail do cliente carrega as imagens;
