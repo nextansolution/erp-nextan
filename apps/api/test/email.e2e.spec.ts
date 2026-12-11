@@ -52,6 +52,7 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
     post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
     put: (url: string, corpo: object) => http.put(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    patch: (url: string, corpo: object) => http.patch(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
   });
   const novoLancamento = async (pessoaId: string, descricao: string) =>
     (await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId, descricao, valor: '250,00', vencimento: '2026-12-20' })).body;
@@ -246,5 +247,54 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect((await como(B).post(`/mensagens/${m.id}/responder`, { texto: 'invasão' })).status).toBe(404);
     expect((await como(B).post(`/lancamentos/${lanc1.id}/enviar-email`)).status).toBe(404);
     expect((await como(B).post('/email/sincronizar')).body).toEqual({ lidas: 0, registradas: 0 });
+  });
+
+  it('OS por e-mail: mensagem revisada + resumo em HTML + PDF anexo, com Pix à vista', async () => {
+    const contas = (await como(A).get('/contas-bancarias')).body;
+    await como(A).patch(`/contas-bancarias/${contas[0].id}`, { chavePix: '11.222.333/0001-81', pixNome: 'NEXTAN', pixCidade: 'Campinas' });
+    const meio = (await como(A).post('/meios-pagamento', { nome: 'Pix na hora', forma: 'PIX', dias: [0] })).body;
+    const os = (
+      await como(A).post('/ordens-servico', {
+        clienteId: clienteComEmail,
+        solicitacao: 'Tela azul <b>',
+        meioPagamentoId: meio.id,
+        itens: [{ descricao: 'Mão de obra', valorUnitario: '180,00' }],
+      })
+    ).body;
+    expect(os.numero).toBeGreaterThan(0);
+
+    const rascunho = (await como(A).get(`/ordens-servico/${os.id}/email`)).body;
+    expect(rascunho).toMatchObject({ para: 'maria@cliente.com; contas@cliente.com', anexo: `OS-${os.numero}.pdf` });
+    expect(rascunho.assunto).toContain(`nº ${os.numero}`);
+    expect(rascunho.mensagem).toContain('Olá, Maria Cliente.');
+
+    const pdf = await como(A).get(`/ordens-servico/${os.id}/pdf`).buffer(true).parse((res, cb) => {
+      const partes: Buffer[] = [];
+      res.on('data', (b: Buffer) => partes.push(b));
+      res.on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    expect((await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'não é e-mail', assunto: 'OS', mensagem: 'Oi' })).status).toBe(400);
+    const antes = caixa.enviados.length;
+    const r = await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: rascunho.assunto, mensagem: 'Oi, Maria.\n\nSegue a OS.' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: 'ENVIADA', pessoaId: clienteComEmail, para: 'maria@cliente.com' });
+    expect(caixa.enviados).toHaveLength(antes + 1);
+    const { mensagem } = caixa.enviados[caixa.enviados.length - 1];
+    expect(mensagem.anexos).toHaveLength(1);
+    expect(mensagem.anexos![0]).toMatchObject({ nome: `OS-${os.numero}.pdf`, tipo: 'application/pdf' });
+    expect(mensagem.html).toContain(`Ordem de serviço nº ${os.numero}`);
+    expect(mensagem.html).toContain('Tela azul &lt;b&gt;');
+    expect(mensagem.html).toContain('R$ 180,00');
+    expect(mensagem.html).toContain('000201');
+    expect(mensagem.texto).toContain('Oi, Maria.');
+    expect(mensagem.texto).toContain(`OS-${os.numero}.pdf`);
+
+    // Outra empresa não vê nem envia a OS desta.
+    expect((await como(B).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(404);
+    expect((await como(B).post(`/ordens-servico/${os.id}/email`, { para: 'x@y.com', assunto: 'OS', mensagem: 'Oi' })).status).toBe(404);
   });
 });

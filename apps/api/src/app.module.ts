@@ -37,6 +37,7 @@ import { OsController } from './os/os.controller';
 import { MeiosPagamentoController } from './pagamento/meios-pagamento.controller';
 import { PixController } from './pagamento/pix.controller';
 import { OsService } from './os/os.service';
+import { OsEmailService } from './os/os-email.service';
 import { PedidosController } from './pedidos/pedidos.controller';
 import { PedidosService } from './pedidos/pedidos.service';
 import { RelatoriosController } from './relatorios/relatorios.controller';
@@ -84,7 +85,7 @@ import { UsoIaService } from './uso-ia/uso-ia.service';
     RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
-    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
+    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, OsEmailService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
     EmailService, BoletoEmailService, LeituraEmails,
     AssistenteService, NcmService, SugestaoFiscalService, UsoIaService,

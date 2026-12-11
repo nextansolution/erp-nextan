@@ -3,11 +3,43 @@ import type { Response } from 'express';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { Agrupar, agruparSchema, AlterarOs, alterarOsSchema, anexoSchema, NovoAnexo, CriarOs, criarOsSchema, Faturar, faturarSchema, FiltroOs, filtroOsSchema, mudarStatusSchema } from './os.schemas';
+import { OsEmailService } from './os-email.service';
 import { OsService } from './os.service';
+import { z } from 'zod';
+
+const emailOsSchema = z.object({
+  para: z.string().trim().min(3, 'Informe o e-mail do cliente').max(600),
+  assunto: z.string().trim().min(2, 'Informe o assunto').max(200),
+  mensagem: z.string().trim().min(1, 'Escreva a mensagem').max(10_000),
+});
 
 @Controller('ordens-servico')
 export class OsController {
-  constructor(private readonly service: OsService) {}
+  constructor(
+    private readonly service: OsService,
+    private readonly emailOs: OsEmailService,
+  ) {}
+
+  /** PDF da OS (o mesmo que vai anexado no e-mail). */
+  @Get(':id/pdf')
+  async pdf(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const p = await this.emailOs.pdf(u, id);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${p.nome}"`, 'Cache-Control': 'no-store' });
+    return new StreamableFile(p.conteudo);
+  }
+
+  /** Rascunho do e-mail da OS: nada sai sem o usuário revisar e clicar em Enviar. */
+  @Get(':id/email')
+  rascunhoEmail(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.emailOs.rascunho(u, id);
+  }
+
+  @Post(':id/email')
+  @HttpCode(200)
+  @Perfis('OPERACIONAL', 'FINANCEIRO')
+  enviarEmail(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(emailOsSchema)) d: z.infer<typeof emailOsSchema>) {
+    return this.emailOs.enviar(u, id, d);
+  }
 
   @Get()
   listar(@Usuario() u: UsuarioLogado, @Query(new ZodPipe(filtroOsSchema)) f: FiltroOs) {

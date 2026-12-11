@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Dialogo } from '@/components/Dialogo';
-import { valorPixNaHora } from '@/components/EscolherPagamento';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
 import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
-import { api, formatarMoeda, lerSessao } from '@/lib/api';
+import { api, apiArquivo, formatarMoeda, lerSessao } from '@/lib/api';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { mensagemNota } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
@@ -33,7 +32,7 @@ export default function OrdensServico() {
   const [recarga, setRecarga] = useState(0);
   /** Ação que pede confirmação (cancelar, estornar, excluir). */
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
-  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string } | null>(null);
+  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string; anexo: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** NFS-e da OS: dados que a nota vai levar, para o usuário escolher entre emitir agora ou revisar. */
   const [notaOs, setNotaOs] = useState<{ os: any; dados: any } | null>(null);
@@ -207,37 +206,27 @@ export default function OrdensServico() {
     }
   }
 
-  /** Monta o e-mail da OS para o usuário revisar; nada sai sem ele clicar em Enviar. */
+  /** Rascunho do e-mail da OS (mensagem + resumo em HTML + PDF anexo); nada sai sem o usuário clicar em Enviar. */
   async function prepararEmail(o: any) {
     setErro('');
     try {
-      const [d, cliente, empresa, meios] = await Promise.all([api(`/ordens-servico/${o.id}`), api(`/pessoas/${o.cliente.id}`), api('/empresa'), api('/meios-pagamento')]);
-      // Pix à vista ou entrada no Pix: manda o copia e cola junto (se houver chave Pix cadastrada).
-      const valorPix = valorPixNaHora(meios.find((m: any) => m.id === d.meioPagamentoId), Number(d.total));
-      const pix = valorPix > 0 ? await api('/pix/codigo', { metodo: 'POST', corpo: { valor: valorPix.toFixed(2), txid: `OS${d.numero}` } }).catch(() => null) : null;
-      const moeda = (v: string) => formatarMoeda(v);
-      const linhas = [
-        `Olá, ${cliente.nomeFantasia || cliente.nome}.`,
-        '',
-        `Segue a ordem de serviço nº ${d.numero}, de ${new Date(d.dataAbertura + 'T12:00').toLocaleDateString('pt-BR')}.`,
-        '',
-        ...(d.equipamento ? [`Equipamentos: ${d.equipamento}`] : []),
-        `${empresa.segmento === 'INFORMATICA' ? 'Problema relatado' : 'Solicitação'}: ${d.solicitacao}`,
-        ...(d.solucao ? [`${empresa.segmento === 'INFORMATICA' ? 'Laudo técnico' : 'Serviço realizado'}: ${d.solucao}`] : []),
-        '',
-        ...d.itens.map((i: any) => `- ${Number(i.quantidade).toLocaleString('pt-BR')}x ${i.descricao}: ${moeda(String(Number(i.quantidade) * Number(i.valorUnitario)))}`),
-        ...(Number(d.desconto) > 0 ? [`Desconto: -${moeda(d.desconto)}`] : []),
-        `Total: ${moeda(d.total)}`,
-        ...(d.condicaoPagamento ? [`Pagamento: ${d.condicaoPagamento}`] : []),
-        ...(pix ? ['', `Pix de ${moeda(pix.valor)} (copia e cola no app do banco):`, pix.codigo] : []),
-        ...(d.garantiaDias != null ? [`Garantia: ${d.garantiaDias} dias a partir da entrega`] : []),
-        '',
-        'Qualquer dúvida, é só responder este e-mail.',
-        '',
-        empresa.nomeFantasia || empresa.razaoSocial,
-      ];
-      setEmail({ os: o, para: cliente.email || cliente.emailCobranca || '', assunto: `Ordem de serviço nº ${d.numero} - ${empresa.nomeFantasia || empresa.razaoSocial}`, texto: linhas.join('\n') });
+      const r = await api(`/ordens-servico/${o.id}/email`);
+      setEmail({ os: o, para: r.para, assunto: r.assunto, texto: r.mensagem, anexo: r.anexo });
     } catch (e: any) {
+      setErro(e.message);
+    }
+  }
+
+  /** Abre o PDF que vai anexado, para conferir antes de enviar. */
+  async function verPdf() {
+    if (!email) return;
+    const janela = window.open('', '_blank');
+    try {
+      const url = await apiArquivo(`/ordens-servico/${email.os.id}/pdf`);
+      if (janela) janela.location.href = url;
+      else window.location.href = url;
+    } catch (e: any) {
+      janela?.close();
       setErro(e.message);
     }
   }
@@ -247,9 +236,9 @@ export default function OrdensServico() {
     setErro('');
     setOcupado(true);
     try {
-      const m = await api('/mensagens', { metodo: 'POST', corpo: { pessoaId: email.os.cliente.id, para: email.para, assunto: email.assunto, texto: email.texto } });
+      const m = await api(`/ordens-servico/${email.os.id}/email`, { metodo: 'POST', corpo: { para: email.para, assunto: email.assunto, mensagem: email.texto } });
       if (m.status === 'ERRO') throw new Error(`O servidor de e-mail recusou: ${m.erro}`);
-      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}.`);
+      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}, com o PDF anexado.`);
       setEmail(null);
     } catch (e: any) {
       setErro(e.message);
@@ -366,13 +355,24 @@ export default function OrdensServico() {
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-slate-700">Mensagem</span>
               <textarea
-                rows={12}
+                rows={7}
                 value={email.texto}
                 onChange={(e) => setEmail({ ...email, texto: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
               />
             </label>
-            <p className="text-xs text-slate-500">Sai pela caixa de e-mail da empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão no e-mail.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-marca/40 bg-marca/5 px-3 py-2 text-sm">
+              <span className="flex items-center gap-2 text-slate-700">
+                <FileText className="h-4 w-4 text-marca" aria-hidden /> Anexo: <b>{email.anexo}</b>
+              </span>
+              <button type="button" onClick={verPdf} className="text-marca underline">
+                Ver o PDF
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Abaixo da sua mensagem, o e-mail mostra o resumo da OS (itens, total, pagamento e Pix) com as cores da empresa, e a OS completa vai em PDF. Sai pela caixa de e-mail da
+              empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão.
+            </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Botao type="button" variante="secundario" onClick={() => setEmail(null)}>
                 Voltar
