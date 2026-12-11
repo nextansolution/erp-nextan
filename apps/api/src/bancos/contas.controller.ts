@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -11,6 +11,8 @@ import { contasBancarias } from '../db/schema';
 import { chavePixSchema } from '../pagamento/pix';
 import { bancoDoCatalogo, CATALOGO } from './catalogo';
 import { PedirToken, pedirTokenHttps, testarConexao } from './conexao';
+import { BancosRegistro } from './bancos.registro';
+import { config } from '../config';
 
 const percentual = z.union([z.number(), z.string()]).transform(String).refine((v) => Number(v) >= 0 && Number(v) <= 100, 'Percentual inválido');
 const base = z.object({
@@ -31,6 +33,7 @@ const base = z.object({
   pixCidade: z.string().trim().max(15, 'Até 15 letras').nullable().optional(),
 });
 const criarSchema = base;
+const avisosSchema = z.object({ origem: z.string().url('Endereço inválido').max(200).optional() });
 const alterarSchema = parcial(base);
 
 function lerCredenciais(cifradas: string | null): Record<string, string> {
@@ -84,7 +87,33 @@ export class ContasBancariasController {
   constructor(
     private readonly dbs: DbService,
     private readonly auditoria: AuditoriaService,
+    private readonly registro: BancosRegistro,
   ) {}
+
+  /**
+   * Cadastra no banco (hoje, a Cora) o endereço que recebe os avisos de boleto pago/cancelado.
+   * O endereço é o URL_PUBLICA do servidor ou, sem ele, o endereço de onde a tela foi aberta.
+   */
+  @Post(':id/ligar-avisos')
+  @HttpCode(200)
+  @Perfis('ADMIN')
+  async ligarAvisos(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(avisosSchema)) d: z.infer<typeof avisosSchema>) {
+    const c = await this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const [c] = await tx.select().from(contasBancarias).where(eq(contasBancarias.id, id));
+      if (!c) throw new NotFoundException('Conta não encontrada');
+      return c;
+    });
+    const provedor = this.registro.obter(c.provedor as any);
+    if (!provedor.registrarWebhook) throw new BadRequestException('Este banco não permite cadastrar o aviso pelo ERP: cole o endereço no site do banco');
+    const origem = (config.urlPublica || d.origem || '').replace(/\/+$/, '');
+    if (!origem.startsWith('https://')) throw new BadRequestException('O banco só manda avisos para um endereço com https. Abra o ERP pelo endereço com https (ou configure URL_PUBLICA) e tente de novo');
+    const url = `${origem}${publica(c).webhookCaminho}`;
+    const etapas = await provedor.registrarWebhook({ credenciais: lerCredenciais(c.credenciaisCifradas), ambiente: c.ambiente as any }, url).catch((e) => {
+      throw new BadRequestException(e.message);
+    });
+    await this.dbs.comEmpresa(u.empresaId, (tx) => this.auditoria.registrar(tx, u, 'CADASTRAR_AVISOS', 'conta_bancaria', id, null, { etapas }));
+    return { ok: true, etapas: etapas.map((detalhe) => ({ nome: detalhe.split(':')[0], ok: true, detalhe: detalhe.split(':').slice(1).join(':').trim() })) };
+  }
 
   /** Bancos disponíveis e o que cada um pede para a integração. */
   @Get('bancos')

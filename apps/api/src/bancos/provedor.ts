@@ -40,11 +40,24 @@ export interface ContextoConta {
   ambiente: 'homologacao' | 'producao';
 }
 
+/** O que o banco diz de uma cobrança quando consultado. */
+export interface SituacaoNoBanco {
+  situacao: 'PAGA' | 'CANCELADA' | 'OUTRO';
+  valorPago?: string;
+  pagoEm?: string;
+}
+
 export interface ProvedorBanco {
   emitir(ctx: ContextoConta, d: DadosEmissao): Promise<CobrancaEmitida>;
   cancelar(ctx: ContextoConta, idExterno: string): Promise<void>;
   /** Traduz o corpo do webhook do banco. Devolve null se o evento não interessa. */
   lerWebhook(corpo: any, cabecalhos: Record<string, string | string[] | undefined>): EventoPagamento | null;
+  /** Consulta a cobrança no banco (confirma o aviso antes da baixa e serve para o "Conferir no banco"). */
+  consultar?(ctx: ContextoConta, idExterno: string): Promise<SituacaoNoBanco>;
+  /** Cadastra no banco o endereço que recebe os avisos. Devolve o que foi feito, em frases. */
+  registrarWebhook?(ctx: ContextoConta, url: string): Promise<string[]>;
+  /** Paga um boleto de mentira no ambiente de testes do banco. */
+  simularPagamento?(ctx: ContextoConta, idExterno: string): Promise<void>;
 }
 
 export class ErroBanco extends Error {}
