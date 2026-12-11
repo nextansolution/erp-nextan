@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Logo } from '@/components/Logo';
+import { LogoEmpresa } from '@/components/LogoEmpresa';
 import { PixImpresso } from '@/components/QrPix';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
 import { blocosImpressos } from '@/components/CampoTexto';
@@ -50,7 +50,7 @@ export default function ImprimirOs() {
 
       <header className="flex items-start justify-between border-b-2 border-marca pb-4">
         <div>
-          <Logo className="h-10" />
+          <LogoEmpresa empresa={empresa} className="h-10" />
           <div className="mt-2 text-xs text-slate-600">
             {empresa.razaoSocial} · CNPJ {formatarDocumento(empresa.cnpj)}
             {empresa.telefone && ` · ${formatarTelefone(empresa.telefone)}`}

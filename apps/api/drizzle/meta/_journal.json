@@ -194,8 +194,15 @@
     {
       "idx": 27,
       "version": "7",
-      "when": 1796842925240,
-      "tag": "0027_agenda",
+      "when": 1796997312220,
+      "tag": "0027_empresa_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796998238667,
+      "tag": "0028_agenda",
       "breakpoints": true
     }
   ]

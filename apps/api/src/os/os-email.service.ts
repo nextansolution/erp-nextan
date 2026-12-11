@@ -5,7 +5,8 @@ import { DbService } from '../db/db.service';
 import { empresas, meiosPagamento, pessoas } from '../db/schema';
 import { EmailService, listaDeEmails } from '../email/email.service';
 import { pixDaEmpresa } from '../pagamento/pix.controller';
-import { CID_LOGO, emailDaOs, LOGO_PNG, EmpresaOs, mensagemPadraoOs, nomePdfOs, OsDoc, pdfDaOs, PixOs, valorPixNaHora } from './os-documento';
+import { anexoLogo, logoDaEmpresa } from '../empresa/logo';
+import { emailDaOs, EmpresaOs, mensagemPadraoOs, nomePdfOs, OsDoc, pdfDaOs, PixOs, valorPixNaHora } from './os-documento';
 import { OsService } from './os.service';
 
 /** PDF da OS e o e-mail dela para o cliente (HTML + PDF anexo), sempre revisado pelo usuário antes de sair. */
@@ -27,13 +28,14 @@ export class OsEmailService {
       const valor = os.status === 'CANCELADA' ? 0 : valorPixNaHora(meio, Number(os.total));
       const codigo = valor > 0 ? await pixDaEmpresa(tx, { valor, txid: `OS${os.numero}` }) : null;
       const pix: PixOs | null = codigo ? { valor, codigo: codigo.codigo, entrada: (meio?.dias.length ?? 1) > 1 } : null;
-      return { os, empresa: e as unknown as EmpresaOs, pix, emailCliente: p?.email || p?.emailCobranca || '' };
+      const logo = await logoDaEmpresa(tx);
+      return { os, empresa: e as unknown as EmpresaOs, pix, logo, emailCliente: p?.email || p?.emailCobranca || '' };
     });
   }
 
   async pdf(u: UsuarioLogado, id: string) {
-    const { os, empresa, pix } = await this.dados(u, id);
-    return { nome: nomePdfOs(os.numero), conteudo: await pdfDaOs(os, empresa, pix) };
+    const { os, empresa, pix, logo } = await this.dados(u, id);
+    return { nome: nomePdfOs(os.numero), conteudo: await pdfDaOs(os, empresa, pix, logo) };
   }
 
   /** Rascunho para a tela: destinatário, assunto e mensagem sugeridos. */
@@ -49,11 +51,11 @@ export class OsEmailService {
 
   /** Envia pela caixa da empresa: mensagem do usuário + resumo da OS em HTML + PDF anexo. */
   async enviar(u: UsuarioLogado, id: string, d: { para: string; assunto: string; mensagem: string }) {
-    const { os, empresa, pix } = await this.dados(u, id);
+    const { os, empresa, pix, logo } = await this.dados(u, id);
     const para = listaDeEmails(d.para);
     if (!para.length) throw new BadRequestException('Informe o e-mail do cliente');
-    const { texto, html } = emailDaOs(os, empresa, pix, d.mensagem);
-    const pdf = await pdfDaOs(os, empresa, pix);
+    const { texto, html } = emailDaOs(os, empresa, pix, d.mensagem, !!logo);
+    const pdf = await pdfDaOs(os, empresa, pix, logo);
     return this.email.enviar(u, {
       pessoaId: os.cliente.id,
       para,
@@ -62,7 +64,7 @@ export class OsEmailService {
       html,
       anexos: [
         { nome: nomePdfOs(os.numero), conteudo: pdf, tipo: 'application/pdf' },
-        { nome: 'logo.png', conteudo: LOGO_PNG, tipo: 'image/png', cid: CID_LOGO },
+        ...(logo ? [anexoLogo(logo)] : []),
       ],
     });
   }

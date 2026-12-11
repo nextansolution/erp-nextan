@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import { LOGO_PNG } from './logo';
+import { CID_LOGO, Logo } from '../empresa/logo';
 
 /**
  * PDF e e-mail (HTML) da OS, montados no servidor: o mesmo conteúdo da tela de impressão
@@ -133,7 +133,7 @@ function garantiaAte(dias: number | null, base: Date | string | null) {
 }
 
 /** PDF da OS em A4, no mesmo desenho da impressão. */
-export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null): Promise<Buffer> {
+export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, logo: Logo | null): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `OS ${os.numero}`, Author: empresa.nomeFantasia || empresa.razaoSocial } });
   const partes: Buffer[] = [];
   doc.on('data', (b: Buffer) => partes.push(b));
@@ -151,7 +151,17 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null):
 
   // Cabeçalho: logo + dados da empresa | número, data e situação.
   const topo = doc.y;
-  doc.image(LOGO_PNG, esq, topo, { height: 30 });
+  // Logo da empresa (Dados da empresa); sem logo, o nome dela no lugar.
+  let logoOk = false;
+  if (logo) {
+    try {
+      doc.image(logo.conteudo, esq, topo, { fit: [larg * 0.5, 30] });
+      logoOk = true;
+    } catch {
+      /* imagem que o PDF não lê: segue com o nome */
+    }
+  }
+  if (!logoOk) doc.font('Helvetica-Bold').fontSize(16).fillColor(ROXO).text(empresa.nomeFantasia || empresa.razaoSocial, esq, topo + 6, { width: larg * 0.6 });
   const contato = [`${empresa.razaoSocial}`, empresa.cnpj ? `CNPJ ${documento(empresa.cnpj)}` : '', telefone(empresa.telefone), empresa.email ?? '']
     .filter(Boolean)
     .join(' · ');
@@ -277,9 +287,11 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null):
   return fim;
 }
 
-/** Identificador da logo dentro do e-mail (vai como imagem embutida, não como anexo). */
-export const CID_LOGO = 'logo-empresa@erp';
-export { LOGO_PNG };
+/** Faixa branca com a logo da empresa no topo do e-mail (sem logo, não aparece). */
+export function cabecalhoLogo(nomeEmpresa: string, temLogo: boolean) {
+  if (!temLogo) return '';
+  return `<tr><td style="padding:20px 24px 16px;background:#ffffff"><img src="cid:${CID_LOGO}" alt="${esc(nomeEmpresa)}" height="40" style="display:block;border:0;height:40px;width:auto;max-width:240px"></td></tr>`;
+}
 
 /** Nome do arquivo anexado. */
 export const nomePdfOs = (numero: number) => `OS-${numero}.pdf`;
@@ -292,7 +304,7 @@ export function mensagemPadraoOs(os: OsDoc) {
 }
 
 /** Corpo do e-mail: a mensagem do usuário + resumo da OS. Versão em texto (para quem não lê HTML) e em HTML. */
-export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mensagem: string) {
+export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mensagem: string, temLogo: boolean) {
   const nomeEmpresa = empresa.nomeFantasia || empresa.razaoSocial;
   const r = rotulos(empresa);
   const itens = os.itens.map((i) => ({ desc: i.descricao, qtd: qtd(i.quantidade), total: reais(Number(i.quantidade) * Number(i.valorUnitario)) }));
@@ -333,7 +345,7 @@ export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mens
   const html = `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;padding:0;background:#f4f2f8">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2f8;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Manrope,Arial,Helvetica,sans-serif;color:${TEXTO};font-size:15px;line-height:1.5">
-<tr><td style="padding:20px 24px 16px;background:#ffffff"><img src="cid:${CID_LOGO}" alt="${esc(nomeEmpresa)}" width="150" height="35" style="display:block;border:0;height:35px;width:150px"></td></tr>
+${cabecalhoLogo(nomeEmpresa, temLogo)}
 <tr><td style="background:${ROXO};padding:20px 24px;color:#ffffff">
 <div style="font-size:13px;opacity:.85">${esc(nomeEmpresa)}</div>
 <div style="font-size:22px;font-weight:bold">Ordem de serviço nº ${os.numero}</div>
