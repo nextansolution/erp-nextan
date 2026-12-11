@@ -58,6 +58,7 @@ export class OsEmailService {
     const pdf = await pdfDaOs(os, empresa, pix, logo);
     return this.email.enviar(u, {
       pessoaId: os.cliente.id,
+      osId: id,
       para,
       assunto: d.assunto,
       texto,

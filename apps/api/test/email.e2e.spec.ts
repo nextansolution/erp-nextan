@@ -297,6 +297,11 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect(mensagem.texto).toContain('Oi, Maria.');
     expect(mensagem.texto).toContain(`OS-${os.numero}.pdf`);
 
+    // O e-mail fica ligado à OS e aparece no log dela.
+    const daOs = (await como(A).get(`/mensagens/enviadas?osId=${os.id}`)).body;
+    expect(daOs.total).toBe(1);
+    expect(daOs.itens[0]).toMatchObject({ assunto: rascunho.assunto, status: 'ENVIADA' });
+    expect((await como(B).get(`/mensagens/enviadas?osId=${os.id}`)).body.total).toBe(0);
     // Outra empresa não vê nem envia a OS desta.
     expect((await como(B).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(404);
     expect((await como(B).post(`/ordens-servico/${os.id}/email`, { para: 'x@y.com', assunto: 'OS', mensagem: 'Oi' })).status).toBe(404);

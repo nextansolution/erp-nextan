@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Caixa, Campo } from '@/components/ui';
@@ -93,6 +94,9 @@ export default function EmailDaEmpresa() {
   return (
     <form onSubmit={salvar} className="space-y-6">
       <Cabecalho titulo="E-mail da empresa">
+        <Link href="/email/enviados" className="self-center text-sm text-marca underline">
+          Ver e-mails enviados
+        </Link>
         {salvo && (
           <Botao type="button" variante="secundario" onClick={testar} disabled={testando}>
             {testando ? 'Testando…' : 'Testar conexão'}

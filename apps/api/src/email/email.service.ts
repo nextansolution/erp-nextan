@@ -17,6 +17,7 @@ export interface NovoEmail {
   pessoaId: string;
   lancamentoId?: string | null;
   cobrancaId?: string | null;
+  osId?: string | null;
   para: string[];
   assunto: string;
   texto: string;
@@ -123,6 +124,7 @@ export class EmailService {
           pessoaId: d.pessoaId,
           lancamentoId: d.lancamentoId ?? null,
           cobrancaId: d.cobrancaId ?? null,
+          osId: d.osId ?? null,
           canal: 'EMAIL',
           direcao: 'SAIDA',
           status: d.para.length ? 'PENDENTE' : 'SEM_DESTINATARIO',

@@ -484,6 +484,8 @@ export const mensagens = pgTable(
       .references(() => pessoas.id),
     lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
     cobrancaId: uuid('cobranca_id').references(() => cobrancas.id),
+    /** OS de onde o e-mail saiu (aparece na própria OS). */
+    osId: uuid('os_id').references((): AnyPgColumn => ordensServico.id),
     canal: canalMensagemEnum('canal').notNull(),
     direcao: direcaoMensagemEnum('direcao').notNull(),
     status: statusMensagemEnum('status').notNull(),
@@ -522,6 +524,7 @@ export const mensagens = pgTable(
     index('mensagens_pessoa_idx').on(t.empresaId, t.pessoaId, t.criadoEm),
     index('mensagens_lancamento_idx').on(t.lancamentoId),
     index('mensagens_rastreio_idx').on(t.rastreio),
+    index('mensagens_os_idx').on(t.osId),
     index('mensagens_enviadas_idx').on(t.empresaId, t.direcao, t.criadoEm),
     index('mensagens_nao_lidas_idx').on(t.empresaId).where(sql`${t.direcao} = 'ENTRADA' and ${t.lidaEm} is null`),
   ],
