@@ -197,6 +197,13 @@
       "when": 1796997312220,
       "tag": "0027_empresa_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796998328434,
+      "tag": "0028_emails_enviados",
+      "breakpoints": true
     }
   ]
 }
