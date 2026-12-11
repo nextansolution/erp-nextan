@@ -37,6 +37,31 @@ export const pedirTokenHttps: PedirToken = (url, corpo, cert, key) =>
     req.end(corpo);
   });
 
+/** Nome (CN) de quem o certificado identifica, quando dá para ler. */
+function cnDoCertificado(pem: string) {
+  try {
+    const m = new X509Certificate(pem).subject.match(/(?:^|\n)CN=([^\n]+)/);
+    return m?.[1].trim() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Mostra só o começo e o fim do Client ID (ele não é segredo, mas não precisa aparecer inteiro). */
+const mascarar = (v: string) => (v.length > 12 ? `${v.slice(0, 8)}…${v.slice(-4)}` : v || '(vazio)');
+
+/** O que o banco disse ao recusar (nunca traz token, só a mensagem de erro). */
+function motivoBanco(corpo: string) {
+  try {
+    const j = JSON.parse(corpo);
+    const m = [j.error, j.error_description, j.message].filter((x) => typeof x === 'string' && x).join(': ');
+    return m ? `: "${m.slice(0, 200)}"` : '';
+  } catch {
+    const t = corpo.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return t ? `: "${t.slice(0, 200)}"` : '';
+  }
+}
+
 const data = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
 /** Confere o certificado e a chave sem sair do servidor. */
@@ -98,6 +123,17 @@ export async function testarConexao(
     return { ok: true, etapas };
   }
 
+  // O certificado da Cora costuma trazer o próprio Client ID no nome (CN=int-...): confere se bate com o digitado.
+  const cn = cnDoCertificado(cred.certificado);
+  if (provedor === 'CORA' && cn?.startsWith('int-') && cn !== cred.clientId.trim()) {
+    etapas.push({
+      nome: 'Client ID',
+      ok: false,
+      detalhe: `O certificado é do Client ID ${cn}, mas o campo Client ID está com ${mascarar(cred.clientId.trim())}. Cole no campo o Client ID ${cn}.`,
+    });
+    return { ok: false, etapas };
+  }
+
   const url = banco.token[ambiente];
   const corpo = new URLSearchParams({ grant_type: 'client_credentials', client_id: cred.clientId.trim() }).toString();
   try {
@@ -115,7 +151,7 @@ export async function testarConexao(
       detalhe: ok
         ? 'O banco aceitou as credenciais.'
         : r.status === 401 || r.status === 400 || r.status === 403
-          ? `O banco recusou as credenciais (código ${r.status}). Confira o Client ID e se o certificado é do mesmo ambiente.`
+          ? `O banco recusou as credenciais (código ${r.status}${motivoBanco(r.corpo)}). Confira se o Client ID (${mascarar(cred.clientId.trim())}) é o mesmo da tela da Cora onde o certificado foi gerado e se os dois são do ambiente de ${ambiente === 'producao' ? 'produção' : 'testes (stage)'}.`
           : `O banco respondeu com o código ${r.status}. Tente de novo em alguns minutos.`,
     });
   } catch (e: any) {

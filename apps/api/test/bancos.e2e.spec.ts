@@ -23,9 +23,9 @@ import { testarConexao } from '../src/bancos/conexao';
 import { rodarMigracoes } from '../src/db/migrate';
 
 /** Gera um certificado de teste (autoassinado) e a chave dele. */
-function gerarCertificado() {
+function gerarCertificado(cn = 'teste') {
   const dir = mkdtempSync(join(tmpdir(), 'cert-'));
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem'), '-days', '30', '-subj', '/CN=teste'], { stdio: 'ignore' });
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem'), '-days', '30', '-subj', `/CN=${cn}`], { stdio: 'ignore' });
   return { certificado: readFileSync(join(dir, 'c.pem'), 'utf8'), chavePrivada: readFileSync(join(dir, 'k.pem'), 'utf8') };
 }
 
@@ -35,6 +35,21 @@ describe('Bancos com integração', () => {
   const tokenOk = async () => ({ status: 200, corpo: JSON.stringify({ access_token: 'abc', expires_in: 86400 }) });
 
   describe('testarConexao', () => {
+    it('Cora: avisa quando o Client ID não é o do certificado, sem chamar o banco', async () => {
+      const doCert = gerarCertificado('int-certo123');
+      let chamou = false;
+      const r = await testarConexao('CORA', 'homologacao', { clientId: 'int-errado456', ...doCert }, async () => {
+        chamou = true;
+        return { status: 200, corpo: '{"access_token":"x"}' };
+      });
+      expect(chamou).toBe(false);
+      expect(r.ok).toBe(false);
+      expect(r.etapas.at(-1)!.nome).toBe('Client ID');
+      expect(r.etapas.at(-1)!.detalhe).toContain('int-certo123');
+      const ok = await testarConexao('CORA', 'homologacao', { clientId: ' int-certo123 ', ...doCert }, async () => ({ status: 200, corpo: '{"access_token":"x"}' }));
+      expect(ok.ok).toBe(true);
+    });
+
     it('aponta os campos que faltam', async () => {
       const r = await testarConexao('CORA', 'homologacao', { clientId: 'int-1' }, tokenOk);
       expect(r.ok).toBe(false);
@@ -68,6 +83,11 @@ describe('Bancos com integração', () => {
       });
       expect(recusado.ok).toBe(false);
       expect(recusado.etapas.at(-1)!.detalhe).toContain('recusou');
+      const comMotivo = await testarConexao('CORA', 'homologacao', { clientId: 'int-1', ...um }, async () => ({
+        status: 401,
+        corpo: JSON.stringify({ error: 'invalid_client', error_description: 'Invalid client' }),
+      }));
+      expect(comMotivo.etapas.at(-1)!.detalhe).toContain('invalid_client: Invalid client');
       const semRede = await testarConexao('CORA', 'homologacao', { clientId: 'int-1', ...um }, async () => {
         throw new Error('getaddrinfo ENOTFOUND');
       });
