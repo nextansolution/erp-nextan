@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { CLASSE_DESTAQUE } from '@/lib/destaque';
 import { api } from '@/lib/api';
 
 const PERFIS: Record<string, string> = {
@@ -21,6 +22,9 @@ export default function Usuarios() {
   const [lista, setLista] = useState<any[]>([]);
   const [novo, setNovo] = useState({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL', whatsapp: '' });
   const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+  /** Usuário recém-criado ou alterado: fica selecionado na lista. */
+  const [destaque, setDestaque] = useState<string | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
 
   const carregar = () => api('/usuarios').then(setLista);
@@ -33,7 +37,10 @@ export default function Usuarios() {
     setErro('');
     setCampos({});
     try {
-      await api('/usuarios', { metodo: 'POST', corpo: { ...novo, whatsapp: novo.whatsapp || null } });
+      setOk('');
+      const u = await api('/usuarios', { metodo: 'POST', corpo: { ...novo, whatsapp: novo.whatsapp || null } });
+      setDestaque(u?.id ?? null);
+      setOk(`Usuário ${novo.nome} criado.`);
       setNovo({ nome: '', email: '', senha: '', perfil: 'OPERACIONAL', whatsapp: '' });
       carregar();
     } catch (e: any) {
@@ -45,7 +52,10 @@ export default function Usuarios() {
   async function alterar(id: string, corpo: object) {
     setErro('');
     try {
+      setOk('');
       await api(`/usuarios/${id}`, { metodo: 'PATCH', corpo });
+      setDestaque(id);
+      setOk('Usuário salvo.');
       carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -56,6 +66,7 @@ export default function Usuarios() {
     <>
       <Cabecalho titulo="Usuários" />
       <Aviso>{erro}</Aviso>
+      <Aviso tipo="ok">{ok}</Aviso>
       <div className="my-4 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="tabela-cartoes w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
@@ -70,7 +81,7 @@ export default function Usuarios() {
           </thead>
           <tbody>
             {lista.map((u) => (
-              <tr key={u.id} className="border-t">
+              <tr key={u.id} className={`border-t ${u.id === destaque ? CLASSE_DESTAQUE : ''}`}>
                 <td className="p-3">
                   {u.nome} {!u.ativo && <Selo texto="Inativo" />}
                 </td>
