@@ -256,32 +256,6 @@ export class OsService {
   }
 
   /**
-   * Desfaz o faturamento: cancela as contas a receber (e os boletos/Pix ainda vivos no banco)
-   * e a OS volta para concluída. Se o cliente já pagou alguma parcela, o recebimento
-   * precisa ser estornado no Financeiro antes.
-   */
-  estornar(u: UsuarioLogado, id: string) {
-    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
-      const [o] = await tx.select().from(ordensServico).where(eq(ordensServico.id, id)).for('update');
-      if (!o || o.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
-      if (o.status !== 'FATURADA') throw new BadRequestException('Só dá para estornar OS faturada');
-      const contas = await tx.select().from(lancamentos).where(and(eq(lancamentos.origem, 'OS'), eq(lancamentos.origemId, id)));
-      const pagas = contas.filter((l) => l.status === 'PAGO');
-      if (pagas.length) throw new BadRequestException(`O cliente já pagou ${pagas.length} parcela(s) desta OS: estorne o recebimento em Contas a receber antes`);
-      for (const l of contas.filter((x) => x.status === 'ABERTO')) {
-        const [depois] = await tx.update(lancamentos).set({ status: 'CANCELADO', atualizadoEm: new Date() }).where(eq(lancamentos.id, l.id)).returning();
-        await this.auditoria.registrar(tx, u, 'CANCELAR', 'lancamento', l.id, l, depois);
-        const vivas = await tx.select().from(cobrancas).where(and(eq(cobrancas.lancamentoId, l.id), inArray(cobrancas.status, ['PENDENTE', 'EMITIDA'])));
-        for (const c of vivas) await this.cobranca.cancelarCobranca(tx, u, c);
-      }
-      await this.cobranca.atualizarSituacaoCliente(tx, u, o.clienteId, hoje());
-      await tx.update(ordensServico).set({ status: 'CONCLUIDA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
-      await this.auditoria.registrar(tx, u, 'ESTORNAR', 'os', id, { status: 'FATURADA' }, { status: 'CONCLUIDA', contasCanceladas: contas.length });
-      return this.carregar(tx, id);
-    });
-  }
-
-  /**
    * Agrupamento em dois passos: a prévia monta a OS nova (sem gravar nada) para o usuário
    * revisar na tela; só quando ele salva (criar com agruparIds) as originais viram "agrupada".
    */

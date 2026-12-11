@@ -10,6 +10,7 @@ import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
 import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { FotosOs } from '@/components/FotosOs';
 import { EmailsDaOs } from '@/components/EmailsDaOs';
+import { Estornar, textoEstorno } from '@/components/Estornar';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
@@ -101,6 +102,7 @@ export default function FormOs() {
   /** Nova OS vinda do Agrupar: as OS que ela junta (só viram "Agrupada" quando esta for salva). */
   const [agrupa, setAgrupa] = useState<{ ids: string[]; numeros: number[]; fotos: number; cliente: string } | null>(null);
   const [confirmarDesagrupar, setConfirmarDesagrupar] = useState(false);
+  const [estornando, setEstornando] = useState(false);
 
   const aplicar = (o: any) => {
     setOs(o);
@@ -376,6 +378,17 @@ export default function FormOs() {
         )}
       </Cabecalho>
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+      {estornando && (
+        <Estornar
+          caminho={`/ordens-servico/${id}`}
+          aoFechar={() => setEstornando(false)}
+          aoEstornar={async (r) => {
+            setEstornando(false);
+            aplicar(await api(`/ordens-servico/${id}`));
+            setAviso({ tipo: 'ok', texto: textoEstorno(r) });
+          }}
+        />
+      )}
       {agrupa && (
         <section className="rounded-xl border border-marca/30 bg-marca-clara p-4 text-sm text-slate-700">
           <p className="font-semibold text-marca">Agrupando as OS {agrupa.numeros.join(', ')}</p>
@@ -451,6 +464,11 @@ export default function FormOs() {
                   Voltar
                 </Botao>
               </>
+            )}
+            {financeiro && os.status === 'FATURADA' && os.faturamento?.some((l: any) => l.status !== 'CANCELADO') && (
+              <Botao type="button" variante="perigo" disabled={ocupado} onClick={() => setEstornando(true)} title="Desfaz o financeiro, os boletos e a NFS-e; a OS volta para concluída">
+                Estornar
+              </Botao>
             )}
             {financeiro && os.status === 'CONCLUIDA' && !fat && (
               <Botao
