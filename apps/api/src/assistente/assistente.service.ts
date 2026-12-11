@@ -20,6 +20,13 @@ import { ajustarPedido, IaResolvida, ProvedorIa } from '../ia/provedor';
 import { Medidor, UsoIaService } from '../uso-ia/uso-ia.service';
 import { definicoes, entradas, NomeFerramenta, PROPOSTAS } from './ferramentas';
 
+/**
+ * A IA gratuita roda na CPU do servidor: cada ferramenta descrita no pedido é texto que ela precisa
+ * ler antes de responder (as 13 juntas passam de 3 mil tokens e levavam minutos). No WhatsApp ela
+ * recebe só as do dia a dia: lançar despesa e mandar boleto.
+ */
+const FERRAMENTAS_WHATSAPP_LOCAL = definicoes.filter((d) => ['buscar_pessoas', 'listar_lancamentos', 'propor_despesa', 'propor_envio_boleto'].includes(d.name));
+
 export { CLIENTE_ANTHROPIC, CLIENTE_IA_LOCAL, type ClienteAnthropic } from '../ia/provedor';
 
 export const conversaSchema = z.object({
@@ -124,10 +131,10 @@ export class AssistenteService {
           ajustarPedido(
             {
               model: ia.modelo,
-              max_tokens: ia.local ? 4000 : 16000,
+              max_tokens: ia.local ? 1500 : 16000,
               output_config: { effort: 'medium' as const },
               system: this.instrucoes(u, empresa?.nome ?? 'a empresa', canal),
-              tools: definicoes,
+              tools: ia.local && canal === 'whatsapp' ? FERRAMENTAS_WHATSAPP_LOCAL : definicoes,
               messages: mensagens,
             },
             ia.local,
