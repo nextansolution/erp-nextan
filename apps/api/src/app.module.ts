@@ -7,6 +7,7 @@ import { ContasBancariasController } from './bancos/contas.controller';
 import { ContratosController } from './contratos/contratos.controller';
 import { ContratosService } from './contratos/contratos.service';
 import { CobrancaService } from './financeiro/cobranca.service';
+import { EstornoService } from './financeiro/estorno';
 import { LancamentosController } from './financeiro/lancamentos.controller';
 import { RotinaDiaria, RotinasController } from './financeiro/rotinas';
 import { AuditoriaController } from './auditoria/auditoria.controller';
@@ -90,6 +91,7 @@ import { ModulosService } from './modulos/modulos.service';
     { provide: APP_GUARD, useClass: AuthGuard },
     // Depois do AuthGuard: bloqueia rotas de módulo que a empresa não tem ligado.
     { provide: APP_GUARD, useClass: ModuloGuard },
+    EstornoService,
     ModulosService,
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, OsEmailService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },

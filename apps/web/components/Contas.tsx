@@ -9,6 +9,7 @@ import { copiarTexto, NAO_COPIOU } from '@/lib/copiar';
 import { api, ErroApi, formatarMoeda, lerSessao } from '@/lib/api';
 import { mensagemNota, resultadoEmail } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
+import { Estornar, textoEstorno } from '@/components/Estornar';
 
 const dataBr = (d?: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '');
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -60,6 +61,8 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [pagando, setPagando] = useState<any>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
+  /** Conta a receber sendo estornada (se veio de OS/pedido, estorna o documento inteiro). */
+  const [estornando, setEstornando] = useState<string | null>(null);
   const [notaDe, setNotaDe] = useState<any>(null);
   /** Conta escolhida para enviar boleto e nota ao cliente. */
   const [enviarDe, setEnviarDe] = useState<any>(null);
@@ -215,6 +218,17 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
 
   return (
     <>
+      {estornando && (
+        <Estornar
+          caminho={`/lancamentos/${estornando}`}
+          aoFechar={() => setEstornando(null)}
+          aoEstornar={(r) => {
+            setEstornando(null);
+            setAviso({ tipo: 'ok', texto: textoEstorno(r) });
+            carregar();
+          }}
+        />
+      )}
       {notaEmitida && (
         <NotaEmitida
           nota={notaEmitida}
@@ -473,7 +487,17 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                         </Botao>
                       </div>
                     )}
-                    {receber && l.nota && l.status !== 'ABERTO' && (
+                    {receber && l.status === 'PAGO' && (l.nota || pode) && (
+                      <div className="flex flex-wrap justify-end gap-3 text-sm">
+                        {l.nota && <BotaoNota nota={l.nota} abrir={abrirNota} />}
+                        {pode && (
+                          <button className="text-red-700 underline" onClick={() => setEstornando(l.id)}>
+                            Estornar
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {receber && l.nota && l.status === 'CANCELADO' && (
                       <div className="flex justify-end text-sm">
                         <BotaoNota nota={l.nota} abrir={abrirNota} />
                       </div>
@@ -506,9 +530,15 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                         <button className="text-marca underline" onClick={() => setForm({ ...VAZIO, ...l, valor: l.valor.replace('.', ',') })}>
                           Editar
                         </button>
-                        <button className="text-red-700 underline" onClick={() => setCancelando(l.id)}>
-                          Cancelar
-                        </button>
+                        {receber && (l.origem === 'OS' || l.origem === 'PEDIDO' || l.nota) ? (
+                          <button className="text-red-700 underline" onClick={() => setEstornando(l.id)}>
+                            Estornar
+                          </button>
+                        ) : (
+                          <button className="text-red-700 underline" onClick={() => setCancelando(l.id)}>
+                            Cancelar
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>

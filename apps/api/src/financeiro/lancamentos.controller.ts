@@ -12,6 +12,7 @@ import { listaDeEmails } from '../email/email.service';
 import { BoletoWhatsappService } from '../whatsapp/boleto-whatsapp';
 import { BoletoEmailService } from './boleto-email';
 import { CobrancaService } from './cobranca.service';
+import { DadosEstorno, EstornoService, estornoSchema } from './estorno';
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD');
 const valor = z
@@ -103,6 +104,7 @@ export class LancamentosController {
     private readonly auditoria: AuditoriaService,
     private readonly boletoEmail: BoletoEmailService,
     private readonly boletoWhatsapp: BoletoWhatsappService,
+    private readonly estorno: EstornoService,
   ) {}
 
   @Get()
@@ -358,5 +360,19 @@ export class LancamentosController {
       if (antes.contratoId) await this.cobranca.reativarSeEmDia(tx, u, antes.contratoId, hoje());
       return depois;
     });
+  }
+
+  /** O que o estorno desta conta vai desfazer. Conta de OS ou pedido estorna o documento inteiro. */
+  @Get(':id/estorno')
+  async previaEstorno(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.estorno.previa(u, await this.estorno.alvoDoLancamento(u, id));
+  }
+
+  /** Estorna a conta a receber (recebida ou não), o boleto e a NFS-e; se veio de OS ou pedido, o documento inteiro. */
+  @Post(':id/estornar')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  async estornar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(estornoSchema)) d: DadosEstorno) {
+    return this.estorno.estornar(u, await this.estorno.alvoDoLancamento(u, id), d);
   }
 }
