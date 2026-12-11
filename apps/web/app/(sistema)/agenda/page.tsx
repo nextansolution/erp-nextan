@@ -8,6 +8,7 @@ import { EscolherCliente } from '@/components/EscolherCliente';
 import { Microfone } from '@/components/Microfone';
 import { Aviso, Botao, Caixa, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api, ErroApi, lerSessao } from '@/lib/api';
+import { useModulos } from '@/lib/modulos';
 
 interface Compromisso {
   id: string;
@@ -80,6 +81,8 @@ const textoAviso = (min: number | null) => AVISOS.find((a) => a.v === (min === n
 export default function Agenda() {
   const sessao = lerSessao();
   const podeEscrever = sessao?.usuario.perfil !== 'LEITURA';
+  const { ligado } = useModulos();
+  const comWhatsapp = ligado('whatsapp');
   const [inicio, setInicio] = useState(hojeSp());
   const [soMeus, setSoMeus] = useState(false);
   const [lista, setLista] = useState<Compromisso[] | null>(null);
@@ -244,7 +247,7 @@ export default function Agenda() {
         )}
       </Cabecalho>
 
-      {podeEscrever && iaAtiva && (
+      {podeEscrever && iaAtiva && ligado('ia') && (
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <form onSubmit={pedirAoAssistente} className="flex gap-2">
             <input
@@ -364,7 +367,7 @@ export default function Agenda() {
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                               {c.status === 'CONCLUIDO' && <Selo texto="Concluído" cor="verde" />}
-                              {c.avisoErro ? (
+                              {!comWhatsapp ? null : c.avisoErro ? (
                                 <span className="inline-flex items-center gap-1 text-red-700">
                                   <CircleAlert className="h-3 w-3" aria-hidden /> {c.avisoErro}
                                 </span>
@@ -420,6 +423,7 @@ export default function Agenda() {
                   </option>
                 ))}
               </Selecao>
+              {comWhatsapp && (
               <Selecao rotulo="Aviso no WhatsApp" value={editando.aviso} onChange={(e) => set('aviso', e.target.value)}>
                 {AVISOS.map((a) => (
                   <option key={a.v} value={a.v}>
@@ -427,7 +431,8 @@ export default function Agenda() {
                   </option>
                 ))}
               </Selecao>
-              {editando.aviso !== '' && respEscolhido && !respEscolhido.temWhatsapp && (
+              )}
+              {comWhatsapp && editando.aviso !== '' && respEscolhido && !respEscolhido.temWhatsapp && (
                 <p className="text-xs text-amber-700">{respEscolhido.nome} não tem WhatsApp no cadastro de usuários: o aviso não vai chegar.</p>
               )}
               <EscolherCliente valor={editando.pessoaId} aoEscolher={(p) => set('pessoaId', p?.id ?? '')} rotulo="Cliente (opcional)" />

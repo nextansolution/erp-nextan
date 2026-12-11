@@ -1,12 +1,14 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
+import { Modulo } from '../modulos/modulo.guard';
 import { CompromissoEntrada, compromissoSchema, FiltroAgenda, filtroAgendaSchema, Remarcar, remarcarSchema } from './agenda.schemas';
 import { AgendaService } from './agenda.service';
 
 const ESCRITA = ['FINANCEIRO', 'OPERACIONAL'] as const;
 
 /** Agenda da empresa: reuniões, visitas e compromissos, com aviso no WhatsApp do responsável. */
+@Modulo('agenda')
 @Controller('agenda')
 export class AgendaController {
   constructor(private readonly agenda: AgendaService) {}

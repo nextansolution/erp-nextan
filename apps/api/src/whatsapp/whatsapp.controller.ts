@@ -14,6 +14,8 @@ import { TransporteWhatsapp } from './cloud-api';
 import { acesso, ContaWhatsapp, credenciais } from './conta';
 import { Transcritor } from './transcricao';
 import { WhatsappService } from './whatsapp.service';
+import { Modulo } from '../modulos/modulo.guard';
+import { ModulosService } from '../modulos/modulos.service';
 
 const id = z.string().trim().regex(/^\d{5,40}$/, 'Use só os números do identificador');
 const nomeModelo = z
@@ -62,6 +64,7 @@ function publica(c: ContaWhatsapp | undefined) {
 }
 
 /** Configuração do número de WhatsApp da empresa e simulador de conversa. */
+@Modulo('whatsapp')
 @Controller('whatsapp')
 export class WhatsappController {
   constructor(
@@ -152,7 +155,10 @@ export class WhatsappController {
 /** Avisos da Meta (mensagens recebidas). Público: a segurança é o token na URL + a assinatura do app. */
 @Controller('webhooks/whatsapp')
 export class WhatsappWebhookController {
-  constructor(private readonly service: WhatsappService) {}
+  constructor(
+    private readonly service: WhatsappService,
+    private readonly modulos: ModulosService,
+  ) {}
 
   @Publico()
   @Get(':empresaId/:token')
@@ -169,7 +175,9 @@ export class WhatsappWebhookController {
   @Publico()
   @Post(':empresaId/:token')
   @HttpCode(200)
-  receber(@Param('empresaId', ParseUUIDPipe) empresaId: string, @Param('token') token: string, @Body() corpo: unknown, @Req() req: { rawBody?: Buffer }, @Headers('x-hub-signature-256') assinatura?: string) {
+  async receber(@Param('empresaId', ParseUUIDPipe) empresaId: string, @Param('token') token: string, @Body() corpo: unknown, @Req() req: { rawBody?: Buffer }, @Headers('x-hub-signature-256') assinatura?: string) {
+    // Módulo WhatsApp desligado: responde 200 para a Meta não insistir, mas não atende a mensagem.
+    if ((await this.modulos.desligados(empresaId)).includes('whatsapp')) return { ok: true };
     return this.service.receber(empresaId, token, corpo, req.rawBody, assinatura);
   }
 }

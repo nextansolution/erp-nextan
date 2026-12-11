@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import type { UsuarioLogado } from '../common/auth';
 import { numeroInternacional } from '../common/celular';
 import { DbService } from '../db/db.service';
+import { ModulosService } from '../modulos/modulos.service';
 import { compromissos, pessoas, usuarios, whatsappMensagens } from '../db/schema';
 import { Envio, TransporteWhatsapp } from '../whatsapp/cloud-api';
 import { acesso, contaAtiva } from '../whatsapp/conta';
@@ -34,6 +35,7 @@ export class AvisoAgendaService {
     private readonly dbs: DbService,
     private readonly transporte: TransporteWhatsapp,
     private readonly agenda: AgendaService,
+    private readonly modulos: ModulosService,
   ) {}
 
   @Interval(60_000)
@@ -65,6 +67,9 @@ export class AvisoAgendaService {
 
   /** Manda os avisos que já deram a hora. Devolve quantos saíram. */
   async enviarPendentes(empresaId: string, agora = new Date()): Promise<number> {
+    // Sem o módulo Agenda ou o WhatsApp ligados, os avisos ficam esperando (saem se o módulo voltar, até 1 h de atraso).
+    const desligados = await this.modulos.desligados(empresaId);
+    if (desligados.includes('agenda') || desligados.includes('whatsapp')) return 0;
     // Separa e marca como enviados na mesma transação: um aviso nunca sai duas vezes.
     const lote = await this.dbs.comEmpresa(empresaId, async (tx) => {
       const devidos = await tx
@@ -139,6 +144,7 @@ export class AvisoAgendaService {
   /** A pessoa tocou num botão do aviso. Devolve o texto de resposta. */
   async responder(u: UsuarioLogado, acao: string, id: string): Promise<string> {
     if (!/^[0-9a-f-]{36}$/.test(id)) return 'Não achei esse compromisso.';
+    if ((await this.modulos.desligados(u.empresaId)).includes('agenda')) return 'A agenda não está ligada para a sua empresa.';
     const c = await this.agenda.obter(u, id).catch(() => null);
     if (!c) return 'Não achei esse compromisso.';
     if (c.responsavelId !== u.id && u.perfil !== 'ADMIN') return 'Esse compromisso é de outra pessoa.';

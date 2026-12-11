@@ -8,6 +8,7 @@ import { textoAviso } from '../agenda/agenda.service';
 import { AvisoAgendaService } from '../agenda/aviso-agenda';
 import { AssistenteService, RespostaAssistente } from '../assistente/assistente.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { ModulosService } from '../modulos/modulos.service';
 import type { UsuarioLogado } from '../common/auth';
 import { chaveCelular, numeroInternacional } from '../common/celular';
 import { config } from '../config';
@@ -60,6 +61,7 @@ export class WhatsappService {
     private readonly auditoria: AuditoriaService,
     private readonly moduleRef: ModuleRef,
     private readonly avisoAgenda: AvisoAgendaService,
+    private readonly modulos: ModulosService,
   ) {}
 
   // ---------------------------------------------------------------- webhook
@@ -401,6 +403,7 @@ export class WhatsappService {
     if (ag) {
       if (r.metodo !== 'POST') throw new BadRequestException('Ação desconhecida');
       if (!PERFIS_AGENDA.has(u.perfil)) throw new ForbiddenException('Seu perfil não tem acesso a esta função');
+      if ((await this.modulos.desligados(u.empresaId)).includes('agenda')) throw new ForbiddenException('O módulo Agenda não está ligado para a sua empresa');
       const agenda = this.moduleRef.get(AgendaController, { strict: false });
       const [, cid, acaoAgenda] = ag;
       if (!cid) return agenda.criar(u, ler(compromissoSchema, { ...r.corpo, origem: 'WHATSAPP' }));

@@ -118,6 +118,9 @@ export const entradas = {
 } as const;
 
 export type NomeFerramenta = keyof typeof entradas;
+/** Ferramentas do módulo Agenda (somem quando a empresa não tem a agenda ligada). */
+export const FERRAMENTAS_AGENDA: NomeFerramenta[] = ['listar_compromissos', 'propor_compromisso', 'propor_remarcar_compromisso', 'propor_desmarcar_compromisso'];
+
 export const PROPOSTAS: NomeFerramenta[] = [
   'propor_baixa',
   'propor_conta_pagar',

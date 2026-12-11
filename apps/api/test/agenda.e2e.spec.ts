@@ -19,6 +19,7 @@ import { hoje, instante, noFuso, somarDias } from '../src/common/datas';
 import { rodarMigracoes } from '../src/db/migrate';
 import { TransporteWhatsapp, TransporteWhatsappSimulado } from '../src/whatsapp/cloud-api';
 import { WhatsappService } from '../src/whatsapp/whatsapp.service';
+import { ModulosService } from '../src/modulos/modulos.service';
 
 type Bloco = { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown };
 type Passo = Bloco[] | ((pedido: any) => Bloco[]);
@@ -252,5 +253,23 @@ describe('ERP NEXTAN, agenda', () => {
     expect((await como(A).post(`/agenda/${c.id}/cancelar`)).body.status).toBe('CANCELADO');
     const aud = (await como(A).get('/auditoria?entidade=compromisso')).body;
     expect(JSON.stringify(aud)).toContain('CANCELAR');
+  });
+  it('com o módulo Agenda desligado: rotas dão 403, o assistente não oferece a agenda e os avisos esperam', async () => {
+    const c = (await como(A).post('/agenda', { titulo: 'Antes de desligar', data: amanha, horaInicio: '20:00' })).body;
+    const owner = new Pool({ connectionString: OWNER_URL });
+    await owner.query(`update empresas set modulos_desligados = '["agenda"]' where id = $1`, [empresaA]);
+    await owner.end();
+    (app.get(ModulosService) as any).cache.clear();
+    expect((await como(A).get('/agenda')).status).toBe(403);
+    claude.roteiro = [
+      (pedido) => {
+        expect(pedido.tools.map((t: any) => t.name)).not.toContain('propor_compromisso');
+        expect(pedido.system).toContain('não marque compromissos');
+        return [{ type: 'text', text: 'A agenda não está ligada.' }];
+      },
+    ];
+    expect((await como(A).post('/assistente/conversar', { mensagens: [{ papel: 'usuario', texto: 'marca reunião amanhã 10h' }] })).status).toBe(200);
+    expect(await avisos.enviarPendentes(empresaA, new Date(instante(amanha, '19:30')))).toBe(0);
+    expect(await avisos.responder({ id: adminId, empresaId: empresaA, nome: 'Cleverson', perfil: 'ADMIN' }, 'ok', c.id)).toContain('não está ligada');
   });
 });
