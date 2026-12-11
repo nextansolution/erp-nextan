@@ -48,7 +48,6 @@ export default function FormPedido() {
   const [pedido, setPedido] = useState<any>(null);
   const [clientes, setClientes] = useState<any[]>([]);
   const [vendedores, setVendedores] = useState<any[]>([]);
-  const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
   const [camposObs, setCamposObs] = useState<CampoObservacao[]>([]);
   const [ordemCampos, setOrdemCampos] = useState<string[]>([]);
@@ -94,7 +93,6 @@ export default function FormPedido() {
 
   useEffect(() => {
     api('/pedidos/vendedores').then(setVendedores);
-    api('/itens?porPagina=100').then((r) => setCatalogo(r.dados));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
     api('/meios-pagamento').then(setMeios);
     api('/empresa').then((e) => {
@@ -371,7 +369,7 @@ export default function FormPedido() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
         <h2 className="mb-3 font-medium">Produtos e serviços</h2>
-        <EditorItens itens={itens} catalogo={catalogo} onChange={setItens} travado={travado} />
+        <EditorItens itens={itens} onChange={setItens} travado={travado} />
         {campos.itens && <p className="mt-2 text-sm text-red-600">{campos.itens}</p>}
         <div className="mt-4 grid grid-cols-2 items-end gap-3 text-sm md:flex md:flex-wrap md:justify-end md:gap-6">
           <span className="col-span-2 md:col-span-1 md:self-center">Subtotal: {formatarMoeda(subtotal)}</span>
