@@ -1,6 +1,7 @@
 'use client';
 
 import { BarraSalvar } from '@/components/BarraSalvar';
+import { urlSalvo } from '@/lib/destaque';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { EscolherCliente } from '@/components/EscolherCliente';
@@ -88,11 +89,8 @@ export default function FormContrato() {
     else corpo.status = f.status;
     try {
       const c = await api(novo ? '/contratos' : `/contratos/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
-      if (novo) router.replace(`/contratos/${c.id}`);
-      else {
-        setInfo(c);
-        setOk('Contrato salvo.');
-      }
+      // Volta para a lista com o contrato selecionado; a lista mostra o aviso "salvo".
+      router.push(urlSalvo('/contratos', c.id));
     } catch (e: any) {
       setErro(e.message);
       setCampos(e.campos ?? {});

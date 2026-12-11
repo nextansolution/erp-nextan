@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { BarraSalvar } from '@/components/BarraSalvar';
+import { urlSalvo } from '@/lib/destaque';
 import { CampoNcm } from '@/components/CampoNcm';
 import { Aviso, Botao, Cabecalho, Caixa, Campo, Selecao, Selo } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -119,8 +120,8 @@ export default function FormItem() {
     };
     try {
       const i = await api(novo ? '/itens' : `/itens/${id}`, { metodo: novo ? 'POST' : 'PATCH', corpo });
-      if (novo) router.replace(`/itens/${i.id}`);
-      else setOk('Item salvo.');
+      // Volta para a lista com o item selecionado; a lista mostra o aviso "salvo".
+      router.push(urlSalvo('/itens', i.id));
     } catch (e: any) {
       setErro(e.message);
       setCampos(e.campos ?? {});
