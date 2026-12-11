@@ -29,6 +29,10 @@ export interface MensagemParaEnviar {
   referencias?: string[];
   /** Arquivos anexados (ex.: XML da NFS-e). */
   anexos?: Anexo[];
+  /** Para onde vai a resposta do cliente (ex.: caixa do usuário + caixa geral, que o ERP lê). */
+  responderPara?: string[];
+  /** Pede ao programa do cliente a confirmação de leitura, mandada para este endereço. */
+  confirmacaoLeituraPara?: string | null;
 }
 
 export interface Anexo {
@@ -73,6 +77,8 @@ export async function montarBruto(m: MensagemParaEnviar): Promise<Buffer> {
     messageId: m.idMensagem,
     inReplyTo: m.emRespostaA ?? undefined,
     references: m.referencias?.length ? m.referencias : undefined,
+    replyTo: m.responderPara?.length ? m.responderPara : undefined,
+    headers: m.confirmacaoLeituraPara ? { 'Disposition-Notification-To': m.confirmacaoLeituraPara } : undefined,
     attachments: m.anexos?.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo, ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}) })),
     date: new Date(),
   })

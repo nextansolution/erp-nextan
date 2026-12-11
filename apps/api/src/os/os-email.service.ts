@@ -62,6 +62,7 @@ export class OsEmailService {
       assunto: d.assunto,
       texto,
       html,
+      manual: true,
       anexos: [
         { nome: nomePdfOs(os.numero), conteudo: pdf, tipo: 'application/pdf' },
         ...(logo ? [anexoLogo(logo)] : []),
