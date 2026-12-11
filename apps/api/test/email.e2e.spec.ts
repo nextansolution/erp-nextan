@@ -8,6 +8,7 @@ process.env.DATABASE_URL = APP_URL;
 process.env.PERMITIR_CADASTRO = 'true';
 process.env.ROTINAS_DESLIGADAS = 'true';
 process.env.EMAIL_SIMULADO = 'true';
+process.env.URL_PUBLICA = 'http://erp.teste';
 
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
@@ -52,6 +53,8 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     get: (url: string) => http.get(`/api${url}`).set('Authorization', `Bearer ${token}`),
     post: (url: string, corpo: object = {}) => http.post(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
     put: (url: string, corpo: object) => http.put(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
+    delete: (url: string) => http.delete(`/api${url}`).set('Authorization', `Bearer ${token}`),
+    patch: (url: string, corpo: object) => http.patch(`/api${url}`).set('Authorization', `Bearer ${token}`).send(corpo),
   });
   const novoLancamento = async (pessoaId: string, descricao: string) =>
     (await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId, descricao, valor: '250,00', vencimento: '2026-12-20' })).body;
@@ -246,5 +249,220 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect((await como(B).post(`/mensagens/${m.id}/responder`, { texto: 'invasão' })).status).toBe(404);
     expect((await como(B).post(`/lancamentos/${lanc1.id}/enviar-email`)).status).toBe(404);
     expect((await como(B).post('/email/sincronizar')).body).toEqual({ lidas: 0, registradas: 0 });
+  });
+
+  it('OS por e-mail: mensagem revisada + resumo em HTML + PDF anexo, com Pix à vista', async () => {
+    const contas = (await como(A).get('/contas-bancarias')).body;
+    await como(A).patch(`/contas-bancarias/${contas[0].id}`, { chavePix: '11.222.333/0001-81', pixNome: 'NEXTAN', pixCidade: 'Campinas' });
+    const meio = (await como(A).post('/meios-pagamento', { nome: 'Pix na hora', forma: 'PIX', dias: [0] })).body;
+    const os = (
+      await como(A).post('/ordens-servico', {
+        clienteId: clienteComEmail,
+        solicitacao: 'Tela azul <b>',
+        meioPagamentoId: meio.id,
+        itens: [{ descricao: 'Mão de obra', valorUnitario: '180,00' }],
+      })
+    ).body;
+    expect(os.numero).toBeGreaterThan(0);
+
+    const rascunho = (await como(A).get(`/ordens-servico/${os.id}/email`)).body;
+    expect(rascunho).toMatchObject({ para: 'maria@cliente.com; contas@cliente.com', anexo: `OS-${os.numero}.pdf` });
+    expect(rascunho.assunto).toContain(`nº ${os.numero}`);
+    expect(rascunho.mensagem).toContain('Olá, Maria Cliente.');
+
+    const pdf = await como(A).get(`/ordens-servico/${os.id}/pdf`).buffer(true).parse((res, cb) => {
+      const partes: Buffer[] = [];
+      res.on('data', (b: Buffer) => partes.push(b));
+      res.on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    expect((await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'não é e-mail', assunto: 'OS', mensagem: 'Oi' })).status).toBe(400);
+    const antes = caixa.enviados.length;
+    const r = await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: rascunho.assunto, mensagem: 'Oi, Maria.\n\nSegue a OS.' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: 'ENVIADA', pessoaId: clienteComEmail, para: 'maria@cliente.com' });
+    expect(caixa.enviados).toHaveLength(antes + 1);
+    const { mensagem } = caixa.enviados[caixa.enviados.length - 1];
+    // Sem logo enviada: só o PDF, e o e-mail não tem a faixa da logo.
+    expect(mensagem.anexos).toHaveLength(1);
+    expect(mensagem.html).not.toContain('cid:');
+    expect(mensagem.anexos![0]).toMatchObject({ nome: `OS-${os.numero}.pdf`, tipo: 'application/pdf' });
+    expect(mensagem.html).toContain(`Ordem de serviço nº ${os.numero}`);
+    expect(mensagem.html).toContain('Tela azul &lt;b&gt;');
+    expect(mensagem.html).toContain('R$ 180,00');
+    expect(mensagem.html).toContain('000201');
+    expect(mensagem.texto).toContain('Oi, Maria.');
+    expect(mensagem.texto).toContain(`OS-${os.numero}.pdf`);
+
+    // O e-mail fica ligado à OS e aparece no log dela.
+    const daOs = (await como(A).get(`/mensagens/enviadas?osId=${os.id}`)).body;
+    expect(daOs.total).toBe(1);
+    expect(daOs.itens[0]).toMatchObject({ assunto: rascunho.assunto, status: 'ENVIADA' });
+    expect((await como(B).get(`/mensagens/enviadas?osId=${os.id}`)).body.total).toBe(0);
+    // Outra empresa não vê nem envia a OS desta.
+    expect((await como(B).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(404);
+    expect((await como(B).post(`/ordens-servico/${os.id}/email`, { para: 'x@y.com', assunto: 'OS', mensagem: 'Oi' })).status).toBe(404);
+  });
+
+  it('logo da empresa: enviada em Dados da empresa, vai embutida no e-mail da OS e no do boleto', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    expect((await como(A).get('/empresa')).body.logoVersao).toBeNull();
+    expect((await como(A).get('/empresa/logo')).status).toBe(404);
+    expect((await como(A).put('/empresa/logo', { conteudoBase64: Buffer.from('não é imagem').toString('base64') })).status).toBe(400);
+    const r = await como(A).put('/empresa/logo', { conteudoBase64: `data:image/png;base64,${png.toString('base64')}` });
+    expect(r.status).toBe(200);
+    expect((await como(A).get('/empresa')).body.logoVersao).toBe(r.body.logoVersao);
+    const img = await como(A).get('/empresa/logo');
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    // A outra empresa não vê a logo desta.
+    expect((await como(B).get('/empresa/logo')).status).toBe(404);
+    expect((await como(B).get('/empresa')).body.logoVersao).toBeNull();
+
+    const os = (await como(A).post('/ordens-servico', { clienteId: clienteComEmail, solicitacao: 'Teste da logo' })).body;
+    expect((await como(A).get(`/ordens-servico/${os.id}/pdf`)).status).toBe(200);
+    await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: 'OS', mensagem: 'Oi' });
+    const m = caixa.enviados[caixa.enviados.length - 1];
+    expect(m.mensagem.anexos).toHaveLength(2);
+    expect(m.mensagem.anexos![1]).toMatchObject({ tipo: 'image/png', cid: 'logo-empresa@erp' });
+    expect(m.mensagem.html).toContain('cid:logo-empresa@erp');
+    expect(m.bruto.toString()).toMatch(/Content-Disposition: inline/);
+
+    const l = await novoLancamento(clienteComEmail, 'Boleto com logo');
+    await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    const b = caixa.enviados[caixa.enviados.length - 1];
+    expect(b.mensagem.assunto).toContain('boleto');
+    expect(b.mensagem.html).toContain('cid:logo-empresa@erp');
+    expect(b.mensagem.anexos?.some((a) => a.cid === 'logo-empresa@erp')).toBe(true);
+
+    expect((await como(A).delete('/empresa/logo')).status).toBe(200);
+    expect((await como(A).get('/empresa')).body.logoVersao).toBeNull();
+  });
+
+  it('log de e-mails enviados: abertura pela imagem, devolução e confirmação de leitura', async () => {
+    const r = await como(A).post('/mensagens', { pessoaId: clienteComEmail, para: 'maria@cliente.com', assunto: 'Log 1', texto: 'Primeira <linha>' });
+    expect(r.status).toBe(201);
+    const enviado = caixa.enviados[caixa.enviados.length - 1].mensagem;
+    const codigo = enviado.html!.match(/http:\/\/erp\.teste\/api\/email\/aberto\/([0-9a-f]{80})/)![1];
+    expect(enviado.html).toContain('Primeira &lt;linha&gt;');
+    expect(enviado.confirmacaoLeituraPara).toBe('financeiro@nextan.com.br');
+    expect(caixa.enviados[caixa.enviados.length - 1].bruto.toString()).toMatch(/Disposition-Notification-To: financeiro@nextan.com.br/);
+
+    // A imagem é pública (sem login) e sempre responde um GIF, mesmo com código inválido.
+    const img = await http.get(`/api/email/aberto/${codigo}`);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toMatch(/image\/gif/);
+    await http.get(`/api/email/aberto/${codigo}`);
+    expect((await http.get('/api/email/aberto/qualquer')).status).toBe(200);
+
+    let log = (await como(A).get('/mensagens/enviadas?busca=Log 1')).body;
+    expect(log.itens[0]).toMatchObject({ assunto: 'Log 1', status: 'ENVIADA', aberturas: 2, rastreado: true, autor: 'Admin A' });
+    expect(log.itens[0].abertaEm).toBeTruthy();
+    expect((await como(A).get('/mensagens/enviadas?situacao=ABERTA')).body.itens.map((i: any) => i.assunto)).toContain('Log 1');
+
+    // Devolução: o servidor do cliente recusa e manda o aviso para a caixa geral.
+    const r2 = await como(A).post('/mensagens', { pessoaId: clienteComEmail, para: 'naoexiste@cliente.com', assunto: 'Log 2', texto: 'x' });
+    caixa.caixaDeEntrada.push(
+      Buffer.from(
+        [
+          'From: Mail Delivery System <MAILER-DAEMON@mx.cliente.com>',
+          'To: financeiro@nextan.com.br',
+          'Subject: Undelivered Mail Returned to Sender',
+          'Message-ID: <bounce1@mx.cliente.com>',
+          'MIME-Version: 1.0',
+          'Content-Type: multipart/report; report-type=delivery-status; boundary="XX"',
+          '',
+          '--XX',
+          'Content-Type: text/plain',
+          '',
+          'Não foi possível entregar.',
+          '--XX',
+          'Content-Type: message/delivery-status',
+          '',
+          'Reporting-MTA: dns; mx.cliente.com',
+          '',
+          'Final-Recipient: rfc822; naoexiste@cliente.com',
+          'Action: failed',
+          'Status: 5.1.1',
+          'Diagnostic-Code: smtp; 550 5.1.1 User unknown',
+          '--XX',
+          'Content-Type: text/rfc822-headers',
+          '',
+          `Message-ID: ${r2.body.idMensagem}`,
+          'Subject: Log 2',
+          '--XX--',
+          '',
+        ].join('\r\n'),
+      ),
+    );
+    // Confirmação de leitura do primeiro e-mail.
+    caixa.caixaDeEntrada.push(
+      Buffer.from(
+        [
+          'From: Maria <maria@cliente.com>',
+          'To: financeiro@nextan.com.br',
+          'Subject: Lido: Log 1',
+          'Message-ID: <mdn1@cliente.com>',
+          'MIME-Version: 1.0',
+          'Content-Type: multipart/report; report-type=disposition-notification; boundary="YY"',
+          '',
+          '--YY',
+          'Content-Type: text/plain',
+          '',
+          'Sua mensagem foi lida.',
+          '--YY',
+          'Content-Type: message/disposition-notification',
+          '',
+          'Final-Recipient: rfc822; maria@cliente.com',
+          `Original-Message-ID: ${r.body.idMensagem}`,
+          'Disposition: manual-action/MDN-sent-manually; displayed',
+          '--YY--',
+          '',
+        ].join('\r\n'),
+      ),
+    );
+    const s = await como(A).post('/email/sincronizar');
+    expect(s.body.registradas).toBe(0); // avisos não viram mensagem de cliente
+    log = (await como(A).get('/mensagens/enviadas?situacao=ERRO')).body;
+    const devolvido = log.itens.find((i: any) => i.assunto === 'Log 2');
+    expect(devolvido).toMatchObject({ status: 'DEVOLVIDA' });
+    expect(devolvido.erro).toContain('550 5.1.1 User unknown');
+    const lido = (await como(A).get('/mensagens/enviadas?busca=Log 1')).body.itens[0];
+    expect(lido.leituraConfirmadaEm).toBeTruthy();
+    expect((await como(A).get('/mensagens/nao-lidas')).body.itens.some((i: any) => /Lido|Undelivered/.test(i.assunto))).toBe(false);
+
+    // Outra empresa não vê o log desta.
+    expect((await como(B).get('/mensagens/enviadas')).body.total).toBe(0);
+  });
+
+  it('e-mail de envio do usuário: envio à mão sai pela caixa dele; boleto continua pela geral', async () => {
+    const [admin] = (await como(A).get('/usuarios')).body;
+    expect((await como(A).post(`/email/usuarios/${admin.id}/testar`)).status).toBe(400);
+    expect((await como(A).patch(`/usuarios/${admin.id}`, { emailEnvio: 'admin@nextan.com.br' })).body.message).toMatch(/senha do e-mail de envio/);
+    const u = await como(A).patch(`/usuarios/${admin.id}`, { emailEnvio: 'Admin@Nextan.com.br', emailEnvioSenha: 'senha-dele' });
+    expect(u.body).toMatchObject({ emailEnvio: 'admin@nextan.com.br', emailEnvioSenhaConfigurada: true });
+    expect(JSON.stringify(u.body)).not.toContain('senha-dele');
+    expect((await como(A).post(`/email/usuarios/${admin.id}/testar`)).body).toEqual({ smtp: 'ok (simulado)' });
+
+    const r = await como(A).post('/mensagens', { pessoaId: clienteComEmail, para: 'maria@cliente.com', assunto: 'Pela caixa do usuário', texto: 'Oi' });
+    expect(r.body.de).toBe('Admin A <admin@nextan.com.br>');
+    const m = caixa.enviados[caixa.enviados.length - 1].mensagem;
+    expect(m.de).toEqual({ nome: 'Admin A', endereco: 'admin@nextan.com.br' });
+    expect(m.responderPara).toEqual(['admin@nextan.com.br', 'financeiro@nextan.com.br']);
+
+    const l = await novoLancamento(clienteComEmail, 'Boleto pela geral');
+    await como(A).post(`/lancamentos/${l.id}/cobrar`);
+    const b = caixa.enviados[caixa.enviados.length - 1].mensagem;
+    expect(b.de.endereco).toBe('financeiro@nextan.com.br');
+    expect(b.confirmacaoLeituraPara).toBeFalsy();
+
+    // Tirar o e-mail próprio volta para a caixa geral e apaga a senha.
+    const sem = await como(A).patch(`/usuarios/${admin.id}`, { emailEnvio: null });
+    expect(sem.body).toMatchObject({ emailEnvio: null, emailEnvioSenhaConfigurada: false });
+    await como(A).post('/mensagens', { pessoaId: clienteComEmail, para: 'maria@cliente.com', assunto: 'De volta à geral', texto: 'Oi' });
+    expect(caixa.enviados[caixa.enviados.length - 1].mensagem.de.endereco).toBe('financeiro@nextan.com.br');
   });
 });

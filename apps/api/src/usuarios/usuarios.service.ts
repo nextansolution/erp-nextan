@@ -6,6 +6,7 @@ import { senhaSchema } from '../auth/auth.schemas';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioLogado } from '../common/auth';
 import { chaveCelular, numeroInternacional } from '../common/celular';
+import { cifrar } from '../common/cripto';
 import { DbService } from '../db/db.service';
 import { usuarios } from '../db/schema';
 
@@ -32,6 +33,16 @@ export const alterarUsuarioSchema = z.object({
   ativo: z.boolean().optional(),
   senha: senhaSchema.optional(),
   whatsapp,
+  /** Caixa de e-mail própria (mesmo servidor do e-mail da empresa). null = volta a enviar pelo e-mail geral. */
+  emailEnvio: z
+    .email('E-mail de envio inválido')
+    .max(200)
+    .transform((v) => v.toLowerCase())
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  /** Só entrada. Em branco = mantém a atual. */
+  emailEnvioSenha: z.string().max(500).optional(),
 });
 export type CriarUsuario = z.infer<typeof criarUsuarioSchema>;
 export type AlterarUsuario = z.infer<typeof alterarUsuarioSchema>;
@@ -43,6 +54,8 @@ const publico = {
   email: usuarios.email,
   perfil: usuarios.perfil,
   whatsapp: usuarios.whatsapp,
+  emailEnvio: usuarios.emailEnvio,
+  emailEnvioSenhaConfigurada: sql<boolean>`${usuarios.emailEnvioSenhaCifrada} is not null`,
   ativo: usuarios.ativo,
   ultimoLoginEm: usuarios.ultimoLoginEm,
   criadoEm: usuarios.criadoEm,
@@ -106,15 +119,24 @@ export class UsuariosService {
         if (outros === 0) throw new BadRequestException('A empresa precisa de pelo menos um administrador ativo');
       }
 
-      const { senha, ...campos } = d;
+      const { senha, emailEnvioSenha, ...campos } = d;
+      // Tirou o e-mail próprio: apaga a senha dele junto. Trocou de endereço: precisa da senha nova.
+      const caixa =
+        d.emailEnvio === null
+          ? { emailEnvioSenhaCifrada: null }
+          : emailEnvioSenha
+            ? { emailEnvioSenhaCifrada: cifrar({ senha: emailEnvioSenha }) }
+            : {};
+      if (d.emailEnvio && d.emailEnvio !== antes.emailEnvio && !emailEnvioSenha) throw new BadRequestException('Informe a senha do e-mail de envio');
       const [depois] = await tx
         .update(usuarios)
-        .set({ ...campos, ...(senha ? { senhaHash: await bcrypt.hash(senha, 10) } : {}), atualizadoEm: new Date() })
+        .set({ ...campos, ...caixa, ...(senha ? { senhaHash: await bcrypt.hash(senha, 10) } : {}), atualizadoEm: new Date() })
         .where(daEmpresa)
         .returning(publico);
       await this.auditoria.registrar(tx, u, d.ativo === false ? 'INATIVAR' : 'ALTERAR', 'usuario', id, antes, {
         ...depois,
         ...(senha ? { senhaAlterada: true } : {}),
+        ...(emailEnvioSenha ? { senhaEmailEnvioAlterada: true } : {}),
       });
       return depois;
     });

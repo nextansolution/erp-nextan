@@ -3,7 +3,8 @@
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao } from '@/components/ui';
-import { api, ErroApi, formatarDocumento } from '@/lib/api';
+import { api, ErroApi, formatarDocumento, lerSessao } from '@/lib/api';
+import { EnviarLogo } from '@/components/LogoEmpresa';
 import { SEGMENTOS } from '@/lib/os';
 import { REGIMES } from '@/lib/fiscal';
 
@@ -64,6 +65,8 @@ export default function DadosEmpresa() {
         <Campo rotulo="Telefone" inputMode="tel" value={f.telefone} onChange={(e) => set('telefone', e.target.value)} />
         <Campo rotulo="E-mail" type="email" className="md:col-span-2" value={f.email} onChange={(e) => set('email', e.target.value)} erro={campos.email} />
       </section>
+
+      <EnviarLogo empresa={f} admin={lerSessao()?.usuario.perfil === 'ADMIN'} aoMudar={(v) => setF((x: any) => ({ ...x, logoVersao: v }))} />
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
         <h2 className="font-medium md:col-span-3">Dados fiscais</h2>

@@ -1,0 +1,1 @@
+ALTER TABLE "empresas" ADD COLUMN "modulos_desligados" jsonb DEFAULT '[]'::jsonb NOT NULL;

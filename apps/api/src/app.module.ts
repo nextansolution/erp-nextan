@@ -37,6 +37,7 @@ import { OsController } from './os/os.controller';
 import { MeiosPagamentoController } from './pagamento/meios-pagamento.controller';
 import { PixController } from './pagamento/pix.controller';
 import { OsService } from './os/os.service';
+import { OsEmailService } from './os/os-email.service';
 import { PedidosController } from './pedidos/pedidos.controller';
 import { PedidosService } from './pedidos/pedidos.service';
 import { RelatoriosController } from './relatorios/relatorios.controller';
@@ -66,6 +67,9 @@ import { WhatsappController, WhatsappWebhookController } from './whatsapp/whatsa
 import { WhatsappService } from './whatsapp/whatsapp.service';
 import { UsoIaController } from './uso-ia/uso-ia.controller';
 import { UsoIaService } from './uso-ia/uso-ia.service';
+import { ModulosController } from './modulos/modulos.controller';
+import { ModuloGuard } from './modulos/modulo.guard';
+import { ModulosService } from './modulos/modulos.service';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -81,10 +85,13 @@ import { UsoIaService } from './uso-ia/uso-ia.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, IaController, UsoIaController, ModulosController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
-    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, PedidosService, RelatoriosService,
+    // Depois do AuthGuard: bloqueia rotas de módulo que a empresa não tem ligado.
+    { provide: APP_GUARD, useClass: ModuloGuard },
+    ModulosService,
+    AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, OsEmailService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },
     EmailService, BoletoEmailService, LeituraEmails,
     AssistenteService, NcmService, SugestaoFiscalService, UsoIaService,

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Cabecalho } from '@/components/ui';
+import { useModulos } from '@/lib/modulos';
 import { api, formatarMoeda } from '@/lib/api';
 
 function Numero({ rotulo, valor, detalhe, href, cor = '' }: { rotulo: string; valor: string; detalhe?: string; href: string; cor?: string }) {
@@ -18,10 +19,13 @@ function Numero({ rotulo, valor, detalhe, href, cor = '' }: { rotulo: string; va
 export default function Inicio() {
   const [r, setR] = useState<any>(null);
   const [n, setN] = useState({ clientes: 0, os: 0, pedidos: 0 });
+  const modulos = useModulos();
 
   useEffect(() => {
     api('/relatorios/resumo').then(setR);
-    Promise.all([api('/pessoas?papel=cliente&porPagina=1'), api('/ordens-servico?status=EM_ABERTO&porPagina=1'), api('/pedidos?status=APROVADO&porPagina=1')]).then(([c, o, p]) =>
+    // OS e pedidos podem estar com o módulo desligado: aí a contagem fica 0 e o quadro some.
+    const total = (url: string) => api(url).catch(() => ({ total: 0 }));
+    Promise.all([total('/pessoas?papel=cliente&porPagina=1'), total('/ordens-servico?status=EM_ABERTO&porPagina=1'), total('/pedidos?status=APROVADO&porPagina=1')]).then(([c, o, p]) =>
       setN({ clientes: c.total, os: o.total, pedidos: p.total }),
     );
   }, []);
@@ -56,8 +60,8 @@ export default function Inicio() {
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Operação</h2>
       <div className="grid grid-cols-3 gap-3">
         <Numero rotulo="Clientes" valor={String(n.clientes)} href="/pessoas?papel=cliente" />
-        <Numero rotulo="OS em aberto" valor={String(n.os)} href="/os" />
-        <Numero rotulo="Pedidos a faturar" valor={String(n.pedidos)} href="/pedidos" />
+        {modulos.ligado('os') && <Numero rotulo="OS em aberto" valor={String(n.os)} href="/os" />}
+        {modulos.ligado('pedidos') && <Numero rotulo="Pedidos a faturar" valor={String(n.pedidos)} href="/pedidos" />}
       </div>
     </>
   );

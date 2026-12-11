@@ -41,6 +41,8 @@ services:
       # E-mail da empresa: a caixa SMTP/IMAP é cadastrada na tela "E-mail da empresa".
       EMAIL_SIMULADO: ${EMAIL_SIMULADO:-false}
       EMAIL_LEITURA_SEGUNDOS: ${EMAIL_LEITURA_SEGUNDOS:-120}
+      # Endereço público do ERP (aviso de "e-mail aberto"). Vazio = usa o endereço do site (CORS_ORIGIN).
+      URL_PUBLICA: ${URL_PUBLICA:-}
       # Assistente (Claude): cole a chave da API da Anthropic nas variáveis do Coolify. Vazia = assistente desligado.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODELO: ${ANTHROPIC_MODELO:-claude-opus-5-5}

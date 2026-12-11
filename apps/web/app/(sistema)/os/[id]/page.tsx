@@ -9,6 +9,7 @@ import { EscolherCliente } from '@/components/EscolherCliente';
 import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
 import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { FotosOs } from '@/components/FotosOs';
+import { EmailsDaOs } from '@/components/EmailsDaOs';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
@@ -82,7 +83,6 @@ export default function FormOs() {
   const [os, setOs] = useState<any>(null);
   const [contratos, setContratos] = useState<any[]>([]);
   const [tecnicos, setTecnicos] = useState<any[]>([]);
-  const [catalogo, setCatalogo] = useState<any[]>([]);
   const [contas, setContas] = useState<any[]>([]);
   const [fat, setFat] = useState<any>(null);
   const [meios, setMeios] = useState<MeioPagamento[]>([]);
@@ -131,7 +131,6 @@ export default function FormOs() {
 
   useEffect(() => {
     api('/ordens-servico/tecnicos').then(setTecnicos);
-    api('/itens?porPagina=100').then((r) => setCatalogo(r.dados.filter((i: any) => i.ativo)));
     api('/contas-bancarias').then((r) => setContas(r.filter((c: any) => c.ativo)));
     const pMeios = api('/meios-pagamento').then((l: MeioPagamento[]) => {
       setMeios(l);
@@ -564,9 +563,9 @@ export default function FormOs() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="mb-3 font-medium">Serviços</h2>
-        <EditorItens tipo="SERVICO" itens={servicos} catalogo={catalogo} onChange={setServicos} travado={travado || !pode} />
+        <EditorItens tipo="SERVICO" itens={servicos} onChange={setServicos} travado={travado || !pode} />
         <h2 className="mb-3 mt-6 border-t pt-4 font-medium">Produtos e peças</h2>
-        <EditorItens tipo="PRODUTO" itens={produtos} catalogo={catalogo} onChange={setProdutos} travado={travado || !pode} />
+        <EditorItens tipo="PRODUTO" itens={produtos} onChange={setProdutos} travado={travado || !pode} />
         {!servicos.length && !produtos.length && <p className="mt-2 text-sm text-slate-500">Sem itens: a OS fica sem valor (ex.: atendimento coberto pelo contrato).</p>}
         <div className="mt-6 ml-auto max-w-xs space-y-2 border-t pt-4 text-sm">
           <div className="flex justify-between">
@@ -624,6 +623,13 @@ export default function FormOs() {
         <h2 className="mb-3 font-medium">Fotos</h2>
         {novo ? <p className="text-sm text-slate-500">Salve a OS para anexar fotos.</p> : os && <FotosOs osId={id} anexos={os.anexos ?? []} podeAlterar={pode} aoMudar={recarregar} />}
       </section>
+
+      {!novo && (
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-3 font-medium">E-mails enviados</h2>
+          <EmailsDaOs osId={id} />
+        </section>
+      )}
 
       {!novo && os?.faturamento?.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

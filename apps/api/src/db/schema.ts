@@ -73,8 +73,20 @@ export const empresas = pgTable('empresas', {
   iaFranquiaMensal: integer('ia_franquia_mensal'),
   /** Mensagens de pacotes extras compradas e ainda não usadas (não vencem; usadas depois da franquia do mês). */
   iaSaldoExtra: integer('ia_saldo_extra').notNull().default(0),
+  /** Módulos que a NEXTAN desligou para esta empresa (ver apps/api/src/modulos/catalogo.ts). Vazio = todos ligados. */
+  modulosDesligados: jsonb('modulos_desligados').$type<string[]>().notNull().default([]),
   ativo: boolean('ativo').notNull().default(true),
   criadoEm: criadoEm(),
+  atualizadoEm: atualizadoEm(),
+});
+
+/** Logo da empresa (PNG ou JPEG), usada no PDF e no e-mail da OS, nas impressões e no e-mail do boleto. Uma por empresa. */
+export const empresaLogos = pgTable('empresa_logos', {
+  empresaId: uuid('empresa_id')
+    .primaryKey()
+    .references(() => empresas.id),
+  tipoConteudo: varchar('tipo_conteudo', { length: 30 }).notNull(),
+  conteudo: bytea('conteudo').notNull(),
   atualizadoEm: atualizadoEm(),
 });
 
@@ -89,6 +101,9 @@ export const usuarios = pgTable(
     perfil: perfilEnum('perfil').notNull().default('OPERACIONAL'),
     /** Celular (só dígitos, com 55 e DDD) de onde o usuário fala com o ERP pelo WhatsApp. */
     whatsapp: varchar('whatsapp', { length: 20 }),
+    /** Caixa de e-mail do próprio usuário (mesmo servidor do e-mail da empresa). Vazio = envia pelo e-mail geral. */
+    emailEnvio: varchar('email_envio', { length: 200 }),
+    emailEnvioSenhaCifrada: text('email_envio_senha_cifrada'),
     ativo: boolean('ativo').notNull().default(true),
     ultimoLoginEm: timestamp('ultimo_login_em', { withTimezone: true }),
     criadoEm: criadoEm(),
@@ -455,7 +470,7 @@ export const contasEmail = pgTable(
 
 export const canalMensagemEnum = pgEnum('canal_mensagem', ['EMAIL', 'WHATSAPP']);
 export const direcaoMensagemEnum = pgEnum('direcao_mensagem', ['SAIDA', 'ENTRADA']);
-export const statusMensagemEnum = pgEnum('status_mensagem', ['PENDENTE', 'ENVIADA', 'ERRO', 'SEM_DESTINATARIO', 'RECEBIDA']);
+export const statusMensagemEnum = pgEnum('status_mensagem', ['PENDENTE', 'ENVIADA', 'ERRO', 'SEM_DESTINATARIO', 'RECEBIDA', 'DEVOLVIDA']);
 
 /**
  * Histórico de conversas com o cliente: boletos enviados, respostas recebidas e
@@ -471,6 +486,8 @@ export const mensagens = pgTable(
       .references(() => pessoas.id),
     lancamentoId: uuid('lancamento_id').references(() => lancamentos.id),
     cobrancaId: uuid('cobranca_id').references(() => cobrancas.id),
+    /** OS de onde o e-mail saiu (aparece na própria OS). */
+    osId: uuid('os_id').references((): AnyPgColumn => ordensServico.id),
     canal: canalMensagemEnum('canal').notNull(),
     direcao: direcaoMensagemEnum('direcao').notNull(),
     status: statusMensagemEnum('status').notNull(),
@@ -492,6 +509,15 @@ export const mensagens = pgTable(
     /** Mensagens recebidas: quando alguém abriu. Vazio = não lida (gera o aviso). */
     lidaEm: timestamp('lida_em', { withTimezone: true }),
     lidaPor: uuid('lida_por').references(() => usuarios.id),
+    /** Mensagens enviadas: código da imagem invisível que avisa quando o cliente abre o e-mail (começa pelo id da empresa). */
+    rastreio: varchar('rastreio', { length: 100 }),
+    /** Primeira vez que o e-mail foi aberto (imagem carregada) e quantas vezes. */
+    abertaEm: timestamp('aberta_em', { withTimezone: true }),
+    aberturas: integer('aberturas').notNull().default(0),
+    /** O cliente mandou a confirmação de leitura (o programa dele pergunta antes). */
+    leituraConfirmadaEm: timestamp('leitura_confirmada_em', { withTimezone: true }),
+    /** Quando o servidor do cliente devolveu o e-mail (endereço não existe, caixa cheia...). */
+    devolvidaEm: timestamp('devolvida_em', { withTimezone: true }),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },
@@ -499,6 +525,9 @@ export const mensagens = pgTable(
     uniqueIndex('mensagens_empresa_id_mensagem_uq').on(t.empresaId, t.idMensagem),
     index('mensagens_pessoa_idx').on(t.empresaId, t.pessoaId, t.criadoEm),
     index('mensagens_lancamento_idx').on(t.lancamentoId),
+    index('mensagens_rastreio_idx').on(t.rastreio),
+    index('mensagens_os_idx').on(t.osId),
+    index('mensagens_enviadas_idx').on(t.empresaId, t.direcao, t.criadoEm),
     index('mensagens_nao_lidas_idx').on(t.empresaId).where(sql`${t.direcao} = 'ENTRADA' and ${t.lidaEm} is null`),
   ],
 );

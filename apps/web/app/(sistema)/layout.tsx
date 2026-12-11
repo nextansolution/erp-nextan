@@ -3,9 +3,12 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  MailCheck,
   BellRing,
   Bot,
   Building2,
+  Blocks,
+  Handshake,
   ChartColumn,
   ChevronDown,
   CircleDollarSign,
@@ -41,36 +44,39 @@ import { AvisosMensagens } from '@/components/AvisosMensagens';
 import { Logo } from '@/components/Logo';
 import { RotularTabelas } from '@/components/RotularTabelas';
 import { lerSessao, sair, Sessao } from '@/lib/api';
+import { useModulos } from '@/lib/modulos';
 
 /** secao: subtítulo dentro do grupo (ex.: Configurações > Financeiro). */
-type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean; secao?: string };
+/** modulo: módulo vendável a que a tela pertence (apps/api/src/modulos/catalogo.ts); desligado na empresa, o item some e a tela fica bloqueada. */
+type Item = { href: string; rotulo: string; icone: LucideIcon; base?: string; admin?: boolean; secao?: string; modulo?: string };
 type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
 
 const MENU: (Item | Grupo)[] = [
   { href: '/inicio', rotulo: 'Início', icone: House },
-  { href: '/assistente', rotulo: 'Assistente', icone: Bot },
+  { href: '/assistente', rotulo: 'Assistente', icone: Bot, modulo: 'ia' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
-  { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench },
-  { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart },
+  { href: '/crm', rotulo: 'CRM (em breve)', icone: Handshake, modulo: 'crm' },
+  { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench, modulo: 'os' },
+  { href: '/pedidos', rotulo: 'Pedidos de venda', icone: ShoppingCart, modulo: 'pedidos' },
   { href: '/itens', rotulo: 'Produtos e serviços', icone: Package },
   { href: '/relatorios', rotulo: 'Relatórios', icone: ChartColumn },
   {
     grupo: 'Financeiro',
     icone: CircleDollarSign,
     itens: [
-      { href: '/contratos', rotulo: 'Contratos', icone: FileText },
-      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins },
-      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing },
-      { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet },
+      { href: '/contratos', rotulo: 'Contratos', icone: FileText, modulo: 'contratos' },
+      { href: '/receber', rotulo: 'Contas a receber', icone: HandCoins, modulo: 'financeiro' },
+      { href: '/cobrancas', rotulo: 'Cobrança', icone: BellRing, modulo: 'financeiro' },
+      { href: '/pagar', rotulo: 'Contas a pagar', icone: Wallet, modulo: 'financeiro' },
     ],
   },
   {
     grupo: 'Fiscal',
     icone: FileCheck,
     itens: [
-      { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText },
-      { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt },
-      { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode },
+      { href: '/fiscal/nfse', rotulo: 'NFS-e', icone: ReceiptText, modulo: 'nfse' },
+      { href: '/fiscal/nfe', rotulo: 'NF-e', icone: Receipt, modulo: 'nfe' },
+      { href: '/fiscal/nfce', rotulo: 'NFC-e (em breve)', icone: ScanBarcode, modulo: 'nfce' },
       { href: '/perfis-fiscais', rotulo: 'Perfis fiscais', icone: Scale },
     ],
   },
@@ -81,11 +87,13 @@ const MENU: (Item | Grupo)[] = [
       { href: '/empresa', rotulo: 'Dados da empresa', icone: Building2, admin: true },
       { href: '/observacoes', rotulo: 'Observações', icone: NotebookPen, admin: true },
       { href: '/email', rotulo: 'E-mail da empresa', icone: Mail, admin: true },
+      { href: '/email/enviados', rotulo: 'E-mails enviados', icone: MailCheck },
       { href: '/integracoes', rotulo: 'Integrações', icone: Plug, admin: true },
-      { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true },
+      { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true, modulo: 'ia' },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
-      { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro' },
-      { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro' },
+      { href: '/modulos', rotulo: 'Módulos', icone: Blocks, admin: true },
+      { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
+      { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
     ],
   },
 ];
@@ -103,6 +111,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   const [menuAberto, setMenuAberto] = useState(false);
   const [recolhido, setRecolhido] = useState(false);
   const [fechados, setFechados] = useState<string[]>([]);
+  const modulos = useModulos();
 
   useEffect(() => {
     try {
@@ -135,8 +144,13 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
   if (!sessao) return null;
 
-  const podeVer = (m: Item) => !m.admin || sessao.usuario.perfil === 'ADMIN';
-  const estaAtivo = (m: Item) => caminho.startsWith(m.base ?? m.href);
+  const podeVer = (m: Item) => (!m.admin || sessao.usuario.perfil === 'ADMIN') && modulos.ligado(m.modulo);
+  // O item mais específico ganha (ex.: /email/enviados não acende também "E-mail da empresa").
+  const TODOS = MENU.flatMap((x) => ('itens' in x ? x.itens : [x]));
+  const prefixo = (m: Item) => m.base ?? m.href;
+  const estaAtivo = (m: Item) => caminho.startsWith(prefixo(m)) && !TODOS.some((o) => prefixo(o).length > prefixo(m).length && caminho.startsWith(prefixo(o)));
+  // Tela de um módulo desligado (ex.: link salvo): mostra o aviso em vez da tela.
+  const bloqueado = TODOS.find((m) => m.modulo && !modulos.ligado(m.modulo) && estaAtivo(m));
   const link = (m: Item) => {
     const ativo = estaAtivo(m);
     const Icone = m.icone;
@@ -238,7 +252,16 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             </button>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
+        <main className="mx-auto max-w-6xl p-4 md:p-8">
+          {bloqueado ? (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+              <h1 className="mb-2 text-lg font-semibold">{bloqueado.rotulo.replace(' (em breve)', '')}</h1>
+              <p className="text-sm text-slate-600">Este módulo não está ligado para a sua empresa. Fale com a NEXTAN para contratar.</p>
+            </section>
+          ) : (
+            children
+          )}
+        </main>
         <RotularTabelas />
       </div>
     </div>

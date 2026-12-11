@@ -2,9 +2,10 @@
 
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { FormEvent, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
 import { api } from '@/lib/api';
+import { ResultadoTeste, Teste } from '@/components/ResultadoTeste';
 
 /** Chave Pix da conta: é a que gera o QR code de Pix na OS e no pedido. */
 function PixConta({ c, alterar }: { c: any; alterar: (id: string, corpo: object) => Promise<boolean> }) {
@@ -49,8 +50,6 @@ function PixConta({ c, alterar }: { c: any; alterar: (id: string, corpo: object)
 
 type CampoApi = { chave: string; rotulo: string; tipo: 'texto' | 'segredo' | 'pem'; ajuda?: string; obrigatorio: boolean };
 type Banco = { provedor: string; nome: string; integrado: boolean; comoObter: string; documentacao?: string; campos: CampoApi[] };
-type Teste = { ok: boolean; etapas: { nome: string; ok: boolean; detalhe: string }[] };
-
 const NOMES: Record<string, string> = { CORA: 'Cora', C6: 'C6 Bank', SIMULADO: 'Simulado (testes)', MANUAL: 'Manual (sem integração)' };
 
 /** Campo de credencial: nunca mostra o valor guardado, só se já está preenchido. */
@@ -103,21 +102,6 @@ function CampoCredencial({ c, preenchido, valor, mudar }: { c: CampoApi; preench
 }
 
 /** Resultado do "Testar conexão", etapa por etapa. */
-function ResultadoTeste({ t }: { t: Teste }) {
-  return (
-    <ul className={`mt-3 space-y-1 rounded-lg p-3 text-sm ${t.ok ? 'bg-green-50' : 'bg-red-50'}`}>
-      {t.etapas.map((e) => (
-        <li key={e.nome} className="flex gap-2">
-          {e.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />}
-          <span>
-            <span className="font-medium">{e.nome}:</span> {e.detalhe}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** Dados da conta e configuração da API do banco. */
 function EditarConta({ c, bancos, alterar, fechar }: { c: any; bancos: Banco[]; alterar: (id: string, corpo: object) => Promise<boolean>; fechar: () => void }) {
   const [f, setF] = useState({
@@ -200,7 +184,8 @@ export default function ContasBancarias() {
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [nova, setNova] = useState({ nome: '', provedor: 'CORA' });
   const [editando, setEditando] = useState<string | null>(null);
-  const [testes, setTestes] = useState<Record<string, Teste | 'testando'>>({});
+  const [testes, setTestes] = useState<Record<string, 'testando' | undefined>>({});
+  const [resultado, setResultado] = useState<{ conta: string; teste: Teste } | null>(null);
   const [erro, setErro] = useState('');
   const carregar = () => api('/contas-bancarias').then(setContas);
   useEffect(() => {
@@ -224,7 +209,7 @@ export default function ContasBancarias() {
     setErro('');
     try {
       await api(`/contas-bancarias/${id}`, { metodo: 'PATCH', corpo });
-      setTestes((t) => ({ ...t, [id]: undefined as any }));
+      setResultado(null);
       carregar();
       return true;
     } catch (e: any) {
@@ -236,10 +221,11 @@ export default function ContasBancarias() {
     setTestes((t) => ({ ...t, [id]: 'testando' }));
     try {
       const r = await api(`/contas-bancarias/${id}/testar`, { metodo: 'POST' });
-      setTestes((t) => ({ ...t, [id]: r }));
+      setResultado({ conta: contas.find((c) => c.id === id)?.nome ?? 'conta', teste: r });
     } catch (e: any) {
-      setTestes((t) => ({ ...t, [id]: undefined as any }));
       setErro(e.message);
+    } finally {
+      setTestes((t) => ({ ...t, [id]: undefined }));
     }
   }
 
@@ -251,6 +237,7 @@ export default function ContasBancarias() {
         escolha o banco no cadastro dele, ou na hora de emitir. A chave Pix da conta gera o QR code de Pix na OS e no pedido.
       </p>
       <Aviso>{erro}</Aviso>
+      <ResultadoTeste titulo={`Teste da conta ${resultado?.conta ?? ''}`} teste={resultado?.teste} aoFechar={() => setResultado(null)} />
       <div className="my-4 space-y-3">
         {contas.map((c) => {
           const banco = bancos.find((b) => b.provedor === c.provedor);
@@ -295,7 +282,6 @@ export default function ContasBancarias() {
                   Endereço do webhook para cadastrar no banco: <code>{typeof window !== 'undefined' ? window.location.origin : ''}{c.webhookCaminho}</code>
                 </div>
               )}
-              {teste && teste !== 'testando' && <ResultadoTeste t={teste} />}
               {editando === c.id && <EditarConta c={c} bancos={bancos} alterar={alterar} fechar={() => setEditando(null)} />}
               <PixConta c={c} alterar={alterar} />
             </div>

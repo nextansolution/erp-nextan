@@ -16,6 +16,15 @@ export const config = {
   bcbUrl: process.env.BCB_URL ?? 'https://api.bcb.gov.br/dados/serie',
   /** Não envia nem lê e-mail de verdade: guarda em memória (desenvolvimento e testes). */
   emailSimulado: process.env.EMAIL_SIMULADO === 'true',
+  /**
+   * Endereço público do ERP (ex.: https://erp.nextan.com.br), usado na imagem invisível que avisa
+   * quando o cliente abre o e-mail. Sem URL_PUBLICA, usa o endereço do site (CORS_ORIGIN). Vazio = sem aviso de abertura.
+   */
+  urlPublica: (() => {
+    const v = (process.env.URL_PUBLICA || (process.env.CORS_ORIGIN ?? '').split(',')[0] || '').trim().replace(/\/+$/, '');
+    if (!v || v === '*') return '';
+    return /^https?:\/\//.test(v) ? v : `http://${v}`;
+  })(),
   /** De quantos em quantos segundos o ERP lê a caixa de entrada atrás de respostas. */
   emailLeituraSegundos: Number(process.env.EMAIL_LEITURA_SEGUNDOS ?? 120),
   /** Assistente (Claude). Sem chave, o assistente fica desligado e o resto do ERP funciona normalmente. */

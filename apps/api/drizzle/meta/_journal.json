@@ -190,6 +190,34 @@
       "when": 1796842612266,
       "tag": "0026_uso_ia",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796997312220,
+      "tag": "0027_empresa_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796998328434,
+      "tag": "0028_emails_enviados",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796999466850,
+      "tag": "0029_mensagens_os",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796999884713,
+      "tag": "0030_modulos_empresa",
+      "breakpoints": true
     }
   ]
 }

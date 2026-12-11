@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Aviso, Botao, Cabecalho, Campo, Selecao, Selo } from '@/components/ui';
+import { ResultadoTeste, Teste } from '@/components/ResultadoTeste';
 import { api } from '@/lib/api';
 
 type Provedor = 'LOCAL' | 'ANTHROPIC';
@@ -18,6 +19,7 @@ export default function InteligenciaArtificial() {
   const [ok, setOk] = useState('');
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<Teste | null>(null);
 
   const carregar = () =>
     api('/ia')
@@ -53,8 +55,7 @@ export default function InteligenciaArtificial() {
     setTestando(true);
     try {
       const r = await api('/ia/testar', { metodo: 'POST' });
-      if (r.ok) setOk(r.mensagem);
-      else setErro(r.mensagem);
+      setTeste({ ok: !!r.ok, etapas: [{ nome: 'Inteligência artificial', ok: !!r.ok, detalhe: r.mensagem }] });
     } catch (e: any) {
       setErro(e.message);
     } finally {
@@ -84,6 +85,7 @@ export default function InteligenciaArtificial() {
       </div>
       <Aviso>{erro}</Aviso>
       <Aviso tipo="ok">{ok}</Aviso>
+      <ResultadoTeste titulo="Teste da inteligência artificial" teste={teste} aoFechar={() => setTeste(null)} />
       {!dados.emUso && dados.motivo && <Aviso fixo>{dados.motivo}</Aviso>}
 
       <div className="grid gap-4 lg:grid-cols-2">
