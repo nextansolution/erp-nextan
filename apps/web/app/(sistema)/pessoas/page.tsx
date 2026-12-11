@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { History, X } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { HistoricoPessoa } from '@/components/HistoricoPessoa';
-import { BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { Aviso, BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { CLASSE_DESTAQUE } from '@/lib/destaque';
 import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
 
 /** O mesmo cadastro pode ter vários papéis; cada aba lista um deles. */
@@ -67,11 +68,7 @@ function ListaPessoas() {
       <div className="-mx-4 mb-4 flex overflow-x-auto border-b px-4 md:mx-0 md:px-0">
         {PAPEIS.map((x) => aba(x.papel, x.aba))}
       </div>
-      {salvo && (
-        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-          Cadastro de <strong>{salvo.nomeFantasia || salvo.nome}</strong> salvo.
-        </div>
-      )}
+      <Aviso tipo="ok">{salvo ? `Cadastro de ${salvo.nomeFantasia || salvo.nome} salvo.` : ''}</Aviso>
       <input
         placeholder="Buscar por nome, CPF/CNPJ ou e-mail"
         value={busca}
@@ -95,7 +92,7 @@ function ListaPessoas() {
           </thead>
           <tbody>
             {linhas.map((p) => (
-              <tr key={p.id} className={`border-t ${p.id === destaque ? 'bg-marca-clara' : 'hover:bg-slate-50'}`}>
+              <tr key={p.id} className={`border-t ${p.id === destaque ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
                 <td className={`p-3 ${Number(p.vencido) > 0 ? 'border-l-4 border-l-red-500' : ''}`}>
                   <Link href={`/pessoas/${p.id}`} className="font-medium text-marca">
                     {p.nomeFantasia || p.nome}

@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { BotaoLink, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
+import { Aviso, BotaoLink, Cabecalho, Paginacao, Selecao, Selo } from '@/components/ui';
 import { api, formatarMoeda } from '@/lib/api';
+import { CLASSE_DESTAQUE, comSalvoNoTopo, useCadastroSalvo } from '@/lib/destaque';
 
 export default function Itens() {
   const [busca, setBusca] = useState('');
@@ -11,6 +12,8 @@ export default function Itens() {
   const [inativos, setInativos] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [res, setRes] = useState<{ dados: any[]; total: number; porPagina: number }>({ dados: [], total: 0, porPagina: 20 });
+  /** Item que acabou de ser salvo: aparece no topo, selecionado. */
+  const salvo = useCadastroSalvo<any>((id) => `/itens/${id}`);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -25,6 +28,7 @@ export default function Itens() {
       <Cabecalho titulo="Produtos e serviços">
         <BotaoLink href="/itens/novo">Novo item</BotaoLink>
       </Cabecalho>
+      <Aviso tipo="ok">{salvo ? `"${salvo.descricao}" salvo.` : ''}</Aviso>
       <div className="mb-4 grid gap-3 md:grid-cols-4">
         <input
           placeholder="Buscar por código ou descrição"
@@ -55,8 +59,8 @@ export default function Itens() {
             </tr>
           </thead>
           <tbody>
-            {res.dados.map((i) => (
-              <tr key={i.id} className="border-t hover:bg-slate-50">
+            {comSalvoNoTopo(res.dados, salvo, busca).map((i) => (
+              <tr key={i.id} data-doc={i.id} className={`border-t ${i.id === salvo?.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
                 <td className="p-3">{i.codigo}</td>
                 <td className="p-3">
                   <Link href={`/itens/${i.id}`} className="font-medium text-marca">
