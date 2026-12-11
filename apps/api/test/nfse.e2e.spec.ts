@@ -381,7 +381,7 @@ describe('NFS-e Nacional', () => {
     expect(descompactar(ev.corpo.pedidoRegistroEventoXmlGZipB64)).toContain('<cMotivo>2</cMotivo>');
   });
 
-  it('estorno da OS faturada com NFS-e: cancela a nota no governo, as contas (até a recebida) e a OS volta para concluída', async () => {
+  it('estorno da OS faturada com NFS-e: cancela as contas (até a recebida), a OS volta para concluída e a nota fica para cancelar em Fiscal', async () => {
     const os = (await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'Suporte', itens: [{ tipo: 'SERVICO', descricao: 'Suporte remoto', valorUnitario: '200' }] })).body;
     await como(A).post(`/ordens-servico/${os.id}/status`, { status: 'CONCLUIDA' });
     const nota = (await como(A).post(`/nfse/os/${os.id}`)).body;
@@ -391,37 +391,28 @@ describe('NFS-e Nacional', () => {
     await como(A).post(`/lancamentos/${fat.faturamento[0].id}/baixa`, {});
 
     const prev = (await como(A).get(`/ordens-servico/${os.id}/estorno`)).body;
-    expect(prev).toMatchObject({ documento: `OS ${os.numero}`, contas: 2, pagas: 1, valorPago: '100.00', notas: [{ id: nota.id, status: 'EMITIDA' }] });
-    expect((await como(A).post(`/ordens-servico/${os.id}/estornar`, { motivoNota: 'curto' })).status).toBe(400);
+    expect(prev).toMatchObject({ documento: `OS ${os.numero}`, contas: 2, pagas: 1, valorPago: '100.00', notas: [{ id: nota.id, numero: nota.numero, status: 'EMITIDA' }] });
 
-    // Governo recusa o cancelamento: nada muda.
-    sefin.respostas.push({ status: 400, corpo: { erros: [{ codigo: 'E1', descricao: 'Prazo de cancelamento encerrado' }] } });
-    const recusa = await como(A).post(`/lancamentos/${fat.faturamento[1].id}/estornar`);
-    expect(recusa.status).toBe(400);
-    expect(recusa.body.message).toMatch(/Prazo de cancelamento/);
-    expect((await como(A).get(`/ordens-servico/${os.id}`)).body.status).toBe('FATURADA');
-
-    // Pela conta a receber: estorna a OS inteira.
+    // Pela conta a receber: estorna a OS inteira, sem falar com o governo.
+    const chamadas = sefin.chamadas.length;
     const r = await como(A).post(`/lancamentos/${fat.faturamento[1].id}/estornar`);
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ documento: `OS ${os.numero}`, contasCanceladas: 2, recebidasEstornadas: 1, notasCanceladas: [nota.numero] });
-    const ev = sefin.chamadas.at(-1)!;
-    expect(ev.caminho).toBe(`nfse/${nota.chaveAcesso}/eventos`);
-    expect(descompactar(ev.corpo.pedidoRegistroEventoXmlGZipB64)).toContain(`Estorno do faturamento: OS ${os.numero}`);
-    expect((await como(A).get(`/nfse/notas/${nota.id}`)).body.status).toBe('CANCELADA');
+    expect(r.body).toMatchObject({ documento: `OS ${os.numero}`, contasCanceladas: 2, recebidasEstornadas: 1, notasParaCancelar: [{ id: nota.id, numero: nota.numero }] });
+    expect(sefin.chamadas.length).toBe(chamadas);
+    expect((await como(A).get(`/nfse/notas/${nota.id}`)).body.status).toBe('EMITIDA');
     const depois = (await como(A).get(`/ordens-servico/${os.id}`)).body;
     expect(depois.status).toBe('CONCLUIDA');
     expect(depois.faturamento.every((l: any) => l.status === 'CANCELADO')).toBe(true);
     expect((await como(A).post(`/lancamentos/${fat.faturamento[1].id}/estornar`)).status).toBe(400);
   });
 
-  it('estorno de conta avulsa com nota: cancela a conta e a nota', async () => {
+  it('estorno de conta avulsa com nota: cancela a conta e avisa a nota', async () => {
     const l = (await como(A).post('/lancamentos', { tipo: 'RECEBER', pessoaId: cliente, descricao: 'Consultoria avulsa', valor: '300', vencimento: '2027-01-15' })).body;
     const n = await como(A).post(`/nfse/lancamentos/${l.id}`);
     expect(n.body.status).toBe('EMITIDA');
-    const r = await como(A).post(`/lancamentos/${l.id}/estornar`, { motivoNota: 'Cliente desistiu do serviço' });
-    expect(r.body).toMatchObject({ contasCanceladas: 1, recebidasEstornadas: 0, notasCanceladas: [n.body.numero] });
-    expect((await como(A).get(`/nfse/notas/${n.body.id}`)).body.status).toBe('CANCELADA');
+    const r = await como(A).post(`/lancamentos/${l.id}/estornar`);
+    expect(r.body).toMatchObject({ contasCanceladas: 1, recebidasEstornadas: 0, notasParaCancelar: [{ id: n.body.id }] });
+    expect((await como(A).get(`/nfse/notas/${n.body.id}`)).body.status).toBe('EMITIDA');
   });
 
   it('XML da nota para baixar, e outra empresa não enxerga as notas', async () => {
