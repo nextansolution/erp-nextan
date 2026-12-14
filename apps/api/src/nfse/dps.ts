@@ -223,11 +223,13 @@ export function montarCancelamento(e: {
   /** 1 erro na emissão, 2 serviço não prestado, 9 outros. */
   codigoMotivo: '1' | '2' | '9';
   motivo: string;
+  /** Mesmo leiaute da DPS: no 'rtc' (produção restrita desde 07/12/2026) o pedido vai na versão 1.02. */
+  leiaute?: Leiaute;
 }): { id: string; xml: string } {
   // Id = "PRE" + chave de acesso (50) + código do evento (6).
   const id = `PRE${e.chaveAcesso}101101`;
   const xml =
-    `<pedRegEvento xmlns="${NS_NFSE}" versao="1.01">` +
+    `<pedRegEvento xmlns="${NS_NFSE}" versao="${e.leiaute === 'rtc' ? '1.02' : '1.01'}">` +
     `<infPedReg Id="${id}">` +
     tag('tpAmb', e.ambiente === 'producao' ? '1' : '2') +
     tag('verAplic', VERSAO_APLICATIVO) +
