@@ -123,6 +123,15 @@ describe('NFS-e Nacional: DPS', () => {
     const chave = `355030${'11222333000181'}${'1'.repeat(30)}`;
     const { xml, id } = montarCancelamento({ ambiente: 'homologacao', emitidoEm: new Date(), cnpj: '11222333000181', chaveAcesso: chave, codigoMotivo: '2', motivo: 'Serviço não prestado' });
     expect(id).toBe(`PRE${chave}101101`);
+    expect(xml).toContain('versao="1.01"');
+    validar(assinarXml(xml, 'infPedReg', cert), 'rtc', 'pedRegEvento_v1.01.xsd');
+  });
+
+  seTiver('cancela nota com a chave nova (letras nas posições 46 a 49) na versão 1.02', () => {
+    const chave = `412550622608292960001800000000000004261${'200001'}V3XL2`;
+    expect(chave).toHaveLength(50);
+    const { xml } = montarCancelamento({ ambiente: 'homologacao', emitidoEm: new Date(), cnpj: '11222333000181', chaveAcesso: chave, codigoMotivo: '1', motivo: 'Erro na emissão da nota', leiaute: 'rtc' });
+    expect(xml).toContain('<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">');
     validar(assinarXml(xml, 'infPedReg', cert), 'rtc', 'pedRegEvento_v1.01.xsd');
   });
 
