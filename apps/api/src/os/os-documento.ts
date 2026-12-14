@@ -7,9 +7,9 @@ import { CID_LOGO, Logo } from '../empresa/logo';
  * (/imprimir/os/[id]), para ir anexado no e-mail ao cliente.
  */
 
-const ROXO = '#66419b';
-const CINZA = '#64748b';
-const TEXTO = '#0f172a';
+export const ROXO = '#66419b';
+export const CINZA = '#64748b';
+export const TEXTO = '#0f172a';
 
 const STATUS: Record<string, string> = {
   ABERTA: 'Aberta',
@@ -28,16 +28,16 @@ const dataBr = (d?: string | Date | null) => {
   const s = d instanceof Date ? d.toISOString() : d;
   return new Date(s.length === 10 ? s + 'T12:00' : s).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const qtd = (v: string | number) => Number(v).toLocaleString('pt-BR');
 
-function documento(d?: string | null) {
+export function documento(d?: string | null) {
   const n = (d ?? '').replace(/\D/g, '');
   if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
   if (n.length === 11) return n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
   return d ?? '';
 }
-function telefone(t?: string | null) {
+export function telefone(t?: string | null) {
   const n = (t ?? '').replace(/\D/g, '');
   if (n.length === 11) return n.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
   if (n.length === 10) return n.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
