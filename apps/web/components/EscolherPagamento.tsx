@@ -131,6 +131,16 @@ export function EscolherPagamento({
         ))}
         <option value={CALENDARIO}>Escolher as datas no calendário</option>
       </Selecao>
+      {!valor && !travado && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-lg border border-marca/40 px-3 py-2 text-sm text-marca hover:bg-marca/5"
+          onClick={() => escolher(CALENDARIO)}
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden />
+          {meios.length ? 'Nenhum meio serve? Escolher as datas no calendário' : 'Escolher as datas no calendário'}
+        </button>
+      )}
       {!meios.length && (
         <p className="text-xs text-slate-500">
           Nenhum meio cadastrado ainda.{' '}
