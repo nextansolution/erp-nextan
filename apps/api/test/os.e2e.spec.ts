@@ -112,6 +112,9 @@ describe('ERP NEXTAN, ordens de serviço', () => {
       ['OS 1 (2/2)', '90.00', '2027-01-15'],
     ]);
     expect(r.body.cobrancas.every((c: any) => c.status === 'EMITIDA')).toBe(true);
+    // A lista conta os boletos em aberto da OS (a tela usa para oferecer mandar tudo por e-mail).
+    const naLista = (await como(A).get('/ordens-servico?status=FATURADA')).body.dados.find((o: any) => o.id === os1.id);
+    expect(naLista).toMatchObject({ boletosAbertos: 2, formaPagamento: null });
     expect((await como(A).get(`/lancamentos?tipo=RECEBER&pessoaId=${cliente}`)).body.dados.filter((l: any) => l.origem === 'OS')).toHaveLength(2);
     // Faturada não muda mais nem fatura de novo.
     expect((await como(A).patch(`/ordens-servico/${os1.id}`, { desconto: '0' })).status).toBe(400);

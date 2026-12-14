@@ -10,6 +10,9 @@ import { EditorDatas, EscolherPagamento } from '@/components/EscolherPagamento';
 import { datasDoMeio, MeioPagamento } from '@/lib/pagamento';
 import { FotosOs } from '@/components/FotosOs';
 import { EmailsDaOs } from '@/components/EmailsDaOs';
+import { EnviarOsEmail } from '@/components/EnviarOsEmail';
+import { useModulos } from '@/lib/modulos';
+import { mensagemNota } from '@/lib/nfse';
 import { Estornar, textoEstorno } from '@/components/Estornar';
 import { CampoTexto, ordenarCampos, SELO_EQUIPE } from '@/components/CampoTexto';
 import { ListaArrastavel } from '@/components/ListaArrastavel';
@@ -59,6 +62,7 @@ export default function FormOs() {
   const perfil = lerSessao()?.usuario.perfil ?? 'LEITURA';
   const pode = perfil !== 'LEITURA';
   const financeiro = perfil === 'ADMIN' || perfil === 'FINANCEIRO';
+  const { ligado } = useModulos();
 
   const [f, setF] = useState<any>({
     clienteId: '',
@@ -92,6 +96,22 @@ export default function FormOs() {
     const m = lista.find((x) => x.id === o.meioPagamentoId);
     return m ? datasDoMeio(m.dias) : o.vencimentos?.length ? o.vencimentos : [hoje()];
   };
+  /**
+   * Faturamento novo. Com meio no boleto (ou vindo de "Faturar, emitir e enviar tudo"), já vem marcado
+   * emitir a NFS-e e abrir o e-mail com tudo junto.
+   */
+  const novoFaturamento = (o: any, lista = meios, tudo = false) => {
+    const boleto = lista.find((x) => x.id === o.meioPagamentoId)?.forma === 'BOLETO';
+    return {
+      vencimentos: datasSugeridas(o, lista),
+      contaBancariaId: '',
+      emitirCobranca: true,
+      emitirNfse: (tudo || boleto) && ligado('nfse') && Number(o.totalServicos) > 0,
+      enviarEmail: tudo || boleto,
+    };
+  };
+  /** E-mail aberto logo depois do faturamento, com o resumo do que foi feito. */
+  const [emailDepois, setEmailDepois] = useState<string | null>(null);
   const [confirmarStatus, setConfirmarStatus] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{
     tipo: 'erro' | 'ok';
@@ -147,7 +167,7 @@ export default function FormOs() {
         aplicar(o);
         // Veio do botão Ações > Faturar da lista: já abre o faturamento.
         if (new URLSearchParams(window.location.search).get('faturar') && o.status === 'CONCLUIDA' && financeiro)
-          pMeios.then((l) => setFat({ vencimentos: datasSugeridas(o, l), contaBancariaId: '', emitirCobranca: true }));
+          pMeios.then((l) => setFat(novoFaturamento(o, l, !!new URLSearchParams(window.location.search).get('tudo'))));
       });
     else if (new URLSearchParams(window.location.search).get('agrupar')) {
       const ids = new URLSearchParams(window.location.search).get('agrupar')!.split(',');
@@ -333,17 +353,34 @@ export default function FormOs() {
     setAviso(null);
     setOcupado(true);
     try {
+      const { emitirNfse, enviarEmail, ...corpo } = fat;
       const r = await api(`/ordens-servico/${id}/faturar`, {
         metodo: 'POST',
-        corpo: { ...fat, contaBancariaId: fat.contaBancariaId || null },
+        corpo: { ...corpo, contaBancariaId: fat.contaBancariaId || null },
       });
       aplicar(r);
       setFat(null);
       const erros = r.cobrancas.filter((c: any) => c.status !== 'EMITIDA').length;
-      setAviso({
-        tipo: erros ? 'erro' : 'ok',
-        texto: `OS faturada em ${r.faturamento.length}x.${r.cobrancas.length ? (erros ? ` ${erros} boleto(s) com erro: veja em Cobranças.` : ' Boleto(s) emitido(s).') : ''}`,
-      });
+      const partes = [`OS faturada em ${r.faturamento.length}x.`];
+      if (r.cobrancas.length) partes.push(erros ? `${erros} boleto(s) com erro: veja em Cobranças.` : r.cobrancas.length === 1 ? 'Boleto emitido.' : `${r.cobrancas.length} boletos emitidos.`);
+      let falhou = !!erros;
+      // A nota sai depois do faturamento: se o governo recusar, a OS continua faturada e o resto segue.
+      if (emitirNfse) {
+        try {
+          const n = await api<any>(`/nfse/os/${id}`, { metodo: 'POST', corpo: {} });
+          if (n.status === 'EMITIDA') partes.push(`NFS-e${n.numero ? ` nº ${n.numero}` : ''} emitida.`);
+          else if (n.status === 'PENDENTE') partes.push('NFS-e enviada; o governo ainda não respondeu (confira em Fiscal › NFS-e).');
+          else {
+            falhou = true;
+            partes.push(`NFS-e não emitida: ${mensagemNota(n)}`);
+          }
+        } catch (e: any) {
+          falhou = true;
+          partes.push(`NFS-e não emitida: ${e.message}`);
+        }
+      }
+      if (enviarEmail) setEmailDepois(partes.join(' '));
+      else setAviso({ tipo: falhou ? 'erro' : 'ok', texto: partes.join(' ') });
     } catch (e: any) {
       setAviso({ tipo: 'erro', texto: e.message });
     } finally {
@@ -473,13 +510,7 @@ export default function FormOs() {
             {financeiro && os.status === 'CONCLUIDA' && !fat && (
               <Botao
                 type="button"
-                onClick={() =>
-                  setFat({
-                    vencimentos: datasSugeridas(os),
-                    contaBancariaId: '',
-                    emitirCobranca: true,
-                  })
-                }
+                onClick={() => setFat(novoFaturamento(os))}
               >
                 Faturar {formatarMoeda(os.total)}
               </Botao>
@@ -488,6 +519,17 @@ export default function FormOs() {
         </section>
       )}
 
+      {emailDepois && os && (
+        <EnviarOsEmail
+          os={os}
+          topo={<Aviso tipo={/não emitida|com erro/.test(emailDepois) ? 'erro' : 'ok'}>{emailDepois}</Aviso>}
+          aoFechar={() => setEmailDepois(null)}
+          aoEnviar={(texto) => {
+            setEmailDepois(null);
+            setAviso({ tipo: 'ok', texto });
+          }}
+        />
+      )}
       {fat && (
         <section className="space-y-4 rounded-xl border border-marca/30 bg-marca-clara p-6">
           <h2 className="font-medium">
@@ -508,9 +550,24 @@ export default function FormOs() {
               Emitir boleto/Pix agora
             </label>
           </div>
+          <fieldset className="space-y-2 rounded-lg border border-marca/20 bg-white/60 p-3 text-sm">
+            <legend className="px-1 font-medium text-slate-700">Depois de faturar</legend>
+            {ligado('nfse') && Number(os.totalServicos) > 0 && (
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" checked={fat.emitirNfse} onChange={(e) => setFat({ ...fat, emitirNfse: e.target.checked })} />
+                <span>Emitir a NFS-e dos serviços ({formatarMoeda(os.totalServicos)})</span>
+              </label>
+            )}
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" checked={fat.enviarEmail} onChange={(e) => setFat({ ...fat, enviarEmail: e.target.checked })} />
+              <span>
+                Enviar tudo por e-mail ao cliente: OS, boletos e nota. Abre a janela do e-mail para você escolher os documentos e conferir antes de sair.
+              </span>
+            </label>
+          </fieldset>
           <div className="flex gap-2">
             <Botao type="button" disabled={ocupado} onClick={faturar}>
-              {ocupado ? 'Faturando…' : 'Confirmar faturamento'}
+              {ocupado ? 'Faturando…' : fat.emitirNfse || fat.enviarEmail ? 'Faturar e continuar' : 'Confirmar faturamento'}
             </Botao>
             <Botao type="button" variante="secundario" onClick={() => setFat(null)}>
               Voltar

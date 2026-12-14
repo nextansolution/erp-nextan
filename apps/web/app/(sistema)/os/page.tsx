@@ -1,14 +1,15 @@
 'use client';
 
-import { Ban, Barcode, CheckCircle2, Image as ImageIcon, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
+import { Ban, CheckCircle2, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Dialogo } from '@/components/Dialogo';
+import { EnviarOsEmail } from '@/components/EnviarOsEmail';
 import { Estornar, textoEstorno } from '@/components/Estornar';
 import { Acao, MenuAcoes } from '@/components/MenuAcoes';
-import { Aviso, Botao, BotaoLink, Cabecalho, Campo, Paginacao, Selo } from '@/components/ui';
-import { api, apiArquivo, formatarMoeda, lerSessao } from '@/lib/api';
+import { Aviso, Botao, BotaoLink, Cabecalho, Paginacao, Selo } from '@/components/ui';
+import { api, formatarMoeda, lerSessao } from '@/lib/api';
 import { CLASSE_DESTAQUE, lerDestaque, rolarAte } from '@/lib/destaque';
 import { mensagemNota } from '@/lib/nfse';
 import { NotaEmitida } from '@/components/NotaEmitida';
@@ -35,10 +36,11 @@ export default function OrdensServico() {
   const [estornar, setEstornar] = useState<string | null>(null);
   /** Ação que pede confirmação (cancelar, excluir). */
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
-  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string; documentos: DocumentoOs[]; marcados: string[] } | null>(null);
+  const [email, setEmail] = useState<{ id: string; numero: number; topo?: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** NFS-e da OS: dados que a nota vai levar, para o usuário escolher entre emitir agora ou revisar. */
-  const [notaOs, setNotaOs] = useState<{ os: any; dados: any } | null>(null);
+  /** `enviarDepois`: ao autorizar a nota, já abre o e-mail com a nota e os boletos da OS. */
+  const [notaOs, setNotaOs] = useState<{ os: any; dados: any; enviarDepois: boolean } | null>(null);
   const [notaEmitida, setNotaEmitida] = useState<any>(null);
   /** OS marcadas para agrupar (vale entre páginas e abas). */
   const [marcadas, setMarcadas] = useState<Record<string, { numero: number; clienteId: string; cliente: string }>>({});
@@ -112,7 +114,7 @@ export default function OrdensServico() {
     const lista: Acao[] = [
       { rotulo: 'Abrir', icone: FileText, aoClicar: () => router.push(`/os/${o.id}`) },
       { rotulo: 'Imprimir', icone: Printer, aoClicar: () => window.open(`/imprimir/os/${o.id}`, '_blank') },
-      { rotulo: 'Enviar por e-mail', icone: Mail, dica: 'Você revisa o texto antes de enviar', desabilitada: !pode, aoClicar: () => prepararEmail(o) },
+      { rotulo: 'Enviar por e-mail', icone: Mail, dica: 'Você revisa o texto antes de enviar', desabilitada: !pode, aoClicar: () => setEmail(o) },
       { rotulo: 'Enviar por WhatsApp', icone: MessageCircle, selo: 'em breve', dica: 'Pela API oficial do WhatsApp', aoClicar: () => router.push('/integracoes') },
       ...(agrupavel(o)
         ? [{ rotulo: marcadas[o.id] ? 'Desmarcar do agrupamento' : 'Agrupar com outras OS', icone: Layers, dica: 'Marque outras OS do mesmo cliente', aoClicar: () => marcar(o) }]
@@ -180,7 +182,7 @@ export default function OrdensServico() {
     setErro('');
     setOk('');
     try {
-      setNotaOs({ os: o, dados: await api(`/nfse/os/${o.id}`) });
+      setNotaOs({ os: o, dados: await api(`/nfse/os/${o.id}`), enviarDepois: o.boletosAbertos > 0 });
     } catch (e: any) {
       setErro(e.message);
     }
@@ -191,7 +193,9 @@ export default function OrdensServico() {
     setOcupado(true);
     try {
       const n = await api<any>(`/nfse/os/${notaOs.os.id}`, { metodo: 'POST', corpo: {} });
-      if (n.status === 'EMITIDA') setNotaEmitida(n);
+      if (n.status === 'EMITIDA' && notaOs.enviarDepois)
+        setEmail({ id: notaOs.os.id, numero: notaOs.os.numero, topo: `NFS-e${n.numero ? ` nº ${n.numero}` : ''} emitida. Confira abaixo o que vai para o cliente e clique em Enviar.` });
+      else if (n.status === 'EMITIDA') setNotaEmitida(n);
       else if (n.status === 'PENDENTE') setOk(`A nota da OS ${notaOs.os.numero} foi enviada, mas o governo ainda não respondeu. Confira em Fiscal › NFS-e (botão Atualizar).`);
       else setErro(mensagemNota(n));
       setNotaOs(null);
@@ -203,51 +207,9 @@ export default function OrdensServico() {
     }
   }
 
-  /** Rascunho do e-mail da OS (mensagem + resumo em HTML + PDF anexo); nada sai sem o usuário clicar em Enviar. */
-  async function prepararEmail(o: any) {
-    setErro('');
-    try {
-      const r = await api(`/ordens-servico/${o.id}/email`);
-      const documentos: DocumentoOs[] = r.documentos ?? [];
-      setEmail({ os: o, para: r.para, assunto: r.assunto, texto: r.mensagem, documentos, marcados: documentos.filter((d) => d.marcado).map((d) => d.id) });
-    } catch (e: any) {
-      setErro(e.message);
-    }
-  }
-
-  /** Abre o PDF que vai anexado, para conferir antes de enviar. */
-  async function verPdf() {
-    if (!email) return;
-    const janela = window.open('', '_blank');
-    try {
-      const url = await apiArquivo(`/ordens-servico/${email.os.id}/pdf`);
-      if (janela) janela.location.href = url;
-      else window.location.href = url;
-    } catch (e: any) {
-      janela?.close();
-      setErro(e.message);
-    }
-  }
-
-  async function enviarEmail() {
-    if (!email) return;
-    setErro('');
-    setOcupado(true);
-    try {
-      const m = await api(`/ordens-servico/${email.os.id}/email`, {
-        metodo: 'POST',
-        corpo: { para: email.para, assunto: email.assunto, mensagem: email.texto, documentos: email.marcados },
-      });
-      if (m.status === 'ERRO') throw new Error(`O servidor de e-mail recusou: ${m.erro}`);
-      const n = email.marcados.length;
-      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}${n ? `, com ${n === 1 ? '1 documento' : `${n} documentos`}` : ''}.`);
-      setEmail(null);
-    } catch (e: any) {
-      setErro(e.message);
-    } finally {
-      setOcupado(false);
-    }
-  }
+  /** OS no boleto que ainda não foi faturada: oferece faturar + boleto + nota + e-mail de uma vez. */
+  const tudoDeUmaVez = (o: any) =>
+    financeiro && o.formaPagamento === 'BOLETO' && Number(o.total) > 0 && ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO', 'CONCLUIDA'].includes(o.status);
 
   /** Opções do botão da coluna Situação: só as mudanças que a OS aceita. */
   function opcoesSituacao(o: any): Acao[] {
@@ -285,11 +247,12 @@ export default function OrdensServico() {
     }
   }
 
-  async function concluirEFaturar(o: any) {
+  /** `tudo`: a tela da OS abre o faturamento já marcando "emitir a NFS-e" e "enviar tudo por e-mail". */
+  async function concluirEFaturar(o: any, tudo = false) {
     setErro('');
     try {
-      await api(`/ordens-servico/${o.id}/status`, { metodo: 'POST', corpo: { status: 'CONCLUIDA' } });
-      router.push(`/os/${o.id}?faturar=1`);
+      if (o.status !== 'CONCLUIDA') await api(`/ordens-servico/${o.id}/status`, { metodo: 'POST', corpo: { status: 'CONCLUIDA' } });
+      router.push(`/os/${o.id}?faturar=1${tudo ? '&tudo=1' : ''}`);
     } catch (e: any) {
       setErro(`OS ${o.numero}: ${e.message}`);
     }
@@ -377,6 +340,28 @@ export default function OrdensServico() {
                 </div>
               </dl>
               <p className="mt-3 text-xs text-slate-500">A nota leva só os serviços da OS (produtos vão na NF-e). Se a OS tem desconto, a parte dos serviços já está descontada.</p>
+              {tudoDeUmaVez(notaOs.os) && (
+                <div className="mt-4 rounded-lg border border-marca/40 bg-marca/5 p-3 text-sm">
+                  <p className="font-medium text-slate-800">Esta OS é paga no boleto e ainda não foi faturada.</p>
+                  <p className="mt-1 text-slate-600">Quer fazer tudo de uma vez? O ERP fatura, emite o boleto e esta nota e abre o e-mail para o cliente com tudo junto (você confere antes de enviar).</p>
+                  <Botao type="button" className="mt-3 w-full sm:w-auto" disabled={ocupado} onClick={() => concluirEFaturar(notaOs.os, true)}>
+                    Faturar, emitir e enviar tudo
+                  </Botao>
+                </div>
+              )}
+              {notaOs.os.boletosAbertos > 0 && (
+                <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-marca"
+                    checked={notaOs.enviarDepois}
+                    onChange={(e) => setNotaOs({ ...notaOs, enviarDepois: e.target.checked })}
+                  />
+                  <span>
+                    Depois de emitir, enviar a nota e {notaOs.os.boletosAbertos === 1 ? 'o boleto' : `os ${notaOs.os.boletosAbertos} boletos`} por e-mail ao cliente (você confere antes)
+                  </span>
+                </label>
+              )}
             </>
           )}
           <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -398,65 +383,15 @@ export default function OrdensServico() {
         </Dialogo>
       )}
       {email && (
-        <Dialogo titulo={`Enviar a OS ${email.os.numero} por e-mail`} aoFechar={() => setEmail(null)}>
-          <div className="space-y-3">
-            <Campo rotulo="Para" type="email" value={email.para} onChange={(e) => setEmail({ ...email, para: e.target.value })} placeholder="e-mail do cliente" />
-            <Campo rotulo="Assunto" value={email.assunto} onChange={(e) => setEmail({ ...email, assunto: e.target.value })} />
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium text-slate-700">Mensagem</span>
-              <textarea
-                rows={7}
-                value={email.texto}
-                onChange={(e) => setEmail({ ...email, texto: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
-              />
-            </label>
-            <fieldset className="rounded-lg border border-dashed border-marca/40 bg-marca/5 px-3 py-2 text-sm">
-              <legend className="px-1 font-medium text-slate-700">O que enviar junto</legend>
-              <ul className="divide-y divide-marca/10">
-                {email.documentos.map((d) => {
-                  const marcado = email.marcados.includes(d.id);
-                  return (
-                    <li key={d.id} className="flex items-center gap-3 py-2">
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 h-5 w-5 shrink-0 accent-marca"
-                          checked={marcado}
-                          onChange={() => setEmail({ ...email, marcados: marcado ? email.marcados.filter((x) => x !== d.id) : [...email.marcados, d.id] })}
-                        />
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5 font-medium text-slate-800">
-                            <IconeDocumento tipo={d.tipo} /> {d.nome}
-                          </span>
-                          <span className="block text-xs text-slate-500">{d.detalhe}</span>
-                        </span>
-                      </label>
-                      {d.tipo === 'OS' && (
-                        <button type="button" onClick={verPdf} className="shrink-0 text-xs text-marca underline">
-                          Ver
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {email.documentos.length === 1 && <p className="pb-1 text-xs text-slate-500">Boletos, notas fiscais e fotos desta OS aparecem aqui quando existirem.</p>}
-            </fieldset>
-            <p className="text-xs text-slate-500">
-              Abaixo da sua mensagem, o e-mail mostra o resumo da OS e, de cada boleto marcado, a linha digitável, o Pix e o link do PDF. A nota vai em PDF e XML. Sai pela caixa de e-mail
-              da empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão.
-            </p>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Botao type="button" variante="secundario" onClick={() => setEmail(null)}>
-                Voltar
-              </Botao>
-              <Botao type="button" disabled={ocupado || !email.para.trim()} onClick={enviarEmail}>
-                {ocupado ? 'Enviando…' : 'Enviar'}
-              </Botao>
-            </div>
-          </div>
-        </Dialogo>
+        <EnviarOsEmail
+          os={email}
+          topo={email.topo && <Aviso tipo="ok">{email.topo}</Aviso>}
+          aoFechar={() => setEmail(null)}
+          aoEnviar={(texto) => {
+            setEmail(null);
+            setOk(texto);
+          }}
+        />
       )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="tabela-cartoes w-full text-sm">
@@ -557,10 +492,3 @@ export default function OrdensServico() {
   );
 }
 
-type DocumentoOs = { id: string; tipo: 'OS' | 'BOLETO' | 'NFSE' | 'FOTO'; nome: string; detalhe: string; marcado: boolean };
-
-/** Ícone de cada tipo de documento na escolha do e-mail. */
-function IconeDocumento({ tipo }: { tipo: DocumentoOs['tipo'] }) {
-  const Icone = { OS: FileText, BOLETO: Barcode, NFSE: ReceiptText, FOTO: ImageIcon }[tipo];
-  return <Icone className="h-4 w-4 shrink-0 text-marca" aria-hidden />;
-}
