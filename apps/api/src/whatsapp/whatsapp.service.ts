@@ -2,8 +2,13 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { ModuleRef } from '@nestjs/core';
 import type Anthropic from '@anthropic-ai/sdk';
 import { and, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { AgendaController } from '../agenda/agenda.controller';
+import { compromissoSchema, remarcarSchema } from '../agenda/agenda.schemas';
+import { textoAviso } from '../agenda/agenda.service';
+import { AvisoAgendaService } from '../agenda/aviso-agenda';
 import { AssistenteService, RespostaAssistente } from '../assistente/assistente.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { ModulosService } from '../modulos/modulos.service';
 import type { UsuarioLogado } from '../common/auth';
 import { chaveCelular, numeroInternacional } from '../common/celular';
 import { config } from '../config';
@@ -34,6 +39,7 @@ const MAX_MIDIA = 10 * 1024 * 1024;
 const PALAVRAS_CONFIRMAR = /^(sim|s|confirmar|confirmo|confirma|ok|pode)[.! ]*$/i;
 const PALAVRAS_CANCELAR = /^(n[aã]o|cancelar|cancela)[.! ]*$/i;
 const PERFIS_FINANCEIRO = new Set(['ADMIN', 'FINANCEIRO']);
+const PERFIS_AGENDA = new Set(['ADMIN', 'FINANCEIRO', 'OPERACIONAL']);
 
 /**
  * WhatsApp da equipe com o ERP: a pessoa manda texto, áudio, foto do cupom ou
@@ -54,6 +60,8 @@ export class WhatsappService {
     private readonly assistente: AssistenteService,
     private readonly auditoria: AuditoriaService,
     private readonly moduleRef: ModuleRef,
+    private readonly avisoAgenda: AvisoAgendaService,
+    private readonly modulos: ModulosService,
   ) {}
 
   // ---------------------------------------------------------------- webhook
@@ -232,6 +240,12 @@ export class WhatsappService {
     };
 
     try {
+      // 0) Botão do aviso da agenda (Ok, Lembrar em 15 min, Desmarcar).
+      if (r.tipo === 'botao' && r.botaoId?.startsWith('agenda:')) {
+        const [, acao, id] = r.botaoId.split(':');
+        return await responder({ tipo: 'texto', texto: await this.avisoAgenda.responder(u, acao, id ?? '') });
+      }
+
       // 1) Botão Confirmar/Cancelar, ou "sim"/"não" digitado com uma pendência só.
       const decisao = await this.decisao(u, r);
       if (decisao) return await this.resolver(u, decisao.id, decisao.confirmar, responder);
@@ -361,9 +375,16 @@ export class WhatsappService {
     if (!confirmar) return responder({ tipo: 'texto', texto: `Cancelado. Nada foi lançado: ${pend.titulo}` });
 
     try {
-      await this.executar(u, pend.requisicao);
+      const feito: any = await this.executar(u, pend.requisicao);
       await this.dbs.comEmpresa(u.empresaId, (tx) => tx.update(whatsappPendencias).set({ resultado: 'ok' }).where(eq(whatsappPendencias.id, id)));
-      await responder({ tipo: 'texto', texto: `✅ Feito: ${pend.titulo}` });
+      // Compromisso marcado: diz quando o aviso vai chegar.
+      const aviso =
+        feito?.status === 'AGENDADO' && 'avisoEm' in feito
+          ? feito.avisoEm
+            ? `\n⏰ Te aviso aqui no WhatsApp ${textoAviso(feito.avisoMinutos)}.`
+            : '\nSem aviso no WhatsApp para este compromisso.'
+          : '';
+      await responder({ tipo: 'texto', texto: `✅ Feito: ${pend.titulo}${aviso}` });
     } catch (e: any) {
       const motivo = e?.response?.message ? [].concat(e.response.message).join('; ') : (e?.message ?? 'erro');
       await this.dbs.comEmpresa(u.empresaId, (tx) => tx.update(whatsappPendencias).set({ status: 'ERRO', resultado: String(motivo).slice(0, 1000) }).where(eq(whatsappPendencias.id, id)));
@@ -371,15 +392,26 @@ export class WhatsappService {
     }
   }
 
-  /** As mesmas rotas que a tela chamaria. Todas são de escrita no financeiro: perfil ADMIN ou FINANCEIRO. */
+  /** As mesmas rotas que a tela chamaria, com o perfil de quem confirmou: financeiro (ADMIN/FINANCEIRO) e agenda (menos LEITURA). */
   private async executar(u: UsuarioLogado, r: { metodo: 'POST'; caminho: string; corpo: Record<string, unknown> }) {
-    if (!PERFIS_FINANCEIRO.has(u.perfil)) throw new ForbiddenException('Seu perfil não tem acesso a esta função');
-    const ctrl = this.moduleRef.get(LancamentosController, { strict: false });
     const ler = <T>(esquema: { safeParse: (v: unknown) => any }, v: unknown): T => {
       const x = esquema.safeParse(v);
       if (!x.success) throw new BadRequestException(x.error.issues.map((i: any) => i.message).join('; '));
       return x.data;
     };
+    const ag = r.caminho.match(/^\/agenda(?:\/([0-9a-f-]{36})\/(cancelar|remarcar))?$/);
+    if (ag) {
+      if (r.metodo !== 'POST') throw new BadRequestException('Ação desconhecida');
+      if (!PERFIS_AGENDA.has(u.perfil)) throw new ForbiddenException('Seu perfil não tem acesso a esta função');
+      if ((await this.modulos.desligados(u.empresaId)).includes('agenda')) throw new ForbiddenException('O módulo Agenda não está ligado para a sua empresa');
+      const agenda = this.moduleRef.get(AgendaController, { strict: false });
+      const [, cid, acaoAgenda] = ag;
+      if (!cid) return agenda.criar(u, ler(compromissoSchema, { ...r.corpo, origem: 'WHATSAPP' }));
+      if (acaoAgenda === 'cancelar') return agenda.cancelar(u, cid);
+      return agenda.remarcar(u, cid, ler(remarcarSchema, r.corpo));
+    }
+    if (!PERFIS_FINANCEIRO.has(u.perfil)) throw new ForbiddenException('Seu perfil não tem acesso a esta função');
+    const ctrl = this.moduleRef.get(LancamentosController, { strict: false });
     const m = r.caminho.match(/^\/lancamentos(?:\/([0-9a-f-]{36})\/(baixa|enviar-whatsapp|enviar-email)|\/(despesa))?$/);
     if (r.metodo !== 'POST' || !m) throw new BadRequestException('Ação desconhecida');
     const [, id, acao, despesa] = m;

@@ -8,6 +8,7 @@ import {
   Bot,
   Building2,
   Blocks,
+  CalendarDays,
   Handshake,
   ChartColumn,
   ChevronDown,
@@ -54,6 +55,7 @@ type Grupo = { grupo: string; icone: LucideIcon; itens: Item[] };
 const MENU: (Item | Grupo)[] = [
   { href: '/inicio', rotulo: 'Início', icone: House },
   { href: '/assistente', rotulo: 'Assistente', icone: Bot, modulo: 'ia' },
+  { href: '/agenda', rotulo: 'Agenda', icone: CalendarDays, modulo: 'agenda' },
   { href: '/pessoas?papel=cliente', rotulo: 'Clientes', icone: Users, base: '/pessoas' },
   { href: '/crm', rotulo: 'CRM (em breve)', icone: Handshake, modulo: 'crm' },
   { href: '/os', rotulo: 'Ordens de serviço', icone: Wrench, modulo: 'os' },

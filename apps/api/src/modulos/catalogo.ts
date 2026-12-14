@@ -13,6 +13,7 @@ export const MODULOS = [
   { id: 'nfe', nome: 'NF-e', descricao: 'Nota fiscal de produtos.', emBreve: true },
   { id: 'nfce', nome: 'NFC-e', descricao: 'Nota fiscal de consumidor (cupom).', emBreve: true },
   { id: 'ia', nome: 'Assistente com IA', descricao: 'Assistente que consulta o ERP e prepara ações para você confirmar.' },
+  { id: 'agenda', nome: 'Agenda', descricao: 'Compromissos da equipe, marcar falando ou escrevendo e aviso no WhatsApp.' },
   { id: 'whatsapp', nome: 'WhatsApp', descricao: 'Equipe lança despesas e pede boletos pelo WhatsApp; boleto pelo WhatsApp do cliente.' },
 ] as const;
 
