@@ -640,13 +640,13 @@ export class NfseService {
     }
     if (!c?.certificadoCifrado) throw new BadRequestException('Envie o certificado digital antes.');
     const cert = this.certificado(c);
-    const ev = montarCancelamento({ ambiente: nota.ambiente as Ambiente, emitidoEm: new Date(Date.now() - 60_000), cnpj, chaveAcesso: nota.chaveAcesso, codigoMotivo: d.codigoMotivo, motivo: d.motivo });
+    const ev = montarCancelamento({ ambiente: nota.ambiente as Ambiente, emitidoEm: new Date(Date.now() - 60_000), cnpj, chaveAcesso: nota.chaveAcesso, codigoMotivo: d.codigoMotivo, motivo: d.motivo, leiaute: leiauteDo(nota.ambiente as Ambiente) });
     const r = await this.sefin
       .enviar(nota.ambiente as Ambiente, 'POST', `nfse/${nota.chaveAcesso}/eventos`, cert, { pedidoRegistroEventoXmlGZipB64: compactar(assinarXml(ev.xml, 'infPedReg', cert)) })
       .catch((e) => {
         throw new BadRequestException(`Não foi possível falar com o governo: ${e?.message ?? 'erro de rede'}`);
       });
-    if (r.status < 200 || r.status >= 300) throw new BadRequestException(`O governo não cancelou a nota: ${mensagensDeErro(r)}`);
+    if (r.status < 200 || r.status >= 300) throw new BadRequestException(`O governo (Sefin Nacional) não cancelou a nota: ${comoResolver(mensagensDeErro(r))}`);
     return this.gravar(autor, nota, { status: 'CANCELADA', canceladaEm: new Date(), motivoCancelamento: d.motivo });
   }
 }

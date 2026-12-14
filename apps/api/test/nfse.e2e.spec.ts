@@ -374,11 +374,18 @@ describe('NFS-e Nacional', () => {
   it('cancela a nota no governo com motivo', async () => {
     const [n] = await notas('?status=EMITIDA');
     expect((await como(A).post(`/nfse/notas/${n.id}/cancelar`, { motivo: 'curto' })).status).toBe(400);
+    // Recusa do governo no formato da rota de eventos ("erro" é uma lista): a mensagem real chega na tela.
+    sefin.respostas.push({ status: 400, corpo: { tipoAmbiente: 2, versaoAplicativo: 'SefinNac_Pre_1.4.0', erro: [{ codigo: 'E1801', descricao: 'Evento recusado', complemento: 'detalhe' }] } });
+    const recusa = await como(A).post(`/nfse/notas/${n.id}/cancelar`, { codigoMotivo: '2', motivo: 'Serviço não foi prestado neste mês' });
+    expect(recusa.status).toBe(400);
+    expect(recusa.body.message).toBe('O governo (Sefin Nacional) não cancelou a nota: E1801 - Evento recusado - detalhe');
     const r = await como(A).post(`/nfse/notas/${n.id}/cancelar`, { codigoMotivo: '2', motivo: 'Serviço não foi prestado neste mês' });
     expect(r.body.status).toBe('CANCELADA');
     const ev = sefin.chamadas.at(-1)!;
     expect(ev.caminho).toBe(`nfse/${n.chaveAcesso}/eventos`);
-    expect(descompactar(ev.corpo.pedidoRegistroEventoXmlGZipB64)).toContain('<cMotivo>2</cMotivo>');
+    const xmlEv = descompactar(ev.corpo.pedidoRegistroEventoXmlGZipB64);
+    expect(xmlEv).toContain('<cMotivo>2</cMotivo>');
+    expect(xmlEv).toContain('versao="1.02"'); // produção restrita (leiaute rtc)
   });
 
   it('estorno da OS faturada com NFS-e: cancela as contas (até a recebida), a OS volta para concluída e a nota fica para cancelar em Fiscal', async () => {

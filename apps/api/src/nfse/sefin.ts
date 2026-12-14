@@ -67,9 +67,12 @@ export const descompactar = (b64: string) => gunzipSync(Buffer.from(b64, 'base64
 /** Junta as mensagens de erro da Sefin num texto que a pessoa entenda. */
 export function mensagensDeErro(r: RespostaHttp): string {
   const c = r.corpo;
-  const lista: any[] = Array.isArray(c?.erros) ? c.erros : Array.isArray(c?.Erros) ? c.Erros : c?.erro ? [c.erro] : [];
+  // O governo usa formatos diferentes conforme a rota: erros[], Erros[], erro[] (eventos) ou erro {}.
+  const bruta = c?.erros ?? c?.Erros ?? c?.erro ?? c?.Erro ?? [];
+  const lista: any[] = Array.isArray(bruta) ? bruta : [bruta];
   const textos = lista
     .map((e) => {
+      if (typeof e === 'string') return e;
       const cod = e?.codigo ?? e?.Codigo;
       const desc = e?.descricao ?? e?.Descricao ?? e?.mensagem ?? e?.Mensagem;
       const comp = e?.complemento ?? e?.Complemento;
@@ -80,5 +83,23 @@ export function mensagensDeErro(r: RespostaHttp): string {
   if (r.status === 403) return 'O governo recusou o certificado digital (403). Confira se é o A1 da empresa, se está válido e se o CNPJ é o mesmo.';
   if (r.status === 401) return 'O governo não autorizou o acesso (401).';
   if (typeof c === 'string' && c.trim()) return `Resposta ${r.status}: ${c.slice(0, 300)}`;
+  // Formato que não conhecemos: mostra o que veio, para não esconder a causa.
+  const texto = c && typeof c === 'object' ? textoDaResposta(c) : '';
+  if (texto) return `Resposta ${r.status}: ${texto}`;
   return `O governo respondeu com o código ${r.status}.`;
+}
+
+/** Junta os textos de uma resposta em formato desconhecido (sem datas e versões, que só atrapalham). */
+function textoDaResposta(c: Record<string, unknown>): string {
+  const ignorar = /^(tipoAmbiente|versaoAplicativo|dataHoraProcessamento)$/i;
+  const partes: string[] = [];
+  const andar = (v: unknown, chave?: string) => {
+    if (chave && ignorar.test(chave)) return;
+    if (typeof v === 'string' || typeof v === 'number') {
+      if (String(v).trim()) partes.push(chave ? `${chave}: ${v}` : String(v));
+    } else if (Array.isArray(v)) v.forEach((x) => andar(x));
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => andar(x, k));
+  };
+  andar(c);
+  return partes.join(' · ').slice(0, 400);
 }
