@@ -65,6 +65,8 @@ export interface PixOs {
 /** A OS como `OsService.carregar` devolve (só o que o documento usa). */
 export interface OsDoc {
   numero: number;
+  /** Ainda é orçamento: o documento sai como "Orçamento". */
+  orcamento?: boolean;
   status: string;
   dataAbertura: string;
   previsao: string | null;
@@ -134,7 +136,7 @@ function garantiaAte(dias: number | null, base: Date | string | null) {
 
 /** PDF da OS em A4, no mesmo desenho da impressão. */
 export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, logo: Logo | null): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `OS ${os.numero}`, Author: empresa.nomeFantasia || empresa.razaoSocial } });
+  const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: tituloOs(os), Author: empresa.nomeFantasia || empresa.razaoSocial } });
   const partes: Buffer[] = [];
   doc.on('data', (b: Buffer) => partes.push(b));
   const fim = new Promise<Buffer>((ok) => doc.on('end', () => ok(Buffer.concat(partes))));
@@ -167,8 +169,8 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, 
     .join(' · ');
   doc.font('Helvetica').fontSize(8).fillColor(CINZA).text(contato, esq, topo + 36, { width: larg * 0.62 });
   const yEsq = doc.y;
-  doc.font('Helvetica-Bold').fontSize(20).fillColor(ROXO).text(`OS ${os.numero}`, esq, topo, { width: larg, align: 'right' });
-  doc.font('Helvetica').fontSize(8).fillColor(CINZA).text(`Data da OS: ${dataBr(os.dataAbertura)}`, { width: larg, align: 'right' });
+  doc.font('Helvetica-Bold').fontSize(20).fillColor(ROXO).text(tituloOs(os), esq, topo, { width: larg, align: 'right' });
+  doc.font('Helvetica').fontSize(8).fillColor(CINZA).text(`Data${os.orcamento ? '' : ' da OS'}: ${dataBr(os.dataAbertura)}`, { width: larg, align: 'right' });
   doc.text(STATUS[os.status] ?? os.status, { width: larg, align: 'right' });
   let y = Math.max(yEsq, doc.y) + 8;
   linha(y, ROXO, 1.5);
@@ -294,11 +296,15 @@ export function cabecalhoLogo(nomeEmpresa: string, temLogo: boolean) {
 }
 
 /** Nome do arquivo anexado. */
-export const nomePdfOs = (numero: number) => `OS-${numero}.pdf`;
+export const nomePdfOs = (numero: number, orcamento = false) => `${orcamento ? 'Orcamento' : 'OS'}-${numero}.pdf`;
+/** Nome do documento: "Orçamento" enquanto o cliente não aprovou, senão "Ordem de serviço". */
+export const nomeDocOs = (os: { orcamento?: boolean }) => (os.orcamento ? 'Orçamento' : 'Ordem de serviço');
+/** Título curto do cabeçalho: "Orçamento 14" ou "OS 14". */
+export const tituloOs = (os: { numero: number; orcamento?: boolean }) => `${os.orcamento ? 'Orçamento' : 'OS'} ${os.numero}`;
 
 /** Mensagem inicial sugerida (o usuário pode mudar antes de enviar). */
 export function mensagemPadraoOs(os: OsDoc) {
-  return [`Olá, ${os.cliente.nomeFantasia || os.cliente.nome}.`, '', `Seguem os documentos da ordem de serviço nº ${os.numero}, anexados a este e-mail.`, '', 'Qualquer dúvida, é só responder este e-mail.'].join(
+  return [`Olá, ${os.cliente.nomeFantasia || os.cliente.nome}.`, '', `Seguem os documentos ${os.orcamento ? 'do orçamento' : 'da ordem de serviço'} nº ${os.numero}, anexados a este e-mail.`, '', 'Qualquer dúvida, é só responder este e-mail.'].join(
     '\n',
   );
 }
@@ -330,7 +336,7 @@ export interface DocumentosNoEmail {
   notas: NotaNoEmail[];
 }
 
-const SO_OS = (os: OsDoc): DocumentosNoEmail => ({ anexos: [nomePdfOs(os.numero)], boletos: [], notas: [] });
+const SO_OS = (os: OsDoc): DocumentosNoEmail => ({ anexos: [nomePdfOs(os.numero, os.orcamento)], boletos: [], notas: [] });
 
 /** Corpo do e-mail: a mensagem do usuário + resumo da OS + boletos/notas escolhidos. Versão em texto (para quem não lê HTML) e em HTML. */
 export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mensagem: string, temLogo: boolean, docs: DocumentosNoEmail = SO_OS(os)) {
@@ -341,7 +347,7 @@ export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mens
   const texto = [
     mensagem.trim(),
     '',
-    `--- Ordem de serviço nº ${os.numero} (${dataBr(os.dataAbertura)}) ---`,
+    `--- ${nomeDocOs(os)} nº ${os.numero} (${dataBr(os.dataAbertura)}) ---`,
     ...(os.equipamento ? [`Equipamentos: ${os.equipamento}`] : []),
     `${r.solicitacao}: ${os.solicitacao}`,
     ...(os.solucao ? [`${r.solucao}: ${os.solucao}`] : []),
@@ -384,7 +390,7 @@ export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mens
 ${cabecalhoLogo(nomeEmpresa, temLogo)}
 <tr><td style="background:${ROXO};padding:20px 24px;color:#ffffff">
 <div style="font-size:13px;opacity:.85">${esc(nomeEmpresa)}</div>
-<div style="font-size:22px;font-weight:bold">Ordem de serviço nº ${os.numero}</div>
+<div style="font-size:22px;font-weight:bold">${nomeDocOs(os)} nº ${os.numero}</div>
 <div style="font-size:13px;opacity:.85">${esc(dataBr(os.dataAbertura))} · ${esc(STATUS[os.status] ?? os.status)}</div>
 </td></tr>
 <tr><td style="padding:24px">
@@ -412,7 +418,7 @@ ${
     ? `<div style="margin:16px 0;padding:16px;border-radius:8px;background:#f4f2f8">
 <div style="font-size:12px;color:${CINZA};text-transform:uppercase;letter-spacing:.3px">${pix.entrada ? 'Entrada no Pix' : 'Pague com Pix'}</div>
 <div style="font-size:20px;font-weight:bold;margin:2px 0 8px">${esc(reais(pix.valor))}</div>
-<div style="font-size:13px;color:${CINZA};margin-bottom:6px">Pix copia e cola${docs.anexos.includes(nomePdfOs(os.numero)) ? ' (o QR code está no PDF anexado)' : ''}:</div>
+<div style="font-size:13px;color:${CINZA};margin-bottom:6px">Pix copia e cola${docs.anexos.includes(nomePdfOs(os.numero, os.orcamento)) ? ' (o QR code está no PDF anexado)' : ''}:</div>
 <div style="font-family:monospace;font-size:12px;background:#ffffff;border:1px solid #e2e8f0;padding:10px;border-radius:6px;word-break:break-all">${esc(pix.codigo)}</div>
 </div>`
     : ''

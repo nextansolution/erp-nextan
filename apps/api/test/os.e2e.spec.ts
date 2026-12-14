@@ -12,6 +12,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { rodarMigracoes } from '../src/db/migrate';
+import { emailDaOs, mensagemPadraoOs, nomePdfOs } from '../src/os/os-documento';
 
 describe('ERP NEXTAN, ordens de serviço', () => {
   let app: INestApplication;
@@ -384,5 +385,29 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     // Outra empresa não usa a chave desta.
     expect((await como(B).post('/pix/codigo', { valor: '10' })).status).toBe(400);
     expect((await como(B).post('/pix/codigo', { valor: '10', contaBancariaId: conta })).status).toBe(400);
+  });
+  it('orçamento: marca na OS, aparece na lista, sai como "Orçamento" no documento e deixa de ser ao faturar', async () => {
+    const r = await como(tokenTecnico).post('/ordens-servico', {
+      clienteId: cliente,
+      orcamento: true,
+      solicitacao: 'Orçar troca de tela',
+      itens: [{ descricao: 'Tela', valorUnitario: '300,00' }],
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.orcamento).toBe(true);
+    const naLista = (await como(A).get('/ordens-servico?busca=troca de tela')).body.dados[0];
+    expect(naLista.orcamento).toBe(true);
+    // Sem o campo, a OS continua como estava; desmarcar grava no histórico.
+    expect((await como(A).post('/ordens-servico', { clienteId: cliente, solicitacao: 'OS comum' })).body.orcamento).toBe(false);
+    expect((await como(A).patch(`/ordens-servico/${r.body.id}`, { solucao: 'ok' })).body.orcamento).toBe(true);
+    const os = r.body;
+    expect(nomePdfOs(os.numero, true)).toBe(`Orcamento-${os.numero}.pdf`);
+    expect(emailDaOs({ ...os, total: '300.00' }, { razaoSocial: 'NEXTAN' } as any, null, 'Olá', false).texto).toContain(`--- Orçamento nº ${os.numero}`);
+    expect(mensagemPadraoOs(os)).toContain('do orçamento');
+    // Faturou = o cliente aprovou: deixa de ser orçamento.
+    await como(A).post(`/ordens-servico/${os.id}/status`, { status: 'CONCLUIDA' });
+    const f = await como(A).post(`/ordens-servico/${os.id}/faturar`, { vencimento: '2026-12-20' });
+    expect(f.status).toBe(201);
+    expect(f.body.orcamento).toBe(false);
   });
 });

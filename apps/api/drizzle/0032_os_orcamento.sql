@@ -1,0 +1,1 @@
+ALTER TABLE "ordens_servico" ADD COLUMN "orcamento" boolean DEFAULT false NOT NULL;

@@ -59,6 +59,7 @@ export class OsService {
           id: ordensServico.id,
           numero: ordensServico.numero,
           status: ordensServico.status,
+          orcamento: ordensServico.orcamento,
           prioridade: ordensServico.prioridade,
           solicitacao: ordensServico.solicitacao,
           equipamento: ordensServico.equipamento,
@@ -249,8 +250,17 @@ export class OsService {
         await this.auditoria.registrar(tx, u, 'CRIAR', 'lancamento', l.id, null, l);
         ids.push(l.id);
       }
-      await tx.update(ordensServico).set({ status: 'FATURADA', atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
-      await this.auditoria.registrar(tx, u, 'ALTERAR', 'os', id, { status: 'CONCLUIDA' }, { status: 'FATURADA', total: o.total, parcelas: datas.length });
+      // Faturou: o cliente aprovou, então deixa de ser orçamento.
+      await tx.update(ordensServico).set({ status: 'FATURADA', orcamento: false, atualizadoEm: new Date() }).where(eq(ordensServico.id, id));
+      await this.auditoria.registrar(
+        tx,
+        u,
+        'ALTERAR',
+        'os',
+        id,
+        { status: 'CONCLUIDA', ...(o.orcamento ? { orcamento: true } : {}) },
+        { status: 'FATURADA', total: o.total, parcelas: datas.length, ...(o.orcamento ? { orcamento: false } : {}) },
+      );
       return ids;
     });
     // A emissão fala com o banco: fica fora da transação, como na rotina de cobrança.
@@ -298,6 +308,7 @@ export class OsService {
       dados: {
         clienteId: vivas[0].clienteId,
         contratoId: igual(vivas.map((o) => o.contratoId)),
+        orcamento: vivas.every((o) => o.orcamento),
         prioridade: vivas.reduce((p, o) => (PESO_PRIORIDADE[o.prioridade] > PESO_PRIORIDADE[p] ? o.prioridade : p), vivas[0].prioridade),
         solicitacao: juntar((o) => o.solicitacao) ?? `Agrupamento das OS ${numeros.join(', ')}`,
         solucao: juntar((o) => o.solucao),
