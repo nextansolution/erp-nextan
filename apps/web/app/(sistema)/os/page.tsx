@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, CheckCircle2, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
+import { Ban, Barcode, CheckCircle2, Image as ImageIcon, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -35,7 +35,7 @@ export default function OrdensServico() {
   const [estornar, setEstornar] = useState<string | null>(null);
   /** Ação que pede confirmação (cancelar, excluir). */
   const [confirmar, setConfirmar] = useState<{ titulo: string; texto: string; botao: string; executar: () => Promise<unknown> } | null>(null);
-  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string; anexo: string } | null>(null);
+  const [email, setEmail] = useState<{ os: any; para: string; assunto: string; texto: string; documentos: DocumentoOs[]; marcados: string[] } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** NFS-e da OS: dados que a nota vai levar, para o usuário escolher entre emitir agora ou revisar. */
   const [notaOs, setNotaOs] = useState<{ os: any; dados: any } | null>(null);
@@ -208,7 +208,8 @@ export default function OrdensServico() {
     setErro('');
     try {
       const r = await api(`/ordens-servico/${o.id}/email`);
-      setEmail({ os: o, para: r.para, assunto: r.assunto, texto: r.mensagem, anexo: r.anexo });
+      const documentos: DocumentoOs[] = r.documentos ?? [];
+      setEmail({ os: o, para: r.para, assunto: r.assunto, texto: r.mensagem, documentos, marcados: documentos.filter((d) => d.marcado).map((d) => d.id) });
     } catch (e: any) {
       setErro(e.message);
     }
@@ -233,9 +234,13 @@ export default function OrdensServico() {
     setErro('');
     setOcupado(true);
     try {
-      const m = await api(`/ordens-servico/${email.os.id}/email`, { metodo: 'POST', corpo: { para: email.para, assunto: email.assunto, mensagem: email.texto } });
+      const m = await api(`/ordens-servico/${email.os.id}/email`, {
+        metodo: 'POST',
+        corpo: { para: email.para, assunto: email.assunto, mensagem: email.texto, documentos: email.marcados },
+      });
       if (m.status === 'ERRO') throw new Error(`O servidor de e-mail recusou: ${m.erro}`);
-      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}, com o PDF anexado.`);
+      const n = email.marcados.length;
+      setOk(`E-mail da OS ${email.os.numero} enviado para ${email.para}${n ? `, com ${n === 1 ? '1 documento' : `${n} documentos`}` : ''}.`);
       setEmail(null);
     } catch (e: any) {
       setErro(e.message);
@@ -406,17 +411,41 @@ export default function OrdensServico() {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-marca focus:ring-2 focus:ring-marca/20"
               />
             </label>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-marca/40 bg-marca/5 px-3 py-2 text-sm">
-              <span className="flex items-center gap-2 text-slate-700">
-                <FileText className="h-4 w-4 text-marca" aria-hidden /> Anexo: <b>{email.anexo}</b>
-              </span>
-              <button type="button" onClick={verPdf} className="text-marca underline">
-                Ver o PDF
-              </button>
-            </div>
+            <fieldset className="rounded-lg border border-dashed border-marca/40 bg-marca/5 px-3 py-2 text-sm">
+              <legend className="px-1 font-medium text-slate-700">O que enviar junto</legend>
+              <ul className="divide-y divide-marca/10">
+                {email.documentos.map((d) => {
+                  const marcado = email.marcados.includes(d.id);
+                  return (
+                    <li key={d.id} className="flex items-center gap-3 py-2">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-marca"
+                          checked={marcado}
+                          onChange={() => setEmail({ ...email, marcados: marcado ? email.marcados.filter((x) => x !== d.id) : [...email.marcados, d.id] })}
+                        />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5 font-medium text-slate-800">
+                            <IconeDocumento tipo={d.tipo} /> {d.nome}
+                          </span>
+                          <span className="block text-xs text-slate-500">{d.detalhe}</span>
+                        </span>
+                      </label>
+                      {d.tipo === 'OS' && (
+                        <button type="button" onClick={verPdf} className="shrink-0 text-xs text-marca underline">
+                          Ver
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {email.documentos.length === 1 && <p className="pb-1 text-xs text-slate-500">Boletos, notas fiscais e fotos desta OS aparecem aqui quando existirem.</p>}
+            </fieldset>
             <p className="text-xs text-slate-500">
-              Abaixo da sua mensagem, o e-mail mostra o resumo da OS (itens, total, pagamento e Pix) com as cores da empresa, e a OS completa vai em PDF. Sai pela caixa de e-mail da
-              empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão.
+              Abaixo da sua mensagem, o e-mail mostra o resumo da OS e, de cada boleto marcado, a linha digitável, o Pix e o link do PDF. A nota vai em PDF e XML. Sai pela caixa de e-mail
+              da empresa e fica no histórico do cliente. A observação interna e as observações marcadas "só a equipe" não vão.
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Botao type="button" variante="secundario" onClick={() => setEmail(null)}>
@@ -526,4 +555,12 @@ export default function OrdensServico() {
       )}
     </>
   );
+}
+
+type DocumentoOs = { id: string; tipo: 'OS' | 'BOLETO' | 'NFSE' | 'FOTO'; nome: string; detalhe: string; marcado: boolean };
+
+/** Ícone de cada tipo de documento na escolha do e-mail. */
+function IconeDocumento({ tipo }: { tipo: DocumentoOs['tipo'] }) {
+  const Icone = { OS: FileText, BOLETO: Barcode, NFSE: ReceiptText, FOTO: ImageIcon }[tipo];
+  return <Icone className="h-4 w-4 shrink-0 text-marca" aria-hidden />;
 }
