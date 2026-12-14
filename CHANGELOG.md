@@ -8,6 +8,7 @@ Como funciona:
 
 ## Próxima versão (em testes)
 
+- **Correção: menu Ações (e o selo da Situação) que fechava sozinho.** No computador, quando a lista de opções era maior que o espaço da tela, era preciso rolar dentro dela, e ao rolar o menu fechava antes de chegar em Faturar, Emitir boleto etc. Agora dá para rolar a lista à vontade, e na última linha da tabela (ou com a janela baixa) o menu abre para cima do botão, onde há mais espaço. Vale para todos os menus Ações do ERP.
 - **Boleto e Pix pela Cora de verdade.** Com a conta Cora configurada (Client ID, certificado e chave), **Emitir boleto** cria o boleto registrado na Cora com Pix junto (o ERP guarda linha digitável, Pix copia e cola e o PDF da Cora, aberto pelo novo **Ver boleto**). A Cora só aceita boletos a partir de R$ 5,00. Se o banco recusar, a tela mostra o motivo (antes dizia "emitido"), e a conta fica com "Boleto não emitido: motivo". Cancelar ou estornar cancela o boleto na Cora.
 - **Baixa automática da Cora.** Em Contas bancárias, o botão **Ligar avisos de pagamento** cadastra na Cora o endereço do ERP para avisar boleto pago e cancelado (precisa do ERP aberto com https). Quando a Cora avisa, o ERP confere o boleto na própria Cora antes de dar a baixa, com o valor e a data que a Cora informar. Em Contas a receber, **Conferir no banco** pergunta à Cora na hora, para quando o aviso não chegou.
 - **Simular pagamento (teste).** Só em conta Cora de homologação e só para administradores: paga o boleto de mentira no ambiente de testes da Cora, para conferir o aviso e a baixa automática.
