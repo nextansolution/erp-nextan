@@ -69,6 +69,10 @@ export class OsService {
           total: sql<string>`(${subtotalOs}::numeric - ${ordensServico.desconto})::numeric(14,2)::text`,
           /** Tem peça/produto: pede NF-e além da NFS-e. */
           temProduto: sql<boolean>`exists(select 1 from os_itens i where i.os_id = "ordens_servico"."id" and i.tipo = 'PRODUTO')`,
+          /** Forma do meio de pagamento (BOLETO, PIX…); null = datas no calendário ou sem meio. */
+          formaPagamento: sql<string | null>`(select m.forma from meios_pagamento m where m.id = "ordens_servico"."meio_pagamento_id")`,
+          /** Boletos emitidos e ainda não pagos das contas a receber desta OS. */
+          boletosAbertos: sql<number>`(select count(*)::int from cobrancas c join lancamentos l on l.id = c.lancamento_id where l.origem = 'OS' and l.origem_id = "ordens_servico"."id" and c.status = 'EMITIDA')`,
           cliente: { id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia },
         })
         .from(ordensServico)
