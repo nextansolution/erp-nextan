@@ -13,6 +13,8 @@ const emailOsSchema = z.object({
   para: z.string().trim().min(3, 'Informe o e-mail do cliente').max(600),
   assunto: z.string().trim().min(2, 'Informe o assunto').max(200),
   mensagem: z.string().trim().min(1, 'Escreva a mensagem').max(10_000),
+  /** O que vai junto: `os`, `boleto:<id>`, `nfse:<id>`, `foto:<id>` (ver GET :id/email). Ausente = só o PDF da OS. */
+  documentos: z.array(z.string().max(60)).max(50, 'Documentos demais').optional(),
 });
 
 @Modulo('os')

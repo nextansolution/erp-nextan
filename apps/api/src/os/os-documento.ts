@@ -298,13 +298,42 @@ export const nomePdfOs = (numero: number) => `OS-${numero}.pdf`;
 
 /** Mensagem inicial sugerida (o usuário pode mudar antes de enviar). */
 export function mensagemPadraoOs(os: OsDoc) {
-  return [`Olá, ${os.cliente.nomeFantasia || os.cliente.nome}.`, '', `Segue a ordem de serviço nº ${os.numero}. O documento completo vai em PDF, anexado a este e-mail.`, '', 'Qualquer dúvida, é só responder este e-mail.'].join(
+  return [`Olá, ${os.cliente.nomeFantasia || os.cliente.nome}.`, '', `Seguem os documentos da ordem de serviço nº ${os.numero}, anexados a este e-mail.`, '', 'Qualquer dúvida, é só responder este e-mail.'].join(
     '\n',
   );
 }
 
-/** Corpo do e-mail: a mensagem do usuário + resumo da OS. Versão em texto (para quem não lê HTML) e em HTML. */
-export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mensagem: string, temLogo: boolean) {
+/** Boleto escolhido para ir no e-mail da OS (linha digitável, Pix e link do PDF no corpo). */
+export interface BoletoNoEmail {
+  valor: string;
+  /** AAAA-MM-DD */
+  vencimento: string;
+  parcela: string | null;
+  linhaDigitavel: string | null;
+  pixCopiaCola: string | null;
+  urlPdf: string | null;
+  /** Identificador da imagem do QR code do Pix (cid), quando há Pix. */
+  cidQr: string | null;
+}
+
+/** NFS-e escolhida para ir no e-mail da OS. */
+export interface NotaNoEmail {
+  numero: string | null;
+  teste: boolean;
+  url: string | null;
+}
+
+/** O que o usuário escolheu mandar junto: arquivos anexados, boletos e notas. */
+export interface DocumentosNoEmail {
+  anexos: string[];
+  boletos: BoletoNoEmail[];
+  notas: NotaNoEmail[];
+}
+
+const SO_OS = (os: OsDoc): DocumentosNoEmail => ({ anexos: [nomePdfOs(os.numero)], boletos: [], notas: [] });
+
+/** Corpo do e-mail: a mensagem do usuário + resumo da OS + boletos/notas escolhidos. Versão em texto (para quem não lê HTML) e em HTML. */
+export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mensagem: string, temLogo: boolean, docs: DocumentosNoEmail = SO_OS(os)) {
   const nomeEmpresa = empresa.nomeFantasia || empresa.razaoSocial;
   const r = rotulos(empresa);
   const itens = os.itens.map((i) => ({ desc: i.descricao, qtd: qtd(i.quantidade), total: reais(Number(i.quantidade) * Number(i.valorUnitario)) }));
@@ -323,8 +352,15 @@ export function emailDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, mens
     ...(os.condicaoPagamento ? [`Pagamento: ${os.condicaoPagamento}`] : []),
     ...(pix ? ['', `${pix.entrada ? 'Entrada no Pix' : 'Pix'} de ${reais(pix.valor)} (copia e cola no app do banco):`, pix.codigo] : []),
     ...(os.garantiaDias != null ? [`Garantia: ${os.garantiaDias} dias a partir da entrega`] : []),
-    '',
-    `O PDF da OS vai anexado (${nomePdfOs(os.numero)}).`,
+    ...docs.boletos.flatMap((b, k) => [
+      '',
+      `--- Boleto${docs.boletos.length > 1 ? ` ${k + 1}` : ''}${b.parcela ? ` (${b.parcela})` : ''}: ${reais(b.valor)}, vencimento ${dataBr(b.vencimento)} ---`,
+      ...(b.linhaDigitavel ? ['Linha digitável:', b.linhaDigitavel] : []),
+      ...(b.pixCopiaCola ? ['Pix copia e cola:', b.pixCopiaCola] : []),
+      ...(b.urlPdf ? [`Boleto em PDF: ${b.urlPdf}`] : []),
+    ]),
+    ...docs.notas.flatMap((n) => ['', `Nota fiscal de serviço (NFS-e) nº ${n.numero ?? '-'}${n.teste ? ' (ambiente de testes, sem valor fiscal)' : ''}`, ...(n.url ? [`Consulte a nota em: ${n.url}`] : [])]),
+    ...(docs.anexos.length ? ['', `Anexos: ${docs.anexos.join(', ')}.`] : []),
     '',
     nomeEmpresa,
   ].join('\n');
@@ -376,12 +412,26 @@ ${
     ? `<div style="margin:16px 0;padding:16px;border-radius:8px;background:#f4f2f8">
 <div style="font-size:12px;color:${CINZA};text-transform:uppercase;letter-spacing:.3px">${pix.entrada ? 'Entrada no Pix' : 'Pague com Pix'}</div>
 <div style="font-size:20px;font-weight:bold;margin:2px 0 8px">${esc(reais(pix.valor))}</div>
-<div style="font-size:13px;color:${CINZA};margin-bottom:6px">Pix copia e cola (o QR code está no PDF anexado):</div>
+<div style="font-size:13px;color:${CINZA};margin-bottom:6px">Pix copia e cola${docs.anexos.includes(nomePdfOs(os.numero)) ? ' (o QR code está no PDF anexado)' : ''}:</div>
 <div style="font-family:monospace;font-size:12px;background:#ffffff;border:1px solid #e2e8f0;padding:10px;border-radius:6px;word-break:break-all">${esc(pix.codigo)}</div>
 </div>`
     : ''
 }
-<div style="margin-top:16px;padding:12px 16px;border:1px dashed ${ROXO};border-radius:8px;font-size:14px">📎 A OS completa está no PDF anexado: <b>${esc(nomePdfOs(os.numero))}</b></div>
+${docs.boletos.map((b, k) => blocoBoleto(b, k, docs.boletos.length)).join('')}
+${docs.notas
+  .map(
+    (n) => `<div style="margin:16px 0;padding:16px;border-radius:8px;border:1px solid #e2e8f0">
+<div style="font-size:12px;color:${CINZA};text-transform:uppercase;letter-spacing:.3px">Nota fiscal de serviço</div>
+<div style="font-size:16px;font-weight:bold;margin:2px 0">NFS-e nº ${esc(n.numero ?? '-')}${n.teste ? ` <span style="font-size:12px;color:#b45309;font-weight:normal">(ambiente de testes, sem valor fiscal)</span>` : ''}</div>
+${n.url ? `<a href="${esc(n.url)}" style="color:${ROXO};font-size:14px">Consultar a nota no portal do governo</a>` : ''}
+</div>`,
+  )
+  .join('')}
+${
+  docs.anexos.length
+    ? `<div style="margin-top:16px;padding:12px 16px;border:1px dashed ${ROXO};border-radius:8px;font-size:14px">📎 ${docs.anexos.length > 1 ? 'Arquivos anexados' : 'Arquivo anexado'}: ${docs.anexos.map((a) => `<b>${esc(a)}</b>`).join(', ')}</div>`
+    : ''
+}
 </td></tr>
 <tr><td style="padding:16px 24px;background:#faf9fc;color:${CINZA};font-size:12px;border-top:1px solid #eee">
 ${esc(empresa.razaoSocial)}${empresa.cnpj ? ` · CNPJ ${esc(documento(empresa.cnpj))}` : ''}${empresa.telefone ? ` · ${esc(telefone(empresa.telefone))}` : ''}<br>Para falar com a gente, é só responder este e-mail.
@@ -389,4 +439,18 @@ ${esc(empresa.razaoSocial)}${empresa.cnpj ? ` · CNPJ ${esc(documento(empresa.cn
 </table></td></tr></table></body></html>`;
 
   return { texto, html };
+}
+
+/** Cartão de um boleto no e-mail da OS: valor, vencimento, linha digitável, Pix (com QR code embutido) e botão do PDF. */
+function blocoBoleto(b: BoletoNoEmail, k: number, total: number) {
+  const rotulo = `Boleto${total > 1 ? ` ${k + 1}` : ''}${b.parcela ? ` · ${b.parcela}` : ''}`;
+  const caixa = (t: string) =>
+    `<div style="font-family:monospace;font-size:12px;background:#ffffff;border:1px solid #e2e8f0;padding:10px;border-radius:6px;word-break:break-all">${esc(t)}</div>`;
+  return `<div style="margin:16px 0;padding:16px;border-radius:8px;background:#f4f2f8">
+<div style="font-size:12px;color:${CINZA};text-transform:uppercase;letter-spacing:.3px">${esc(rotulo)}</div>
+<div style="font-size:20px;font-weight:bold;margin:2px 0 8px">${esc(reais(b.valor))} <span style="font-size:14px;font-weight:normal;color:${CINZA}">vence em ${esc(dataBr(b.vencimento))}</span></div>
+${b.linhaDigitavel ? `<div style="font-size:13px;color:${CINZA};margin:8px 0 6px">Linha digitável:</div>${caixa(b.linhaDigitavel)}` : ''}
+${b.pixCopiaCola ? `${b.cidQr ? `<div style="margin:12px 0 4px"><img src="cid:${b.cidQr}" alt="QR code do Pix" width="160" height="160" style="display:block;border:0"></div>` : ''}<div style="font-size:13px;color:${CINZA};margin:8px 0 6px">Pix copia e cola:</div>${caixa(b.pixCopiaCola)}` : ''}
+${b.urlPdf ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr><td style="background:${ROXO};border-radius:6px"><a href="${esc(b.urlPdf)}" style="display:inline-block;padding:10px 18px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px">Abrir boleto em PDF</a></td></tr></table>` : ''}
+</div>`;
 }

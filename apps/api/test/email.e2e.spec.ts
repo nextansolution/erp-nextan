@@ -307,6 +307,66 @@ describe('ERP NEXTAN: boleto por e-mail e respostas dos clientes', () => {
     expect((await como(B).post(`/ordens-servico/${os.id}/email`, { para: 'x@y.com', assunto: 'OS', mensagem: 'Oi' })).status).toBe(404);
   });
 
+  it('e-mail da OS: o usuário escolhe os documentos (OS, boletos, NFS-e e fotos)', async () => {
+    const conta = (await como(A).get('/contas-bancarias')).body[0].id;
+    const os = (
+      await como(A).post('/ordens-servico', { clienteId: clienteComEmail, solicitacao: 'Documentos', itens: [{ descricao: 'Formatação', valorUnitario: '200,00' }] })
+    ).body;
+    await como(A).post(`/ordens-servico/${os.id}/status`, { status: 'CONCLUIDA' });
+    const f = await como(A).post(`/ordens-servico/${os.id}/faturar`, { vencimento: '2026-12-20', parcelas: 2, contaBancariaId: conta, emitirCobranca: true });
+    expect(f.status).toBe(201);
+    const foto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    expect((await como(A).post(`/ordens-servico/${os.id}/anexos`, { nome: 'defeito.png', conteudoBase64: foto.toString('base64') })).status).toBeLessThan(300);
+    // NFS-e autorizada desta OS (XML mínimo, só o que o DANFSe lê).
+    const chave = '3' + '5'.repeat(49);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><NFSe><infNFSe Id="NFS${chave}"><xLocEmi>Campinas</xLocEmi><nNFSe>42</nNFSe><dhProc>2026-12-14T10:00:00-03:00</dhProc><emit><CNPJ>11222333000181</CNPJ><xNome>NEXTAN</xNome></emit><valores><vLiq>200.00</vLiq></valores><DPS><infDPS><tpAmb>2</tpAmb><nDPS>9</nDPS><serv><xDescServ>Formatação</xDescServ></serv><valores><vServ>200.00</vServ></valores></infDPS></DPS></infNFSe></NFSe>`;
+    const owner = new Pool({ connectionString: OWNER_URL });
+    const [{ empresa_id: empresaId }] = (await owner.query('select empresa_id from ordens_servico where id = $1', [os.id])).rows;
+    const nota = (
+      await owner.query(
+        `insert into notas_servico (empresa_id, os_id, pessoa_id, ambiente, serie, numero_dps, id_dps, valor, descricao, codigo_tributacao, status, numero, chave_acesso, xml_nfse)
+         values ($1, $2, $3, 'homologacao', '900', 9999, 'DPS-teste-os-email', 200, 'Formatação', '010701', 'EMITIDA', '42', $4, $5) returning id`,
+        [empresaId, os.id, clienteComEmail, chave, xml],
+      )
+    ).rows[0];
+    await owner.end();
+
+    const r = (await como(A).get(`/ordens-servico/${os.id}/email`)).body;
+    const tipos = r.documentos.map((d: any) => [d.tipo, d.marcado]);
+    expect(tipos).toEqual([
+      ['OS', true],
+      ['BOLETO', true],
+      ['BOLETO', true],
+      ['NFSE', true],
+      ['FOTO', false],
+    ]);
+    expect(r.documentos[1].nome).toContain('1/2');
+    expect(r.documentos[3]).toMatchObject({ id: `nfse:${nota.id}`, nome: 'Nota fiscal de serviço (NFS-e) nº 42' });
+
+    // Documento de outra OS é recusado.
+    expect((await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: 'OS', mensagem: 'Oi', documentos: ['boleto:00000000-0000-0000-0000-000000000000'] })).status).toBe(400);
+
+    // Só o 1º boleto, a nota e a foto (sem o PDF da OS).
+    const docs = [r.documentos[1].id, r.documentos[3].id, r.documentos[4].id];
+    const e = await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: 'Documentos', mensagem: 'Seguem.', documentos: docs });
+    expect(e.status).toBe(200);
+    const m = caixa.enviados[caixa.enviados.length - 1].mensagem;
+    const nomes = m.anexos!.map((a) => a.nome);
+    expect(nomes).not.toContain(`OS-${os.numero}.pdf`);
+    expect(nomes).toEqual(expect.arrayContaining(['NFSe-42.pdf', `NFSe-42-${chave}.xml`, 'defeito.png']));
+    const pdfNota = m.anexos!.find((a) => a.nome === 'NFSe-42.pdf')!;
+    expect((pdfNota.conteudo as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(m.html).toContain('NFS-e nº 42');
+    expect(m.html).toContain('vence em 20/12/2026');
+    expect(m.html).not.toContain('vence em 20/01/2027');
+    expect(m.texto).toContain('Anexos: ');
+    expect(m.texto).toContain('defeito.png');
+
+    // Sem a lista: como antes, só o PDF da OS.
+    await como(A).post(`/ordens-servico/${os.id}/email`, { para: 'maria@cliente.com', assunto: 'OS', mensagem: 'Oi' });
+    expect(caixa.enviados[caixa.enviados.length - 1].mensagem.anexos!.map((a) => a.nome)).toEqual([`OS-${os.numero}.pdf`]);
+  });
+
   it('logo da empresa: enviada em Dados da empresa, vai embutida no e-mail da OS e no do boleto', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     expect((await como(A).get('/empresa')).body.logoVersao).toBeNull();
