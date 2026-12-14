@@ -291,6 +291,22 @@ export class LancamentosController {
     if (!c) throw new BadRequestException('Conta bancária não encontrada');
   }
 
+  /** Pergunta ao banco se o boleto foi pago ou cancelado (quando o aviso automático não chegou). */
+  @Post(':id/conferir-banco')
+  @HttpCode(200)
+  @Perfis('FINANCEIRO')
+  conferirBanco(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.cobranca.conferirNoBanco(u, id);
+  }
+
+  /** Homologação da Cora: paga o boleto de mentira para testar o aviso e a baixa automática. */
+  @Post(':id/simular-pagamento')
+  @HttpCode(200)
+  @Perfis('ADMIN')
+  simularPagamento(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.cobranca.simularPagamento(u, id);
+  }
+
   /** Emite (ou reemite em outro banco) o boleto/Pix. `contaBancariaId` escolhe o banco na hora. */
   @Post(':id/cobrar')
   @Perfis('FINANCEIRO')

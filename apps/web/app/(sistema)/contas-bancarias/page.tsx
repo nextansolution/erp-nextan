@@ -184,8 +184,8 @@ export default function ContasBancarias() {
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [nova, setNova] = useState({ nome: '', provedor: 'CORA' });
   const [editando, setEditando] = useState<string | null>(null);
-  const [testes, setTestes] = useState<Record<string, 'testando' | undefined>>({});
-  const [resultado, setResultado] = useState<{ conta: string; teste: Teste } | null>(null);
+  const [testes, setTestes] = useState<Record<string, 'testando' | 'avisos' | undefined>>({});
+  const [resultado, setResultado] = useState<{ conta: string; teste: Teste; titulo?: string } | null>(null);
   const [erro, setErro] = useState('');
   const carregar = () => api('/contas-bancarias').then(setContas);
   useEffect(() => {
@@ -229,6 +229,19 @@ export default function ContasBancarias() {
     }
   }
 
+  /** Cadastra na Cora o endereço que recebe os avisos de boleto pago/cancelado. */
+  async function ligarAvisos(id: string) {
+    setTestes((t) => ({ ...t, [id]: 'avisos' }));
+    try {
+      const r = await api(`/contas-bancarias/${id}/ligar-avisos`, { metodo: 'POST', corpo: { origem: window.location.origin } });
+      setResultado({ conta: contas.find((c) => c.id === id)?.nome ?? 'conta', teste: r, titulo: 'Avisos de pagamento' });
+    } catch (e: any) {
+      setResultado({ conta: contas.find((c) => c.id === id)?.nome ?? 'conta', titulo: 'Avisos de pagamento', teste: { ok: false, etapas: [{ nome: 'Avisos de pagamento', ok: false, detalhe: e.message }] } });
+    } finally {
+      setTestes((t) => ({ ...t, [id]: undefined }));
+    }
+  }
+
   return (
     <>
       <Cabecalho titulo="Contas bancárias e Pix" />
@@ -237,7 +250,7 @@ export default function ContasBancarias() {
         escolha o banco no cadastro dele, ou na hora de emitir. A chave Pix da conta gera o QR code de Pix na OS e no pedido.
       </p>
       <Aviso>{erro}</Aviso>
-      <ResultadoTeste titulo={`Teste da conta ${resultado?.conta ?? ''}`} teste={resultado?.teste} aoFechar={() => setResultado(null)} />
+      <ResultadoTeste titulo={`${resultado?.titulo ?? 'Teste da conta'} · ${resultado?.conta ?? ''}`} teste={resultado?.teste} aoFechar={() => setResultado(null)} />
       <div className="my-4 space-y-3">
         {contas.map((c) => {
           const banco = bancos.find((b) => b.provedor === c.provedor);
@@ -260,6 +273,11 @@ export default function ContasBancarias() {
                   {temApi && (
                     <button className="text-marca underline disabled:opacity-50" disabled={teste === 'testando'} onClick={() => testar(c.id)}>
                       {teste === 'testando' ? 'Testando...' : 'Testar conexão'}
+                    </button>
+                  )}
+                  {c.provedor === 'CORA' && c.credenciaisConfiguradas && (
+                    <button className="text-marca underline disabled:opacity-50" disabled={teste === 'avisos'} onClick={() => ligarAvisos(c.id)}>
+                      {teste === 'avisos' ? 'Ligando...' : 'Ligar avisos de pagamento'}
                     </button>
                   )}
                   {!c.padrao && c.ativo && (

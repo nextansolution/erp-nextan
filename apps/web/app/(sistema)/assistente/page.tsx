@@ -1,13 +1,14 @@
 'use client';
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { Microfone } from '@/components/Microfone';
 import { Aviso, Botao } from '@/components/ui';
 import { BarraIa, Situacao } from '@/components/BarraIa';
 import { api, ErroApi } from '@/lib/api';
 
 interface Proposta {
   id: string;
-  tipo: 'BAIXA' | 'CONTA_PAGAR' | 'DESPESA' | 'ENVIAR_BOLETO';
+  tipo: 'BAIXA' | 'CONTA_PAGAR' | 'DESPESA' | 'ENVIAR_BOLETO' | 'COMPROMISSO' | 'REMARCAR' | 'DESMARCAR';
   titulo: string;
   detalhes: string[];
   requisicao: { metodo: 'POST'; caminho: string; corpo: Record<string, unknown> };
@@ -23,7 +24,7 @@ interface Mensagem {
 }
 
 const CHAVE = 'erp-nextan-assistente';
-const SUGESTOES = ['Como está meu caixa este mês?', 'Quem está me devendo?', 'Quais contas vencem nesta semana?', 'Quantas OS estão em aberto?'];
+const SUGESTOES = ['Como está meu caixa este mês?', 'Quem está me devendo?', 'Quais contas vencem nesta semana?', 'Quantas OS estão em aberto?', 'Marque uma reunião amanhã às 10h', 'O que tenho na agenda amanhã?'];
 
 /** Mostra **negrito** e quebras de linha sem interpretar HTML vindo da resposta. */
 function Texto({ texto }: { texto: string }) {
@@ -121,7 +122,7 @@ export default function Assistente() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Assistente</h1>
-          <p className="text-sm text-slate-500">Pergunte sobre clientes, cobranças, contas, OS e pedidos. Nada é gravado sem você confirmar.</p>
+          <p className="text-sm text-slate-500">Pergunte ou fale (🎤) sobre clientes, cobranças, contas, OS, pedidos e agenda. Nada é gravado sem você confirmar.</p>
         </div>
         {mensagens.length > 0 && (
           <Botao variante="secundario" onClick={() => setMensagens([])} disabled={pensando}>
@@ -217,6 +218,7 @@ export default function Assistente() {
             placeholder={ativo ? 'Pergunte algo…' : 'Assistente desligado'}
             className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2.5 text-base outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 md:text-sm"
           />
+          <Microfone aoFalar={(t) => setTexto(t)} desativado={!ativo || pensando} />
           <Botao type="submit" disabled={!ativo || pensando || !texto.trim()} className="px-5">
             Enviar
           </Botao>

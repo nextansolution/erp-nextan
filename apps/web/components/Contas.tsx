@@ -46,6 +46,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
   const T = TEXTOS[tipo];
   const receber = tipo === 'RECEBER';
   const pode = ['ADMIN', 'FINANCEIRO'].includes(lerSessao()?.usuario.perfil ?? '');
+  const admin = lerSessao()?.usuario.perfil === 'ADMIN';
   const [status, setStatus] = useState('ABERTO');
   /** NFS-e recém-autorizada: aviso com imprimir, XML e cancelar. */
   const [notaEmitida, setNotaEmitida] = useState<any>(null);
@@ -102,6 +103,7 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
 
   const set = (k: string, v: string) => setForm({ ...form, [k]: v });
   const nomeConta = (id?: string | null) => contas.find((c) => c.id === id)?.nome;
+  const contaHomologacao = (id?: string | null) => contas.find((c) => c.id === id)?.ambiente !== 'producao';
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -136,12 +138,17 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
     }
   }
 
-  async function acao(fn: () => Promise<any>, sucesso: string) {
+  async function acao(fn: () => Promise<any>, sucesso: string | ((r: any) => string)) {
     setAviso(null);
     setOcupado(true);
     try {
-      await fn();
-      setAviso({ tipo: 'ok', texto: sucesso });
+      const r = await fn();
+      // Emissão que o banco recusou volta 201 com status ERRO: mostra o motivo, não "emitido".
+      setAviso(
+        r?.status === 'ERRO' && r?.erro
+          ? { tipo: 'erro', texto: `O banco não emitiu o boleto: ${r.erro}` }
+          : { tipo: 'ok', texto: typeof sucesso === 'function' ? sucesso(r) : sucesso },
+      );
       setPagando(null);
       setCancelando(null);
       carregar();
@@ -424,7 +431,50 @@ export function Contas({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                               Copiar Pix
                             </button>
                           )}
+                          {l.cobranca.urlPdf && (
+                            <a className="text-marca underline" href={l.cobranca.urlPdf} target="_blank" rel="noopener noreferrer">
+                              Ver boleto
+                            </a>
+                          )}
+                          {pode && l.status === 'ABERTO' && l.cobranca.provedor === 'CORA' && (
+                            <button
+                              type="button"
+                              className="text-marca underline"
+                              disabled={ocupado}
+                              onClick={() =>
+                                acao(
+                                  () => api(`/lancamentos/${l.id}/conferir-banco`, { metodo: 'POST' }),
+                                  (r) =>
+                                    r.situacao === 'PAGA'
+                                      ? 'O banco confirmou o pagamento: baixa feita.'
+                                      : r.situacao === 'CANCELADA'
+                                        ? 'O boleto foi cancelado no banco.'
+                                        : 'O banco diz que o boleto ainda está em aberto.',
+                                )
+                              }
+                            >
+                              Conferir no banco
+                            </button>
+                          )}
+                          {admin && l.status === 'ABERTO' && l.cobranca.provedor === 'CORA' && contaHomologacao(l.contaBancariaId) && (
+                            <button
+                              type="button"
+                              className="text-amber-700 underline"
+                              disabled={ocupado}
+                              onClick={() =>
+                                acao(
+                                  () => api(`/lancamentos/${l.id}/simular-pagamento`, { metodo: 'POST' }),
+                                  'Pagamento simulado na Cora. O aviso do banco deve dar a baixa em instantes; se não der, use "Conferir no banco".',
+                                )
+                              }
+                            >
+                              Simular pagamento (teste)
+                            </button>
+                          )}
                         </>
+                      )}
+                      {receber && l.status === 'ABERTO' && l.cobranca?.status === 'ERRO' && (
+                        <span className="text-red-700">Boleto não emitido: {l.cobranca.erro}</span>
                       )}
                       {!receber && l.codigoBarras && (
                         <button type="button" className="text-marca underline" onClick={() => copiar(l.codigoBarras)}>

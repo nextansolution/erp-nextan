@@ -18,7 +18,15 @@ export type Envio =
   /** PDF por link público (ex.: boleto no banco). */
   | { tipo: 'documento'; link: string; nomeArquivo: string; legenda?: string }
   /** Modelo aprovado na Meta: o único jeito de iniciar conversa fora da janela de 24 h. */
-  | { tipo: 'modelo'; nome: string; idioma: string; parametros: string[]; documento?: { link: string; nomeArquivo: string } };
+  | {
+      tipo: 'modelo';
+      nome: string;
+      idioma: string;
+      parametros: string[];
+      documento?: { link: string; nomeArquivo: string };
+      /** Ids que voltam quando a pessoa toca nos botões de resposta rápida do modelo (na ordem dos botões cadastrados na Meta). */
+      botoes?: string[];
+    };
 
 export interface Midia {
   dados: Buffer;
@@ -72,6 +80,7 @@ export function corpoMensagem(para: string, e: Envio): Record<string, unknown> {
           components: [
             ...(e.documento ? [{ type: 'header', parameters: [{ type: 'document', document: { link: e.documento.link, filename: e.documento.nomeArquivo } }] }] : []),
             ...(e.parametros.length ? [{ type: 'body', parameters: e.parametros.map((t) => ({ type: 'text', text: t })) }] : []),
+            ...(e.botoes ?? []).map((id, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: id }] })),
           ],
         },
       };

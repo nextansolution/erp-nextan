@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ProvedorBanco } from './provedor';
 import { SimuladoProvedor } from './simulado.provedor';
+import { CoraProvedor } from './cora.provedor';
 
 type Provedor = 'CORA' | 'C6' | 'SIMULADO' | 'MANUAL';
 
@@ -8,7 +9,8 @@ type Provedor = 'CORA' | 'C6' | 'SIMULADO' | 'MANUAL';
 export class BancosRegistro {
   private readonly provedores: Partial<Record<Provedor, ProvedorBanco>> = {
     SIMULADO: new SimuladoProvedor(),
-    // CORA e C6 entram aqui assim que as credenciais de homologação chegarem.
+    CORA: new CoraProvedor(),
+    // C6 entra aqui assim que o manual da API chegar.
   };
 
   obter(p: Provedor): ProvedorBanco {
