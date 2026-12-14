@@ -3,7 +3,7 @@
 import { Ban, CheckCircle2, CheckSquare, Clock, PlayCircle, FileText, Layers, HandCoins, Mail, MessageCircle, Printer, Receipt, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { MouseEvent, useEffect, useState } from 'react';
 import { Dialogo } from '@/components/Dialogo';
 import { EnviarOsEmail } from '@/components/EnviarOsEmail';
 import { Estornar, textoEstorno } from '@/components/Estornar';
@@ -87,6 +87,19 @@ export default function OrdensServico() {
   /** Abre a OS nova já preenchida; as marcadas só ficam "Agrupada" quando ela for salva. */
   function agruparMarcadas() {
     router.push(`/os/novo?agrupar=${listaMarcadas.map((m) => m.id).join(',')}`);
+  }
+
+  /**
+   * Clique em qualquer parte da linha (ou do cartão, no celular) abre a OS. Não abre quando o clique foi
+   * num botão, link, caixa de marcar ou menu (que tem a ação dele), nem quando a pessoa está selecionando texto.
+   */
+  function abrirAoClicar(e: MouseEvent<HTMLTableRowElement>, id: string) {
+    const alvo = e.target as HTMLElement;
+    // Menus abrem fora da linha (portal), mas o clique deles ainda "sobe" até aqui pelo React.
+    if (!e.currentTarget.contains(alvo)) return;
+    if (alvo.closest('a, button, input, select, textarea, label, [role="menu"], [role="dialog"]')) return;
+    if (window.getSelection()?.toString()) return;
+    router.push(`/os/${id}`);
   }
 
   /** Opções do botão Ações de cada OS. */
@@ -412,7 +425,12 @@ export default function OrdensServico() {
           </thead>
           <tbody>
             {res.dados.map((o) => (
-              <tr key={o.id} data-doc={o.id} className={`border-t ${destaque === o.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}>
+              <tr
+                key={o.id}
+                data-doc={o.id}
+                onClick={(e) => abrirAoClicar(e, o.id)}
+                className={`cursor-pointer border-t ${destaque === o.id ? CLASSE_DESTAQUE : 'hover:bg-slate-50'}`}
+              >
                 <td className="p-3">
                   <span className="inline-flex items-center gap-2">
                     {agrupavel(o) && (
@@ -427,6 +445,7 @@ export default function OrdensServico() {
                     <Link href={`/os/${o.id}`} className="font-medium text-marca">
                       {o.numero}
                     </Link>
+                    {o.orcamento && <Selo texto="Orçamento" cor="amarelo" />}
                   </span>
                 </td>
                 <td className="whitespace-nowrap p-3">{o.dataAbertura ? new Date(o.dataAbertura + 'T12:00').toLocaleDateString('pt-BR') : ''}</td>

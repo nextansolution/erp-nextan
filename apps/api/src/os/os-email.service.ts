@@ -11,7 +11,7 @@ import { urlConsultaPublica } from '../nfse/nfse.service';
 import { EmailService, listaDeEmails } from '../email/email.service';
 import { pixDaEmpresa } from '../pagamento/pix.controller';
 import { anexoLogo, logoDaEmpresa } from '../empresa/logo';
-import { BoletoNoEmail, emailDaOs, EmpresaOs, mensagemPadraoOs, NotaNoEmail, nomePdfOs, OsDoc, pdfDaOs, PixOs, reais, valorPixNaHora } from './os-documento';
+import { BoletoNoEmail, emailDaOs, EmpresaOs, mensagemPadraoOs, NotaNoEmail, nomeDocOs, nomePdfOs, OsDoc, pdfDaOs, PixOs, reais, valorPixNaHora } from './os-documento';
 import { OsService } from './os.service';
 
 const dataBr = (d: string) => d.split('-').reverse().join('/');
@@ -94,7 +94,7 @@ export class OsEmailService {
   /** Lista do que pode ir no e-mail: a OS, os boletos, as notas e as fotos. Fotos começam desmarcadas (podem ser internas). */
   private documentos(d: { os: OsDoc; boletos: Cobranca[]; notas: Nota[]; fotos: Foto[] }): DocumentoOs[] {
     return [
-      { id: 'os', tipo: 'OS', nome: `Ordem de serviço nº ${d.os.numero}`, detalhe: `PDF (${nomePdfOs(d.os.numero)})`, marcado: true },
+      { id: 'os', tipo: 'OS', nome: `${nomeDocOs(d.os)} nº ${d.os.numero}`, detalhe: `PDF (${nomePdfOs(d.os.numero, d.os.orcamento)})`, marcado: true },
       ...d.boletos.map((c): DocumentoOs => ({
         id: `boleto:${c.id}`,
         tipo: 'BOLETO',
@@ -115,7 +115,7 @@ export class OsEmailService {
 
   async pdf(u: UsuarioLogado, id: string) {
     const { os, empresa, pix, logo } = await this.dados(u, id);
-    return { nome: nomePdfOs(os.numero), conteudo: await pdfDaOs(os, empresa, pix, logo) };
+    return { nome: nomePdfOs(os.numero, os.orcamento), conteudo: await pdfDaOs(os, empresa, pix, logo) };
   }
 
   /** Rascunho para a tela: destinatário, assunto e mensagem sugeridos. */
@@ -124,9 +124,9 @@ export class OsEmailService {
     const { os, empresa, emailCliente } = dados;
     return {
       para: emailCliente,
-      assunto: `Ordem de serviço nº ${os.numero} - ${empresa.nomeFantasia || empresa.razaoSocial}`,
+      assunto: `${nomeDocOs(os)} nº ${os.numero} - ${empresa.nomeFantasia || empresa.razaoSocial}`,
       mensagem: mensagemPadraoOs(os),
-      anexo: nomePdfOs(os.numero),
+      anexo: nomePdfOs(os.numero, os.orcamento),
       documentos: this.documentos(dados),
     };
   }
@@ -147,7 +147,7 @@ export class OsEmailService {
     const anexos: Anexo[] = [];
     const boletos: BoletoNoEmail[] = [];
     const notas: NotaNoEmail[] = [];
-    if (escolhidos.has('os')) anexos.push({ nome: nomePdfOs(os.numero), conteudo: await pdfDaOs(os, empresa, pix, logo), tipo: 'application/pdf' });
+    if (escolhidos.has('os')) anexos.push({ nome: nomePdfOs(os.numero, os.orcamento), conteudo: await pdfDaOs(os, empresa, pix, logo), tipo: 'application/pdf' });
     for (const c of dados.boletos.filter((c) => escolhidos.has(`boleto:${c.id}`))) {
       const k = boletos.length + 1;
       const cidQr = c.pixCopiaCola ? `pix-boleto-${k}@erp` : null;

@@ -24,6 +24,8 @@ export const itemOsSchema = z.object({
 /** Campos sem valor padrão: assim a edição parcial não apaga o que não veio. */
 const campos = {
   contratoId: z.uuid().nullable().optional(),
+  /** Ainda é orçamento (cliente não aprovou). */
+  orcamento: z.boolean(),
   prioridade: z.enum(['BAIXA', 'NORMAL', 'ALTA', 'URGENTE']),
   solicitacao: z.string().trim().min(3, 'Descreva o problema ou o pedido do cliente').max(5000),
   solucao: texto(10000),
@@ -48,6 +50,7 @@ export const criarOsSchema = z.object({
   clienteId: z.uuid(),
   dataAbertura: campos.dataAbertura.optional(),
   prioridade: campos.prioridade.default('NORMAL'),
+  orcamento: campos.orcamento.default(false),
   desconto: campos.desconto.default('0.00'),
   itens: campos.itens.default([]),
   /** OS que esta junta (agrupamento): ao salvar, elas ficam como "agrupada". */

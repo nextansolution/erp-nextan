@@ -67,6 +67,7 @@ export default function FormOs() {
   const [f, setF] = useState<any>({
     clienteId: '',
     contratoId: '',
+    orcamento: false,
     prioridade: 'NORMAL',
     dataAbertura: hoje(),
     solicitacao: '',
@@ -129,6 +130,7 @@ export default function FormOs() {
     setF({
       clienteId: o.clienteId,
       contratoId: o.contratoId ?? '',
+      orcamento: !!o.orcamento,
       prioridade: o.prioridade,
       dataAbertura: o.dataAbertura,
       solicitacao: o.solicitacao,
@@ -179,6 +181,7 @@ export default function FormOs() {
             ...x,
             clienteId: p.clienteId,
             contratoId: p.contratoId ?? '',
+            orcamento: !!p.orcamento,
             prioridade: p.prioridade,
             solicitacao: p.solicitacao,
             solucao: p.solucao ?? '',
@@ -293,6 +296,7 @@ export default function FormOs() {
     try {
       const corpo: any = {
         contratoId: f.contratoId || null,
+        orcamento: f.orcamento,
         prioridade: f.prioridade,
         dataAbertura: f.dataAbertura || hoje(),
         solicitacao: f.solicitacao,
@@ -404,7 +408,7 @@ export default function FormOs() {
 
   return (
     <form onSubmit={salvar} className="space-y-6">
-      <Cabecalho titulo={novo ? 'Nova ordem de serviço' : `OS ${os?.numero ?? ''}`}>
+      <Cabecalho titulo={novo ? (f.orcamento ? 'Novo orçamento' : 'Nova ordem de serviço') : `${f.orcamento ? 'Orçamento' : 'OS'} ${os?.numero ?? ''}`}>
         <Botao type="button" variante="secundario" onClick={() => router.push('/os')}>
           Voltar
         </Botao>
@@ -577,6 +581,17 @@ export default function FormOs() {
       )}
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:grid-cols-4">
+        <label
+          className={`flex items-start gap-3 rounded-lg border p-3 text-sm md:col-span-4 ${f.orcamento ? 'border-amber-300 bg-amber-50' : 'border-slate-200'} ${travado ? 'opacity-60' : 'cursor-pointer'}`}
+        >
+          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" disabled={travado} checked={f.orcamento} onChange={(e) => set('orcamento', e.target.checked)} />
+          <span>
+            <span className="font-medium text-slate-800">É orçamento</span>
+            <span className="block text-xs text-slate-500">
+              O cliente ainda não aprovou. Sai impresso e no e-mail como &quot;Orçamento&quot;. Quando ele aprovar, é só desmarcar.
+            </span>
+          </span>
+        </label>
         {novo && agrupa ? (
           <div className="text-sm md:col-span-2">
             <span className="mb-1 block font-medium text-slate-700">Cliente</span>

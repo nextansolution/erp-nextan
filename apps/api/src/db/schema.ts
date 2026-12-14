@@ -592,6 +592,8 @@ export const ordensServico = pgTable(
     /** Contrato do cliente ao qual o atendimento se refere (opcional). */
     contratoId: uuid('contrato_id').references(() => contratos.id),
     status: statusOsEnum('status').notNull().default('ABERTA'),
+    /** Ainda é só um orçamento (o cliente não aprovou): sai impressa e no e-mail como "Orçamento". */
+    orcamento: boolean('orcamento').notNull().default(false),
     prioridade: prioridadeEnum('prioridade').notNull().default('NORMAL'),
     /** Data da OS: começa como hoje, mas pode ser mudada (ex.: OS lançada depois). */
     dataAbertura: date('data_abertura').notNull().default(sql`(now() at time zone 'America/Sao_Paulo')::date`),

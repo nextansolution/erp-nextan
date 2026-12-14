@@ -58,8 +58,12 @@ export default function ImprimirOs() {
           </div>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-bold text-marca">OS {os.numero}</div>
-          <div className="text-xs text-slate-600">Data da OS: {dataBr(os.dataAbertura)}</div>
+          <div className="whitespace-nowrap text-2xl font-bold text-marca">
+            {os.orcamento ? 'Orçamento' : 'OS'} {os.numero}
+          </div>
+          <div className="text-xs text-slate-600">
+            {os.orcamento ? 'Data' : 'Data da OS'}: {dataBr(os.dataAbertura)}
+          </div>
           <div className="text-xs text-slate-600">
             {STATUS_OS[os.status].rotulo} · prioridade {PRIORIDADE[os.prioridade].toLowerCase()}
           </div>
