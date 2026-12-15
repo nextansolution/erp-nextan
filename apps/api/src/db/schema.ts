@@ -69,6 +69,16 @@ export const empresas = pgTable('empresas', {
   regimeTributario: varchar('regime_tributario', { length: 20 }),
   inscricaoEstadual: varchar('inscricao_estadual', { length: 20 }),
   inscricaoMunicipal: varchar('inscricao_municipal', { length: 20 }),
+  /** Endereço e site da empresa: saem no topo da OS/pedido impressos e no PDF. */
+  cep: varchar('cep', { length: 8 }),
+  logradouro: varchar('logradouro', { length: 200 }),
+  numero: varchar('numero', { length: 20 }),
+  complemento: varchar('complemento', { length: 100 }),
+  bairro: varchar('bairro', { length: 100 }),
+  cidade: varchar('cidade', { length: 100 }),
+  uf: varchar('uf', { length: 2 }),
+  whatsapp: varchar('whatsapp', { length: 20 }),
+  site: varchar('site', { length: 200 }),
   /** Plano de IA: quantas mensagens de IA por mês a empresa tem (null = sem limite). Só a NEXTAN (plataforma) altera. */
   iaFranquiaMensal: integer('ia_franquia_mensal'),
   /** Mensagens de pacotes extras compradas e ainda não usadas (não vencem; usadas depois da franquia do mês). */

@@ -12,7 +12,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { rodarMigracoes } from '../src/db/migrate';
-import { emailDaOs, mensagemPadraoOs, nomePdfOs } from '../src/os/os-documento';
+import { contatosEmLinha, emailDaOs, enderecoEmLinha, mensagemPadraoOs, nomePdfOs, pdfDaOs } from '../src/os/os-documento';
 
 describe('ERP NEXTAN, ordens de serviço', () => {
   let app: INestApplication;
@@ -409,5 +409,34 @@ describe('ERP NEXTAN, ordens de serviço', () => {
     const f = await como(A).post(`/ordens-servico/${os.id}/faturar`, { vencimento: '2026-12-20' });
     expect(f.status).toBe(201);
     expect(f.body.orcamento).toBe(false);
+  });
+
+  it('impressão: endereço e contatos da empresa e do cliente no topo', async () => {
+    expect((await como(A).patch('/empresa', { cep: '1234' })).status).toBe(400);
+    expect((await como(tokenTecnico).patch('/empresa', { cidade: 'X' })).status).toBe(403);
+    const e = await como(A).patch('/empresa', {
+      cep: '13010100',
+      logradouro: 'Rua das Flores',
+      numero: '100',
+      complemento: 'Sala 2',
+      bairro: 'Centro',
+      cidade: 'Campinas',
+      uf: 'sp',
+      whatsapp: '19999998888',
+      site: 'www.nextan.com.br',
+    });
+    expect(e.status).toBe(200);
+    expect(e.body).toMatchObject({ uf: 'SP', site: 'www.nextan.com.br' });
+    expect(enderecoEmLinha(e.body)).toBe('Rua das Flores, 100, Sala 2 · Centro · Campinas/SP · CEP 13010-100');
+
+    await como(A).patch(`/pessoas/${outroCliente}`, { email: 'jose@x.com', telefone: '1933334444', whatsapp: '1933334444', cep: '13010200', logradouro: 'Av. Brasil', numero: '50', bairro: 'Jardim', cidade: 'Campinas', uf: 'SP' });
+    const os = (await como(A).post('/ordens-servico', { clienteId: outroCliente, solicitacao: 'Visita' })).body;
+    expect(os.cliente).toMatchObject({ email: 'jose@x.com', logradouro: 'Av. Brasil', cidade: 'Campinas', uf: 'SP' });
+    // WhatsApp igual ao telefone não repete.
+    expect(contatosEmLinha(os.cliente)).toBe('Tel. (19) 3333-4444 · jose@x.com');
+    const pdf = await pdfDaOs(os, e.body, null, null);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+
+    await como(A).patch('/empresa', { cep: null, logradouro: null, numero: null, complemento: null, bairro: null, cidade: null, uf: null, whatsapp: null, site: null });
   });
 });
