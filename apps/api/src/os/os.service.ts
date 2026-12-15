@@ -8,6 +8,7 @@ import { DbService, Tx } from '../db/db.service';
 import { auditoria, cobrancas, contasBancarias, contratos, empresas, itens, lancamentos, ordensServico, osAnexos, osItens, pessoas, usuarios } from '../db/schema';
 import { CobrancaService } from '../financeiro/cobranca.service';
 import { Agrupar, AlterarOs, CriarOs, Faturar, FiltroOs, NovoAnexo, StatusOs, TRANSICOES } from './os.schemas';
+import { dadosClienteImpresso } from '../pessoas/cliente-impresso';
 
 /** Tipos de imagem aceitos, reconhecidos pelos primeiros bytes (não confia no nome do arquivo). */
 function tipoImagem(b: Buffer): string | null {
@@ -104,7 +105,7 @@ export class OsService {
     if (!o || o.os.excluidaEm) throw new NotFoundException('Ordem de serviço não encontrada');
     const itensOs = await tx.select().from(osItens).where(eq(osItens.osId, id)).orderBy(asc(osItens.descricao));
     const [cliente] = await tx
-      .select({ id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia, documento: pessoas.documento, telefone: pessoas.telefone, email: pessoas.email })
+      .select(dadosClienteImpresso)
       .from(pessoas)
       .where(eq(pessoas.id, o.os.clienteId));
     // usuarios não tem RLS: filtra pela empresa na mão.

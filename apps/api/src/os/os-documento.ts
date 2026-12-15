@@ -44,12 +44,43 @@ export function telefone(t?: string | null) {
   return t ?? '';
 }
 
-export interface EmpresaOs {
+/** Endereço como guardado em empresas/pessoas. */
+export interface Endereco {
+  cep?: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
+}
+
+/** "Rua X, 123, Sala 2 · Centro · Curitiba/PR · CEP 80000-000" (vazio se não houver endereço). Igual a `enderecoEmLinha` da tela. */
+export function enderecoEmLinha(e: Endereco) {
+  const rua = [e.logradouro, e.numero, e.complemento].filter((x) => x?.trim()).join(', ');
+  const cidade = [e.cidade, e.uf].filter((x) => x?.trim()).join('/');
+  const cep = (e.cep ?? '').replace(/\D/g, '');
+  return [rua, e.bairro?.trim(), cidade, cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : e.cep ?? ''].filter(Boolean).join(' · ');
+}
+
+/** Telefone, WhatsApp (se for outro número), e-mail e site. */
+export function contatosEmLinha(x: { telefone?: string | null; whatsapp?: string | null; email?: string | null; site?: string | null }) {
+  const tel = (x.telefone ?? '').replace(/\D/g, '');
+  const zap = (x.whatsapp ?? '').replace(/\D/g, '');
+  return [x.telefone ? `Tel. ${telefone(x.telefone)}` : '', zap && zap !== tel ? `WhatsApp ${telefone(x.whatsapp)}` : '', x.email ?? '', x.site ?? '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export interface EmpresaOs extends Endereco {
   razaoSocial: string;
   nomeFantasia: string | null;
   cnpj: string | null;
+  inscricaoEstadual?: string | null;
   telefone: string | null;
+  whatsapp?: string | null;
   email: string | null;
+  site?: string | null;
   segmento: string;
   camposObservacao: { id: string; rotulo: string; emOs: boolean; imprimir: boolean }[];
   ordemCamposOs: string[];
@@ -82,7 +113,15 @@ export interface OsDoc {
   totalServicos: string;
   totalProdutos: string;
   itens: { tipo: string; descricao: string; quantidade: string; valorUnitario: string }[];
-  cliente: { nome: string; nomeFantasia: string | null; documento: string | null; telefone: string | null };
+  cliente: Endereco & {
+    nome: string;
+    nomeFantasia: string | null;
+    documento: string | null;
+    telefone: string | null;
+    inscricaoEstadual?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+  };
   tecnico: { nome: string } | null;
 }
 
@@ -164,10 +203,15 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, 
     }
   }
   if (!logoOk) doc.font('Helvetica-Bold').fontSize(16).fillColor(ROXO).text(empresa.nomeFantasia || empresa.razaoSocial, esq, topo + 6, { width: larg * 0.6 });
-  const contato = [`${empresa.razaoSocial}`, empresa.cnpj ? `CNPJ ${documento(empresa.cnpj)}` : '', telefone(empresa.telefone), empresa.email ?? '']
-    .filter(Boolean)
-    .join(' · ');
-  doc.font('Helvetica').fontSize(8).fillColor(CINZA).text(contato, esq, topo + 36, { width: larg * 0.62 });
+  const larguraEmpresa = larg * 0.64;
+  doc.font('Helvetica-Bold').fontSize(8).fillColor(TEXTO).text(empresa.razaoSocial, esq, topo + 36, { width: larguraEmpresa });
+  const linhasEmpresa = [
+    [empresa.cnpj ? `CNPJ ${documento(empresa.cnpj)}` : '', empresa.inscricaoEstadual?.trim() ? `IE ${empresa.inscricaoEstadual.trim()}` : ''].filter(Boolean).join(' · '),
+    enderecoEmLinha(empresa),
+    contatosEmLinha(empresa),
+  ].filter(Boolean);
+  doc.font('Helvetica').fontSize(8).fillColor(CINZA);
+  for (const l of linhasEmpresa) doc.text(l, { width: larguraEmpresa });
   const yEsq = doc.y;
   doc.font('Helvetica-Bold').fontSize(20).fillColor(ROXO).text(tituloOs(os), esq, topo, { width: larg, align: 'right' });
   doc.font('Helvetica').fontSize(8).fillColor(CINZA).text(`Data${os.orcamento ? '' : ' da OS'}: ${dataBr(os.dataAbertura)}`, { width: larg, align: 'right' });
@@ -180,7 +224,16 @@ export async function pdfDaOs(os: OsDoc, empresa: EmpresaOs, pix: PixOs | null, 
   const meia = larg / 2 - 8;
   titulo('Cliente', esq, y, meia);
   doc.font('Helvetica-Bold').fontSize(10).fillColor(TEXTO).text(os.cliente.nomeFantasia || os.cliente.nome, esq, doc.y + 2, { width: meia });
-  doc.font('Helvetica').fontSize(8).fillColor(CINZA).text([documento(os.cliente.documento), telefone(os.cliente.telefone)].filter(Boolean).join(' · '), { width: meia });
+  const cli = os.cliente;
+  const docCli = documento(cli.documento);
+  const linhasCliente = [
+    cli.nomeFantasia && cli.nomeFantasia !== cli.nome ? cli.nome : '',
+    [docCli ? `${docCli.length > 14 ? 'CNPJ' : 'CPF'} ${docCli}` : '', cli.inscricaoEstadual?.trim() ? `IE ${cli.inscricaoEstadual.trim()}` : ''].filter(Boolean).join(' · '),
+    enderecoEmLinha(cli),
+    contatosEmLinha(cli),
+  ].filter(Boolean);
+  doc.font('Helvetica').fontSize(8).fillColor(CINZA);
+  for (const l of linhasCliente) doc.text(l, { width: meia });
   const yCli = doc.y;
   const xAt = esq + larg / 2 + 8;
   titulo('Atendimento', xAt, y, meia);
@@ -440,7 +493,7 @@ ${
 }
 </td></tr>
 <tr><td style="padding:16px 24px;background:#faf9fc;color:${CINZA};font-size:12px;border-top:1px solid #eee">
-${esc(empresa.razaoSocial)}${empresa.cnpj ? ` · CNPJ ${esc(documento(empresa.cnpj))}` : ''}${empresa.telefone ? ` · ${esc(telefone(empresa.telefone))}` : ''}<br>Para falar com a gente, é só responder este e-mail.
+${esc(empresa.razaoSocial)}${empresa.cnpj ? ` · CNPJ ${esc(documento(empresa.cnpj))}` : ''}${empresa.telefone ? ` · ${esc(telefone(empresa.telefone))}` : ''}${enderecoEmLinha(empresa) ? `<br>${esc(enderecoEmLinha(empresa))}` : ''}<br>Para falar com a gente, é só responder este e-mail.
 </td></tr>
 </table></td></tr></table></body></html>`;
 

@@ -2,9 +2,9 @@
 
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogoEmpresa } from '@/components/LogoEmpresa';
+import { ClienteImpresso, EmpresaImpressa } from '@/components/DadosImpressos';
 import { PixImpresso } from '@/components/QrPix';
-import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
+import { api, formatarMoeda } from '@/lib/api';
 import { blocosImpressos } from '@/components/CampoTexto';
 
 const dataBr = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '');
@@ -35,14 +35,7 @@ export default function ImprimirPedido() {
       </div>
 
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-marca pb-4">
-        <div>
-          <LogoEmpresa empresa={empresa} className="h-10" />
-          <div className="mt-2 text-xs text-slate-600">
-            {empresa.razaoSocial} · CNPJ {formatarDocumento(empresa.cnpj)}
-            {empresa.telefone && ` · ${formatarTelefone(empresa.telefone)}`}
-            {empresa.email && ` · ${empresa.email}`}
-          </div>
-        </div>
+        <EmpresaImpressa empresa={empresa} />
         <div className="text-right">
           <div className="text-2xl font-bold text-marca">
             {orcamento ? 'Orçamento' : 'Pedido'} {p.numero}
@@ -53,15 +46,7 @@ export default function ImprimirPedido() {
       </header>
 
       <section className="grid gap-4 border-b py-4 sm:grid-cols-2">
-        <div>
-          <div className="text-xs font-semibold uppercase text-slate-500">Cliente</div>
-          <div className="font-medium">{p.cliente.nomeFantasia || p.cliente.nome}</div>
-          <div className="text-xs text-slate-600">
-            {formatarDocumento(p.cliente.documento)}
-            {p.cliente.telefone && ` · ${formatarTelefone(p.cliente.telefone)}`}
-            {p.cliente.email && ` · ${p.cliente.email}`}
-          </div>
-        </div>
+        <ClienteImpresso cliente={p.cliente} />
         <div>
           <div className="text-xs font-semibold uppercase text-slate-500">Condições</div>
           {p.vendedor && <div>Vendedor: {p.vendedor.nome}</div>}

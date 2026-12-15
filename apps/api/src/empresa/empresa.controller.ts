@@ -29,6 +29,15 @@ const alterarEmpresaSchema = z.object({
   regimeTributario: z.enum(['MEI', 'SIMPLES', 'SIMPLES_EXCESSO', 'PRESUMIDO', 'REAL'], 'Escolha o regime tributário').nullable().optional(),
   inscricaoEstadual: z.string().trim().max(20).nullable().optional(),
   inscricaoMunicipal: z.string().trim().max(20).nullable().optional(),
+  cep: z.string().trim().regex(/^\d{8}$/, 'CEP com 8 números').nullable().optional(),
+  logradouro: z.string().trim().max(200).nullable().optional(),
+  numero: z.string().trim().max(20).nullable().optional(),
+  complemento: z.string().trim().max(100).nullable().optional(),
+  bairro: z.string().trim().max(100).nullable().optional(),
+  cidade: z.string().trim().max(100).nullable().optional(),
+  uf: z.string().trim().length(2, 'UF com 2 letras').toUpperCase().nullable().optional(),
+  whatsapp: z.string().trim().max(20).nullable().optional(),
+  site: z.string().trim().max(200).nullable().optional(),
 });
 
 const logoSchema = z.object({

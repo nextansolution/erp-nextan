@@ -9,6 +9,7 @@ import { auditoria, contasBancarias, itens, lancamentos, pedidoItens, pedidos, p
 import { CobrancaService } from '../financeiro/cobranca.service';
 import { Faturar } from '../os/os.schemas';
 import { AlterarPedido, CriarPedido, FiltroPedidos, StatusPedido, TRANSICOES_PEDIDO } from './pedidos.schemas';
+import { dadosClienteImpresso } from '../pessoas/cliente-impresso';
 
 const subtotalPedido = sql<string>`coalesce((select sum(round(i.quantidade * i.valor_unitario, 2)) from pedido_itens i where i.pedido_id = "pedidos"."id"), 0)::numeric(14,2)::text`;
 const NOME_STATUS: Record<StatusPedido, string> = { ORCAMENTO: 'orçamento', APROVADO: 'aprovado', FATURADO: 'faturado', CANCELADO: 'cancelado' };
@@ -72,7 +73,7 @@ export class PedidosService {
     if (!p) throw new NotFoundException('Pedido não encontrado');
     const lista = await tx.select().from(pedidoItens).where(eq(pedidoItens.pedidoId, id)).orderBy(asc(pedidoItens.descricao));
     const [cliente] = await tx
-      .select({ id: pessoas.id, nome: pessoas.nome, nomeFantasia: pessoas.nomeFantasia, documento: pessoas.documento, telefone: pessoas.telefone, email: pessoas.email })
+      .select(dadosClienteImpresso)
       .from(pessoas)
       .where(eq(pessoas.id, p.pedido.clienteId));
     const [vendedor] = p.pedido.vendedorId

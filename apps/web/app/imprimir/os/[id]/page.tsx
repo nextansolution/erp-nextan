@@ -2,9 +2,9 @@
 
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogoEmpresa } from '@/components/LogoEmpresa';
+import { ClienteImpresso, EmpresaImpressa } from '@/components/DadosImpressos';
 import { PixImpresso } from '@/components/QrPix';
-import { api, formatarDocumento, formatarMoeda, formatarTelefone } from '@/lib/api';
+import { api, formatarMoeda } from '@/lib/api';
 import { blocosImpressos } from '@/components/CampoTexto';
 import { garantiaAte, PRIORIDADE, STATUS_OS } from '@/lib/os';
 
@@ -48,15 +48,8 @@ export default function ImprimirOs() {
         </button>
       </div>
 
-      <header className="flex items-start justify-between border-b-2 border-marca pb-4">
-        <div>
-          <LogoEmpresa empresa={empresa} className="h-10" />
-          <div className="mt-2 text-xs text-slate-600">
-            {empresa.razaoSocial} · CNPJ {formatarDocumento(empresa.cnpj)}
-            {empresa.telefone && ` · ${formatarTelefone(empresa.telefone)}`}
-            {empresa.email && ` · ${empresa.email}`}
-          </div>
-        </div>
+      <header className="flex items-start justify-between gap-4 border-b-2 border-marca pb-4">
+        <EmpresaImpressa empresa={empresa} />
         <div className="text-right">
           <div className="whitespace-nowrap text-2xl font-bold text-marca">
             {os.orcamento ? 'Orçamento' : 'OS'} {os.numero}
@@ -71,14 +64,7 @@ export default function ImprimirOs() {
       </header>
 
       <section className="grid grid-cols-2 gap-4 border-b py-4">
-        <div>
-          <div className="text-xs font-semibold uppercase text-slate-500">Cliente</div>
-          <div className="font-medium">{os.cliente.nomeFantasia || os.cliente.nome}</div>
-          <div className="text-xs text-slate-600">
-            {formatarDocumento(os.cliente.documento)}
-            {os.cliente.telefone && ` · ${formatarTelefone(os.cliente.telefone)}`}
-          </div>
-        </div>
+        <ClienteImpresso cliente={os.cliente} />
         <div>
           <div className="text-xs font-semibold uppercase text-slate-500">Atendimento</div>
           <div>Técnico: {os.tecnico?.nome ?? '—'}</div>
