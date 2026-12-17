@@ -13,6 +13,7 @@ CREATE TABLE "importacoes" (
 	"nota_ia" text,
 	"tipo_item" varchar(10),
 	"resumo" jsonb,
+	"excluidos" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"criados" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"importada_em" timestamp with time zone,
 	"desfeita_em" timestamp with time zone,

@@ -1,15 +1,15 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, FileUp, Sparkles, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, FileSpreadsheet, FileUp, MinusCircle, Sparkles, Undo2, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BarraSalvar } from '@/components/BarraSalvar';
 import { Dialogo } from '@/components/Dialogo';
 import { Aviso, Botao, Caixa, Cabecalho, Selecao, Selo } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, lerSessao } from '@/lib/api';
 
-type Acao = 'NOVO' | 'EXISTE' | 'COMPLETAR' | 'ERRO';
-type Linha = { ref: string; titulo: string; acao: Acao; mensagens: string[] };
-type Etapa = { id: string; nome: string; novos: number; existentes: number; completar: number; erros: number; avisos: number; linhas: Linha[] };
+type Acao = 'NOVO' | 'EXISTE' | 'COMPLETAR' | 'ERRO' | 'FORA';
+type Linha = { chave: string; ref: string; titulo: string; acao: Acao; mensagens: string[] };
+type Etapa = { id: string; nome: string; novos: number; existentes: number; completar: number; erros: number; avisos: number; fora: number; linhas: Linha[] };
 type Campo = { id: string; rotulo: string; obrigatorio: boolean; dica: string | null };
 type Resumo = Record<string, { novos: number; existentes: number; erros: number }>;
 type Importacao = {
@@ -57,10 +57,11 @@ function totalResumo(r: Resumo | null) {
 }
 
 /** Uma etapa da prévia: os números e, ao abrir, a lista linha a linha (problemas primeiro). */
-function CartaoEtapa({ e }: { e: Etapa }) {
+function CartaoEtapa({ e, marcar, ocupado }: { e: Etapa; marcar: (chaves: string[], incluir: boolean) => void; ocupado: boolean }) {
   const [aberto, setAberto] = useState(e.erros > 0);
-  const [so, setSo] = useState<'atencao' | 'todos'>(e.erros + e.avisos > 0 ? 'atencao' : 'todos');
-  const linhas = so === 'atencao' ? e.linhas.filter((l) => l.acao === 'ERRO' || (l.acao === 'NOVO' && l.mensagens.length) || l.acao === 'COMPLETAR') : e.linhas;
+  const [so, setSo] = useState<'atencao' | 'todos' | 'fora'>(e.erros + e.avisos > 0 ? 'atencao' : 'todos');
+  const linhas =
+    so === 'atencao' ? e.linhas.filter((l) => l.acao === 'ERRO' || (l.acao === 'NOVO' && l.mensagens.length) || l.acao === 'COMPLETAR') : so === 'fora' ? e.linhas.filter((l) => l.acao === 'FORA') : e.linhas;
   const [limite, setLimite] = useState(50);
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
@@ -72,6 +73,7 @@ function CartaoEtapa({ e }: { e: Etapa }) {
         {e.existentes > 0 && <Selo texto={`${e.existentes} já existem`} />}
         {e.avisos > 0 && <Selo cor="amarelo" texto={`${e.avisos} com aviso`} />}
         {e.erros > 0 && <Selo cor="vermelho" texto={`${e.erros} com erro (ficam de fora)`} />}
+        {e.fora > 0 && <Selo texto={`${e.fora} desmarcadas`} />}
       </button>
       {aberto && (
         <div className="border-t border-slate-100 px-4 py-3">
@@ -82,12 +84,30 @@ function CartaoEtapa({ e }: { e: Etapa }) {
             <button type="button" onClick={() => setSo('todos')} className={`rounded-full px-3 py-1 ${so === 'todos' ? 'fundo-marca text-white' : 'bg-slate-100'}`}>
               Todos
             </button>
+            {e.fora > 0 && (
+              <button type="button" onClick={() => setSo('fora')} className={`rounded-full px-3 py-1 ${so === 'fora' ? 'fundo-marca text-white' : 'bg-slate-100'}`}>
+                Desmarcadas
+              </button>
+            )}
           </div>
+          <p className="mb-1 text-xs text-slate-500">Tire a marca da caixinha para deixar a linha de fora. Desmarcar um cliente tira também as contas, OS e contratos dele.</p>
           {!linhas.length && <p className="py-2 text-sm text-slate-500">Nada que precise de atenção aqui.</p>}
           <ul className="divide-y divide-slate-100">
             {linhas.slice(0, limite).map((l, i) => (
-              <li key={i} className="flex gap-2 py-2 text-sm">
-                {l.acao === 'ERRO' ? (
+              <li key={i} className={`flex gap-2 py-2 text-sm ${l.acao === 'FORA' ? 'opacity-60' : ''}`}>
+                {(l.acao === 'NOVO' || l.acao === 'COMPLETAR' || l.acao === 'FORA') && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Importar ${l.titulo}`}
+                    checked={l.acao !== 'FORA'}
+                    disabled={ocupado}
+                    onChange={(ev) => marcar([l.chave], ev.target.checked)}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-marca"
+                  />
+                )}
+                {l.acao === 'FORA' ? (
+                  <MinusCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                ) : l.acao === 'ERRO' ? (
                   <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
                 ) : l.acao === 'NOVO' && l.mensagens.length ? (
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
@@ -166,6 +186,23 @@ export default function Importar() {
   const recarregar = (completarAgora = completar) => executar('previa', async () => setImp(await api<Importacao>(`/migracao/${imp!.id}?completar=${completarAgora}`)));
 
   const ajustar = (corpo: object) => executar('ajustar', async () => setImp(await api<Importacao>(`/migracao/${imp!.id}`, { metodo: 'PATCH', corpo })));
+
+  const marcar = (chaves: string[], incluir: boolean) =>
+    executar('marcar', async () => setImp(await api<Importacao>(`/migracao/${imp!.id}`, { metodo: 'PATCH', corpo: { [incluir ? 'incluir' : 'excluir']: chaves, completar } })));
+
+  const baixarPlanilha = () =>
+    executar('planilha', async () => {
+      const sessao = lerSessao();
+      const r = await fetch(`/api/migracao/${imp!.id}/planilha?completar=${completar}`, { headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {} });
+      if (!r.ok) throw new Error('Não foi possível gerar a planilha. Tente de novo.');
+      const nome = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? 'conferencia.xlsx';
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nome;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
 
   const importar = () =>
     executar('importar', async () => {
@@ -335,6 +372,12 @@ export default function Importar() {
                     VHSYS.
                   </p>
                 )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <Botao variante="secundario" onClick={baixarPlanilha} disabled={!!ocupado} className="flex w-full items-center justify-center gap-2 md:w-auto">
+                    <FileSpreadsheet className="h-4 w-4" /> {ocupado === 'planilha' ? 'Gerando…' : 'Baixar planilha para conferir'}
+                  </Botao>
+                  <span className="text-xs text-slate-500">Abre no Excel: uma aba por etapa, com todos os campos como vão entrar no ERP.</span>
+                </div>
                 <div className="mt-3">
                   <Caixa
                     marcado={completar}
@@ -348,7 +391,7 @@ export default function Importar() {
               </div>
               <div className="space-y-2">
                 {etapas.map((e) => (
-                  <CartaoEtapa key={`${e.id}-${completar}-${imp.tipo}-${p?.mapeamento.join()}`} e={{ ...e, nome: NOMES_ETAPAS[e.id] ?? e.nome }} />
+                  <CartaoEtapa key={`${e.id}-${completar}-${imp.tipo}-${p?.mapeamento.join()}`} e={{ ...e, nome: NOMES_ETAPAS[e.id] ?? e.nome }} marcar={marcar} ocupado={!!ocupado} />
                 ))}
               </div>
               {imp.previa.ignorados.length > 0 && <p className="text-xs text-slate-500">Arquivos não importados: {imp.previa.ignorados.map((i) => i.arquivo).join(', ')}.</p>}
@@ -360,7 +403,7 @@ export default function Importar() {
               Cancelar
             </Botao>
             <Botao onClick={() => setConfirmar(true)} disabled={!imp.previa || totalNovos === 0 || !!ocupado}>
-              {ocupado === 'previa' || ocupado === 'ajustar' ? 'Atualizando…' : 'Importar'}
+              {ocupado === 'previa' || ocupado === 'ajustar' || ocupado === 'marcar' ? 'Atualizando…' : 'Importar'}
             </Botao>
           </BarraSalvar>
         </div>

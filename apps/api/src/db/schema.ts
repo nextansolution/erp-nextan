@@ -1034,6 +1034,8 @@ export const importacoes = pgTable(
     tipoItem: varchar('tipo_item', { length: 10 }),
     /** Quantos foram criados/pulados por etapa, para o histórico. */
     resumo: jsonb('resumo').$type<Record<string, { novos: number; existentes: number; erros: number }>>(),
+    /** Linhas que o usuário desmarcou na prévia ("etapa|arquivo|linha"): ficam de fora. */
+    excluidos: jsonb('excluidos').$type<string[]>().notNull().default([]),
     criados: jsonb('criados').$type<VinculoImportacao[]>().notNull().default([]),
     importadaEm: timestamp('importada_em', { withTimezone: true }),
     desfeitaEm: timestamp('desfeita_em', { withTimezone: true }),

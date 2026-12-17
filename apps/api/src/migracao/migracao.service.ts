@@ -7,7 +7,8 @@ import { importacoes } from '../db/schema';
 import { CAMPOS, TIPOS_MIGRACAO, TipoMigracao } from './campos';
 import { lerArquivo, Tabela } from './leitura';
 import { MapeadorIa } from './mapeador-ia';
-import { desfazer, executar, OpcoesImportacao, planejar, previa, resumir } from './motor';
+import { abasConferencia, desfazer, executar, OpcoesImportacao, planejar, previa, resumir } from './motor';
+import { escreverXlsx } from './xlsx';
 import { camposFaltando, converterPlanilha, limparMapeamento, mapearPorTitulos } from './planilha';
 import type { Pacote } from './registros';
 import { converterVhsys, ehBackupVhsys } from './vhsys';
@@ -90,10 +91,18 @@ export class MigracaoService {
   }
 
   /** Planilha: muda o tipo, o mapeamento das colunas ou o padrão produto/serviço. */
-  async ajustar(u: UsuarioLogado, id: string, d: { tipo?: TipoMigracao; mapeamento?: (string | null)[]; tipoItem?: 'PRODUTO' | 'SERVICO' }) {
+  async ajustar(u: UsuarioLogado, id: string, d: { tipo?: TipoMigracao; mapeamento?: (string | null)[]; tipoItem?: 'PRODUTO' | 'SERVICO'; excluir?: string[]; incluir?: string[] }, opcoes: OpcoesImportacao = {}) {
     await this.dbs.comEmpresa(u.empresaId, async (tx) => {
       const imp = await this.carregar(tx, id);
       if (imp.status !== 'ANALISADA') throw new ConflictException('Esta importação já foi feita');
+      // Desmarcar / remarcar linhas da prévia (planilha ou backup).
+      if (d.excluir?.length || d.incluir?.length) {
+        const fora = new Set(imp.excluidos);
+        for (const k of d.excluir ?? []) fora.add(k);
+        for (const k of d.incluir ?? []) fora.delete(k);
+        await tx.update(importacoes).set({ excluidos: [...fora] }).where(eq(importacoes.id, id));
+      }
+      if (d.tipo === undefined && d.mapeamento === undefined && d.tipoItem === undefined) return;
       if (imp.origem !== 'PLANILHA') throw new BadRequestException('O backup do VHSYS é reconhecido sozinho: não há colunas para ajustar');
       const t = imp.tabelas![0];
       const tipo = d.tipo ?? (imp.tipo as TipoMigracao);
@@ -101,10 +110,10 @@ export class MigracaoService {
       if (d.tipo && d.tipo !== imp.tipo && !d.mapeamento) mapa = mapearPorTitulos(tipo, t.cabecalho);
       await tx
         .update(importacoes)
-        .set({ tipo, mapeamento: mapa, mapeadoPor: d.mapeamento ? 'MANUAL' : imp.mapeadoPor, ...(d.tipoItem ? { tipoItem: d.tipoItem } : {}) })
+        .set({ tipo, mapeamento: mapa, mapeadoPor: d.mapeamento ? 'MANUAL' : imp.mapeadoPor, ...(d.tipoItem ? { tipoItem: d.tipoItem } : {}), ...(tipo !== imp.tipo ? { excluidos: [] } : {}) })
         .where(eq(importacoes.id, id));
     });
-    return this.detalhar(u, id, {});
+    return this.detalhar(u, id, opcoes);
   }
 
   /** Tudo o que a tela precisa: colunas, exemplos, mapeamento e a prévia. */
@@ -143,7 +152,7 @@ export class MigracaoService {
             })()
           : null;
       if (planilha?.faltando.length) return { ...base, planilha, previa: null };
-      const plano = await planejar(tx, this.pacote(imp), opcoes);
+      const plano = await planejar(tx, this.pacote(imp), { ...opcoes, excluidos: imp.excluidos });
       return { ...base, planilha, arquivos: imp.origem === 'VHSYS' ? imp.tabelas!.map((t) => ({ nome: t.nome, linhas: t.linhas.length })) : undefined, previa: previa(plano) };
     });
   }
@@ -159,7 +168,7 @@ export class MigracaoService {
         const falta = camposFaltando(imp.tipo as TipoMigracao, imp.mapeamento!);
         if (falta.length) throw new BadRequestException(`Escolha a coluna de: ${falta.join(', ')}`);
       }
-      const plano = await planejar(tx, this.pacote(imp), opcoes);
+      const plano = await planejar(tx, this.pacote(imp), { ...opcoes, excluidos: imp.excluidos });
       const criados = await executar(tx, plano, u, this.auditoria);
       const resumo = resumir(plano);
       // As planilhas lidas não ficam guardadas depois de importar: só o que foi criado.
@@ -170,6 +179,21 @@ export class MigracaoService {
         .returning({ id: importacoes.id, status: importacoes.status, resumo: importacoes.resumo });
       await this.auditoria.registrar(tx, u, 'IMPORTAR', 'importacao', id, null, { arquivo: imp.arquivo, origem: imp.origem, resumo, total: criados.length });
       return { ...depois, total: criados.length };
+    });
+  }
+
+  /** A prévia numa planilha Excel (uma aba por etapa), para conferir antes de importar. */
+  planilhaConferencia(u: UsuarioLogado, id: string, opcoes: OpcoesImportacao) {
+    return this.dbs.comEmpresa(u.empresaId, async (tx) => {
+      const imp = await this.carregar(tx, id);
+      if (imp.status !== 'ANALISADA') throw new ConflictException('Esta importação já foi feita');
+      if (imp.origem === 'PLANILHA') {
+        const falta = camposFaltando(imp.tipo as TipoMigracao, imp.mapeamento!);
+        if (falta.length) throw new BadRequestException(`Escolha a coluna de: ${falta.join(', ')}`);
+      }
+      const plano = await planejar(tx, this.pacote(imp), { ...opcoes, excluidos: imp.excluidos });
+      const nome = `conferencia-${imp.arquivo.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-').slice(0, 60)}.xlsx`;
+      return { nome, conteudo: Buffer.from(escreverXlsx(abasConferencia(plano))) };
     });
   }
 

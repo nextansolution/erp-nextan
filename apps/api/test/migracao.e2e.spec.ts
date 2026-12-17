@@ -8,13 +8,13 @@ process.env.ROTINAS_DESLIGADAS = 'true';
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { rodarMigracoes } from '../src/db/migrate';
 import { CLIENTE_ANTHROPIC } from '../src/ia/provedor';
-import { lerCsv, decodificar } from '../src/migracao/leitura';
+import { lerCsv, lerXlsx, decodificar } from '../src/migracao/leitura';
 import { data, numero } from '../src/migracao/valores';
 
 class ClaudeFalso {
@@ -163,6 +163,38 @@ describe('ERP NEXTAN, migrador de dados', () => {
     expect(etapa('pagar')).toMatchObject({ novos: 2 });
     expect(JSON.stringify(etapa('receber'))).toContain('Conta \\"CONTA STONE\\" não existe no ERP');
     expect((await owner.query('select count(*)::int n from pessoas')).rows[0].n).toBe(1);
+  });
+
+  it('desmarca linhas (e o que depende delas) e baixa a prévia em Excel', async () => {
+    const etapa = (b: any, id: string) => b.previa.etapas.find((e: any) => e.id === id);
+    const antes = (await como(A).get(`/migracao/${importacaoVhsys}`)).body;
+    const avulso = etapa(antes, 'pessoas').linhas.find((l: any) => l.titulo.startsWith('CLIENTE SEM CADASTRO'));
+    const luz = etapa(antes, 'pagar').linhas.find((l: any) => l.titulo.includes('Conta de luz'));
+    const r = await como(A).patch(`/migracao/${importacaoVhsys}`, { excluir: [avulso.chave, luz.chave] });
+    expect(etapa(r.body, 'pessoas')).toMatchObject({ novos: 2, fora: 1 });
+    expect(etapa(r.body, 'pagar')).toMatchObject({ novos: 1, fora: 1 });
+    // A conta do cliente desmarcado também fica de fora, com o motivo.
+    expect(etapa(r.body, 'receber')).toMatchObject({ novos: 2, erros: 1 });
+    expect(JSON.stringify(etapa(r.body, 'receber').linhas)).toContain('foi desmarcado');
+
+    const x = await como(A).get(`/migracao/${importacaoVhsys}/planilha`).buffer(true).parse((res, cb) => {
+      const partes: Buffer[] = [];
+      res.on('data', (c: Buffer) => partes.push(c));
+      res.on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    expect(x.status).toBe(200);
+    expect(x.headers['content-type']).toContain('spreadsheetml');
+    const arquivos = unzipSync(new Uint8Array(x.body));
+    expect(Object.keys(arquivos).filter((k) => k.startsWith('xl/worksheets/'))).toHaveLength(8);
+    const contas = lerXlsx(arquivos, 'c.xlsx');
+    expect(contas.cabecalho.slice(0, 4)).toEqual(['Situação', 'Observações da importação', 'Arquivo e linha', 'Nome']);
+    const pagar = strFromU8(arquivos['xl/worksheets/sheet8.xml']);
+    expect(pagar).toContain('Desmarcada');
+    expect(pagar).toContain('<v>320.55</v>');
+
+    const volta = await como(A).patch(`/migracao/${importacaoVhsys}`, { incluir: [avulso.chave, luz.chave] });
+    expect(etapa(volta.body, 'pessoas')).toMatchObject({ novos: 3, fora: 0 });
+    expect(etapa(volta.body, 'receber')).toMatchObject({ novos: 3, erros: 0 });
   });
 
   it('importa tudo ligado: OS faturada com a conta, contrato a partir do próximo mês, fornecedor marcado', async () => {

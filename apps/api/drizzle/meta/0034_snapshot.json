@@ -1,5 +1,5 @@
 {
-  "id": "35944db6-6a5f-49bc-abc7-62ca2e682248",
+  "id": "4f29a3c3-7ff4-47e9-9e02-57932ef54903",
   "prevId": "8ef6e024-1bb5-4ae9-9373-7645d4290451",
   "version": "7",
   "dialect": "postgresql",
@@ -1975,6 +1975,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "excluidos": {
+          "name": "excluidos",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "criados": {
           "name": "criados",

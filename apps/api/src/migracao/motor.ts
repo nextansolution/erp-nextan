@@ -27,8 +27,11 @@ import { origem } from './registros';
  * Nada é sobrescrito: o que já existe é pulado (ou só tem os campos vazios completados, se pedido).
  */
 
-export type Acao = 'NOVO' | 'EXISTE' | 'COMPLETAR' | 'ERRO';
+/** FORA = desmarcada pelo usuário na prévia. */
+export type Acao = 'NOVO' | 'EXISTE' | 'COMPLETAR' | 'ERRO' | 'FORA';
 export interface LinhaPrevia {
+  /** Identifica a linha para desmarcar/remarcar ("etapa|arquivo|linha"). */
+  chave: string;
   ref: string;
   titulo: string;
   acao: Acao;
@@ -42,6 +45,7 @@ export interface EtapaPrevia {
   completar: number;
   erros: number;
   avisos: number;
+  fora: number;
   linhas: LinhaPrevia[];
 }
 export interface Previa {
@@ -52,7 +56,14 @@ export interface Previa {
 export interface OpcoesImportacao {
   /** Cadastros que já existem: preencher só os campos vazios com o que veio do arquivo. */
   completar?: boolean;
+  /** Linhas desmarcadas na prévia ("etapa|arquivo|linha"). */
+  excluidos?: string[];
 }
+
+/** Chave de uma linha na prévia: etapa + arquivo + linha do arquivo. */
+export const chaveLinha = (etapa: string, o: Pick<Origem, 'arquivo' | 'linha'>) => `${etapa}|${o.arquivo}|${o.linha}`;
+const etapaLanc = (r: RegLancamento) => (r.tipo === 'RECEBER' ? 'receber' : 'pagar');
+const DESMARCADA = 'Desmarcada por você: não entra';
 
 type Autor = { id: string | null; empresaId: string };
 
@@ -110,6 +121,10 @@ export class Plano {
 export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao = {}): Promise<Plano> {
   const plano = new Plano();
   plano.ignorados = pacote.ignorados;
+  const excluidos = new Set(opcoes.excluidos ?? []);
+  const fora = (etapa: string, o: Origem) => excluidos.has(chaveLinha(etapa, o));
+  /** Clientes/fornecedores desmarcados: os documentos deles também ficam de fora (não recria pelo nome). */
+  const bloqueados = new Set<string>();
 
   // O que já foi importado antes (para não duplicar se o mesmo backup for enviado de novo).
   const anteriores = new Map<string, string>();
@@ -130,6 +145,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
     return exata?.id ?? (parecida.length === 1 ? parecida[0].id : null);
   };
   for (const reg of pacote.contas) {
+    if (fora('contas', reg)) {
+      plano.contas.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     const ant = reg.chave ? anteriores.get(reg.chave) : undefined;
     const existente = ant ?? acharConta(reg.nome);
     const p: Passo<RegConta> = existente
@@ -168,6 +187,13 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
 
   for (const reg of pacote.pessoas) {
     const msgs = [...reg.erros, ...reg.avisos];
+    if (fora('pessoas', reg)) {
+      bloqueados.add(chave(reg.nome));
+      if (reg.nomeFantasia) bloqueados.add(chave(reg.nomeFantasia));
+      if (reg.documento) bloqueados.add(reg.documento);
+      plano.pessoas.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA, 'Contas, OS e contratos dele também ficam de fora'] });
+      continue;
+    }
     if (reg.erros.length) {
       plano.pessoas.push({ reg, acao: 'ERRO', id: null, mensagens: msgs });
       continue;
@@ -206,6 +232,8 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
       garantirPapel(achado, papel);
       return { id: achado.id };
     }
+    const quem = papel === 'cliente' ? 'Cliente' : 'Fornecedor';
+    if (bloqueados.has(chave(nome)) || (r.documento && bloqueados.has(r.documento))) return { id: null, msg: `${quem} "${nome}" foi desmarcado: fica de fora` };
     const reg: RegPessoa = {
       ...origem(de.arquivo, de.linha),
       nome: nome.slice(0, 200),
@@ -219,6 +247,11 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
       situacao: 'ATIVO',
       observacoes: 'Cadastrado pelo migrador: aparecia no financeiro/documentos, mas não no cadastro.',
     };
+    if (fora('pessoas', reg)) {
+      bloqueados.add(chave(nome));
+      plano.pessoas.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA, `Não estava no cadastro (aparece em ${ref(de)}); o que for dele fica de fora`] });
+      return { id: null, msg: `${quem} "${nome}" foi desmarcado: fica de fora` };
+    }
     const id = randomUUID();
     indexar(reg, id);
     plano.pessoas.push({ reg, acao: 'NOVO', id, mensagens: [`Não estava no cadastro: criado só com o nome (aparece em ${ref(de)})`] });
@@ -232,6 +265,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   for (const i of itensDb) if (!itemPorDesc.has(chave(i.descricao))) itemPorDesc.set(chave(i.descricao), i.id);
   let proximoCodigo = Math.max(0, ...itensDb.map((i) => (/^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0)), ...pacote.itens.map((i) => (i.codigo && /^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0))) + 1;
   for (const reg of pacote.itens) {
+    if (fora('itens', reg)) {
+      plano.itens.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     if (reg.erros.length) {
       plano.itens.push({ reg, acao: 'ERRO', id: null, mensagens: [...reg.erros, ...reg.avisos] });
       continue;
@@ -282,13 +319,17 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   };
 
   // Contas do financeiro que pertencem a uma OS/pedido do sistema antigo: a OS/pedido está faturada.
-  const faturados = new Set(pacote.lancamentos.filter((l) => l.vinculo && !l.erros.length && l.status !== 'CANCELADO').map((l) => l.vinculo!.chave));
+  const faturados = new Set(pacote.lancamentos.filter((l) => l.vinculo && !l.erros.length && !fora(etapaLanc(l), l) && l.status !== 'CANCELADO').map((l) => l.vinculo!.chave));
 
   // ---- Contratos
   const contratosDb = await tx.select({ id: contratos.id, numero: contratos.numero, clienteId: contratos.clienteId, descricao: contratos.descricao }).from(contratos).where(ne(contratos.status, 'ENCERRADO'));
   const numContrato = numerador(contratosDb.map((c) => c.numero));
   const pendNumContrato: (typeof plano.contratos)[number][] = [];
   for (const reg of pacote.contratos) {
+    if (fora('contratos', reg)) {
+      plano.contratos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     const msgs = [...reg.erros, ...reg.avisos];
     const cli = reg.erros.length ? { id: null } : pessoaPara(reg.cliente, 'cliente', reg);
     if (cli.msg) msgs.push(cli.msg);
@@ -311,6 +352,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const numOs = numerador(osDb.map((o) => o.numero));
   const pendNumOs: (typeof plano.os)[number][] = [];
   for (const reg of pacote.os) {
+    if (fora('os', reg)) {
+      plano.os.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     const msgs = [...reg.erros, ...reg.avisos];
     const cli = reg.erros.length ? { id: null } : pessoaPara(reg.cliente, 'cliente', reg);
     if (cli.msg) msgs.push(cli.msg);
@@ -340,6 +385,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const numPed = numerador(pedDb.map((o) => o.numero));
   const pendNumPed: (typeof plano.pedidos)[number][] = [];
   for (const reg of pacote.pedidos) {
+    if (fora('pedidos', reg)) {
+      plano.pedidos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     const msgs = [...reg.erros, ...reg.avisos];
     const cli = reg.erros.length ? { id: null } : pessoaPara(reg.cliente, 'cliente', reg);
     if (cli.msg) msgs.push(cli.msg);
@@ -372,6 +421,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const chaveLanc = (tipo: string, pessoaId: string, venc: string, valor: string, desc: string) => `${tipo}|${pessoaId}|${venc}|${Number(valor).toFixed(2)}|${chave(desc)}`;
   const existentes = new Set(lancDb.map((l) => chaveLanc(l.tipo, l.pessoaId, l.vencimento, l.valor, l.descricao)));
   for (const reg of pacote.lancamentos) {
+    if (fora(etapaLanc(reg), reg)) {
+      plano.lancamentos.push({ reg, pessoaId: null, contaId: null, origemId: null, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      continue;
+    }
     const msgs = [...reg.erros, ...reg.avisos];
     const papel = reg.tipo === 'RECEBER' ? 'cliente' : 'fornecedor';
     const p = reg.erros.length ? { id: null } : pessoaPara(reg.pessoa, papel, reg);
@@ -432,7 +485,7 @@ export function previa(plano: Plano, limite = 3000): Previa {
     if (!lista.length) continue;
     const conta = (a: Acao) => lista.filter((p) => p.acao === a).length;
     // Problemas primeiro, para a pessoa ver logo o que precisa de atenção.
-    const ordem = (p: Passo<any>) => (p.acao === 'ERRO' ? 0 : p.mensagens.length && p.acao === 'NOVO' ? 1 : p.acao === 'NOVO' ? 2 : 3);
+    const ordem = (p: Passo<any>) => (p.acao === 'ERRO' ? 0 : p.mensagens.length && p.acao === 'NOVO' ? 1 : p.acao === 'NOVO' ? 2 : p.acao === 'FORA' ? 4 : 3);
     const ordenada = [...lista].sort((a, b) => ordem(a) - ordem(b));
     etapas.push({
       id,
@@ -442,7 +495,8 @@ export function previa(plano: Plano, limite = 3000): Previa {
       completar: conta('COMPLETAR'),
       erros: conta('ERRO'),
       avisos: lista.filter((p) => p.acao === 'NOVO' && p.mensagens.length).length,
-      linhas: ordenada.slice(0, limite).map((p) => ({ ref: ref(p.reg), titulo: titulos[id](p), acao: p.acao, mensagens: [...p.mensagens, ...(id === 'pessoas' && p.acao !== 'NOVO' ? papelExtra(p.id) : [])] })),
+      fora: conta('FORA'),
+      linhas: ordenada.slice(0, limite).map((p) => ({ chave: chaveLinha(id, p.reg), ref: ref(p.reg), titulo: titulos[id](p), acao: p.acao, mensagens: [...p.mensagens, ...(id === 'pessoas' && p.acao !== 'NOVO' ? papelExtra(p.id) : [])] })),
     });
   }
   return { etapas, ignorados: plano.ignorados };
@@ -606,4 +660,56 @@ export async function desfazer(tx: Tx, criados: VinculoImportacao[], autor: Auto
     await marcar('conta_bancaria', id, null, { ativo: false });
   }
   return total;
+}
+
+const SITUACAO_LINHA: Record<Acao, string> = { NOVO: 'Entra', EXISTE: 'Já existe', COMPLETAR: 'Completa o cadastro', ERRO: 'Erro (fica de fora)', FORA: 'Desmarcada' };
+const simNao = (b: boolean) => (b ? 'Sim' : 'Não');
+const br = (d: string | null | undefined) => (d ? d.split('-').reverse().join('/') : '');
+const num = (v: string | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v));
+const totalItens = (ls: RegLinhaItem[]) => Math.round(ls.reduce((s, i) => s + Number(i.quantidade) * Number(i.valorUnitario), 0) * 100) / 100;
+const textoItens = (ls: RegLinhaItem[]) => ls.map((i) => `${Number(i.quantidade)} x ${i.descricao} (${Number(i.valorUnitario).toFixed(2).replace('.', ',')})`).join('; ');
+
+/**
+ * A prévia em planilha, para conferir com calma no Excel: uma aba por etapa, todos os campos
+ * já convertidos como vão entrar no ERP, e a situação de cada linha.
+ */
+export function abasConferencia(plano: Plano): { nome: string; linhas: (string | number | null)[][] }[] {
+  const comum = ['Situação', 'Observações da importação', 'Arquivo e linha'];
+  const base = (p: Passo<any>) => [SITUACAO_LINHA[p.acao], p.mensagens.join(' | '), ref(p.reg)];
+  const abas: { nome: string; linhas: (string | number | null)[][] }[] = [];
+  const aba = <P extends Passo<any>>(nome: string, lista: P[], titulos: string[], campos: (p: P) => (string | number | null)[]) => {
+    if (lista.length) abas.push({ nome, linhas: [[...comum, ...titulos], ...lista.map((p) => [...base(p), ...campos(p)])] });
+  };
+  aba('Contas bancárias', plano.contas, ['Nome', 'Agência', 'Conta', 'Multa %'], (p) => [p.reg.nome, p.reg.agencia, p.reg.conta, num(p.reg.multaPercentual)]);
+  aba(
+    'Clientes e fornecedores',
+    plano.pessoas,
+    ['Nome / razão social', 'Fantasia', 'CPF/CNPJ', 'Tipo', 'Cliente', 'Fornecedor', 'E-mail', 'E-mail de cobrança', 'Telefone', 'Celular', 'IE', 'IM', 'CEP', 'Endereço', 'Número', 'Complemento', 'Bairro', 'Cidade', 'UF', 'Situação no cadastro', 'Observações'],
+    (p) => {
+      const r = p.reg;
+      return [r.nome, r.nomeFantasia, r.documento, r.tipoPessoa, simNao(r.ehCliente), simNao(r.ehFornecedor), r.email, r.emailCobranca, r.telefone, r.whatsapp, r.inscricaoEstadual, r.inscricaoMunicipal, r.cep, r.logradouro, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.situacao === 'ATIVO' ? 'Ativo' : 'Inativo', r.observacoes];
+    },
+  );
+  aba('Produtos e serviços', plano.itens, ['Código', 'Descrição', 'Tipo', 'Unidade', 'Preço', 'NCM', 'Código de barras', 'CEST', 'Código do serviço', 'Ativo', 'Observações'], (p) => {
+    const r = p.reg;
+    return [r.codigo, r.descricao, r.tipo === 'SERVICO' ? 'Serviço' : 'Produto', r.unidade, num(r.preco), r.ncm, r.gtin, r.cest, r.codigoServico, simNao(r.ativo), r.observacoes];
+  });
+  aba('Contratos', plano.contratos, ['Número no ERP', 'Cliente', 'Descrição', 'Começa a cobrar em', 'Fim', 'Dia do vencimento', 'Periodicidade', 'Situação do contrato', 'Valor mensal', 'Serviços', 'Observações'], (p) => {
+    const r = p.reg;
+    return [p.numero || null, r.cliente.nome, r.descricao, br(r.dataInicio), br(r.dataFim), r.diaVencimento, r.periodicidade.toLowerCase(), r.status.toLowerCase(), totalItens(r.itens), textoItens(r.itens), r.observacoes];
+  });
+  aba('Ordens de serviço', plano.os, ['Número no ERP', 'Número antigo', 'Cliente', 'Orçamento', 'Situação da OS', 'Abertura', 'Solicitação', 'Solução', 'Equipamento', 'Desconto', 'Total dos itens', 'Itens', 'Pagamento', 'Observações'], (p) => {
+    const r = p.reg;
+    return [p.numero || null, r.numeroOrigem, r.cliente.nome, simNao(r.orcamento), r.status.toLowerCase().replace('_', ' '), br(r.dataAbertura), r.solicitacao, r.solucao, r.equipamento, num(r.desconto), totalItens(r.itens), textoItens(r.itens), r.condicaoPagamento, r.observacoes];
+  });
+  aba('Pedidos', plano.pedidos, ['Número no ERP', 'Número antigo', 'Cliente', 'Situação do pedido', 'Data', 'Desconto', 'Frete', 'Total dos itens', 'Itens', 'Pagamento', 'Observações'], (p) => {
+    const r = p.reg;
+    return [p.numero || null, r.numeroOrigem, r.cliente.nome, r.status.toLowerCase(), br(r.data), num(r.desconto), num(r.frete), totalItens(r.itens), textoItens(r.itens), r.condicaoPagamento, r.observacoes];
+  });
+  for (const [nome, tipo, quem] of [['Contas a receber', 'RECEBER', 'Cliente'], ['Contas a pagar', 'PAGAR', 'Fornecedor']] as const)
+    aba(nome, plano.lancamentos.filter((l) => l.reg.tipo === tipo), [quem, 'CPF/CNPJ', 'Descrição', 'Valor', 'Vencimento', 'Situação da conta', 'Valor pago', 'Pago em', 'Categoria', 'Nº documento', 'Conta bancária (antiga)', 'Ligada a', 'Observações'], (p) => {
+      const r = p.reg;
+      return [r.pessoa.nome, r.pessoa.documento, r.descricao, num(r.valor), br(r.vencimento), r.status === 'PAGO' ? 'Pago' : r.status === 'CANCELADO' ? 'Cancelado' : 'Em aberto', num(r.valorPago), br(r.pagoEm), r.categoria, r.documento, r.contaNome, r.vinculo ? `${r.vinculo.tipo === 'OS' ? 'OS' : 'Pedido'} ${r.vinculo.chave.split(':').pop()}` : null, r.observacoes];
+    });
+  return abas;
 }

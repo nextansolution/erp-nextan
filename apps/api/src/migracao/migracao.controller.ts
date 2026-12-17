@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
@@ -16,6 +17,10 @@ const ajustarSchema = z.object({
   tipo: z.enum(TIPOS_MIGRACAO).optional(),
   mapeamento: z.array(z.string().max(40).nullable()).max(500).optional(),
   tipoItem: z.enum(['PRODUTO', 'SERVICO']).optional(),
+  /** Linhas da prévia para deixar de fora / pôr de volta (chave "etapa|arquivo|linha"). */
+  excluir: z.array(z.string().max(300)).max(20_000).optional(),
+  incluir: z.array(z.string().max(300)).max(20_000).optional(),
+  completar: z.boolean().optional(),
 });
 const opcoesSchema = z.object({ completar: z.coerce.boolean().optional() });
 const consultaSchema = z.object({ completar: z.enum(['true', 'false']).optional().transform((v) => v === 'true') });
@@ -53,10 +58,20 @@ export class MigracaoController {
     return this.service.detalhar(u, id, { completar: q.completar });
   }
 
+  /** A prévia em Excel, uma aba por etapa, para conferir com calma. */
+  @Get(':id/planilha')
+  @Perfis()
+  async planilha(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodPipe(consultaSchema)) q: z.infer<typeof consultaSchema>, @Res({ passthrough: true }) res: Response) {
+    const p = await this.service.planilhaConferencia(u, id, { completar: q.completar });
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${p.nome}"`, 'Cache-Control': 'no-store' });
+    return new StreamableFile(p.conteudo);
+  }
+
   @Patch(':id')
   @Perfis()
   ajustar(@Usuario() u: UsuarioLogado, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ajustarSchema)) d: z.infer<typeof ajustarSchema>) {
-    return this.service.ajustar(u, id, d);
+    const { completar, ...resto } = d;
+    return this.service.ajustar(u, id, resto, { completar });
   }
 
   @Post(':id/importar')
