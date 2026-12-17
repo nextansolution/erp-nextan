@@ -9,8 +9,8 @@ async function iniciar() {
     // Corpo original guardado para conferir a assinatura dos avisos do WhatsApp (Meta).
     rawBody: true,
   });
-  // Fotos da OS chegam em base64 (até 5 MB): o limite padrão de 100 KB não comporta.
-  app.useBodyParser('json', { limit: '8mb' });
+  // Fotos da OS (até 5 MB) e arquivos do migrador de dados (até 25 MB) chegam em base64: o limite padrão de 100 KB não comporta.
+  app.useBodyParser('json', { limit: '35mb' });
   app.setGlobalPrefix('api');
   app.enableCors({ origin: config.corsOrigem.split(',') });
   app.enableShutdownHooks();

@@ -239,6 +239,13 @@
       "when": 1797360054727,
       "tag": "0033_empresa_endereco",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797509992514,
+      "tag": "0034_importacoes",
+      "breakpoints": true
     }
   ]
 }

@@ -993,3 +993,51 @@ export const compromissos = pgTable(
     index('compromissos_aviso_idx').on(t.avisoEm).where(sql`${t.status} = 'AGENDADO' and ${t.avisoEnviadoEm} is null`),
   ],
 );
+
+/** Um registro criado por uma importação, para desfazer e para não importar de novo. */
+export interface VinculoImportacao {
+  /** pessoa, item, conta_bancaria, contrato, lancamento, os, pedido. */
+  e: string;
+  id: string;
+  /** Chave estável no sistema de origem (ex.: "vhsys:os:12"); vazia em planilha avulsa. */
+  k?: string;
+}
+
+/**
+ * Migrador de dados: cada arquivo enviado (planilha ou backup de outro sistema) vira uma
+ * importação. Guarda as planilhas lidas até o usuário confirmar e, depois, o que foi criado.
+ */
+export const importacoes = pgTable(
+  'importacoes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    empresaId: uuid('empresa_id').notNull().references(() => empresas.id),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    /** PLANILHA (qualquer sistema) ou VHSYS (backup reconhecido). */
+    origem: varchar('origem', { length: 20 }).notNull(),
+    /** Sistema de onde veio, informado pelo usuário (só dica para a IA). */
+    sistema: varchar('sistema', { length: 40 }),
+    /** Planilha: o que ela contém (PESSOAS, ITENS, RECEBER, PAGAR). */
+    tipo: varchar('tipo', { length: 20 }),
+    arquivo: varchar('arquivo', { length: 200 }).notNull(),
+    /** ANALISADA (aguardando confirmar), IMPORTADA ou DESFEITA. */
+    status: varchar('status', { length: 12 }).notNull().default('ANALISADA'),
+    /** As planilhas lidas (cabeçalho + linhas). Limpo depois de importar. */
+    tabelas: jsonb('tabelas').$type<{ nome: string; cabecalho: string[]; linhas: string[][] }[]>(),
+    /** Planilha: índice da coluna → campo do ERP (null = ignorar). */
+    mapeamento: jsonb('mapeamento').$type<(string | null)[]>(),
+    /** Como o mapeamento foi feito: IA, AUTOMATICO (pelos títulos) ou MANUAL. */
+    mapeadoPor: varchar('mapeado_por', { length: 12 }),
+    /** Observação da IA sobre a planilha. */
+    notaIa: text('nota_ia'),
+    /** Planilha de produtos sem coluna de tipo: PRODUTO ou SERVICO. */
+    tipoItem: varchar('tipo_item', { length: 10 }),
+    /** Quantos foram criados/pulados por etapa, para o histórico. */
+    resumo: jsonb('resumo').$type<Record<string, { novos: number; existentes: number; erros: number }>>(),
+    criados: jsonb('criados').$type<VinculoImportacao[]>().notNull().default([]),
+    importadaEm: timestamp('importada_em', { withTimezone: true }),
+    desfeitaEm: timestamp('desfeita_em', { withTimezone: true }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('importacoes_empresa_idx').on(t.empresaId, t.criadoEm)],
+);
