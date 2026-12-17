@@ -37,7 +37,7 @@ const TIPOS = [
   { id: 'PAGAR', nome: 'Contas a pagar' },
 ];
 const SISTEMAS = ['VHSYS', 'Omie', 'Bling', 'Conta Azul', 'Tiny', 'Granatum', 'Nibo', 'Excel / planilha própria', 'Outro'];
-const NOMES_ETAPAS: Record<string, string> = { contas: 'Contas bancárias', pessoas: 'Clientes e fornecedores', itens: 'Produtos e serviços', contratos: 'Contratos', os: 'Ordens de serviço', pedidos: 'Pedidos', receber: 'Contas a receber', pagar: 'Contas a pagar' };
+const NOMES_ETAPAS: Record<string, string> = { contas: 'Contas bancárias', pessoas: 'Clientes e fornecedores', produtos: 'Produtos', servicos: 'Serviços', contratos: 'Contratos', os: 'Ordens de serviço', pedidos: 'Pedidos', receber: 'Contas a receber', pagar: 'Contas a pagar' };
 const MAX_MB = 25;
 
 const dataHora = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });

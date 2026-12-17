@@ -62,6 +62,8 @@ export interface OpcoesImportacao {
 
 /** Chave de uma linha na prévia: etapa + arquivo + linha do arquivo. */
 export const chaveLinha = (etapa: string, o: Pick<Origem, 'arquivo' | 'linha'>) => `${etapa}|${o.arquivo}|${o.linha}`;
+/** Produtos e serviços aparecem em etapas separadas na prévia e na planilha. */
+const etapaItem = (r: RegItem) => (r.tipo === 'SERVICO' ? 'servicos' : 'produtos');
 const etapaLanc = (r: RegLancamento) => (r.tipo === 'RECEBER' ? 'receber' : 'pagar');
 const DESMARCADA = 'Desmarcada por você: não entra';
 
@@ -78,7 +80,8 @@ interface Passo<R> {
 const ETAPAS = [
   ['contas', 'Contas bancárias'],
   ['pessoas', 'Clientes e fornecedores'],
-  ['itens', 'Produtos e serviços'],
+  ['produtos', 'Produtos'],
+  ['servicos', 'Serviços'],
   ['contratos', 'Contratos'],
   ['os', 'Ordens de serviço'],
   ['pedidos', 'Pedidos e orçamentos'],
@@ -265,7 +268,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   for (const i of itensDb) if (!itemPorDesc.has(chave(i.descricao))) itemPorDesc.set(chave(i.descricao), i.id);
   let proximoCodigo = Math.max(0, ...itensDb.map((i) => (/^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0)), ...pacote.itens.map((i) => (i.codigo && /^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0))) + 1;
   for (const reg of pacote.itens) {
-    if (fora('itens', reg)) {
+    if (fora(etapaItem(reg), reg)) {
       plano.itens.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
       continue;
     }
@@ -456,17 +459,19 @@ export function previa(plano: Plano, limite = 3000): Previa {
   const titulos: Record<string, (p: any) => string> = {
     contas: (p: Passo<RegConta>) => p.reg.nome,
     pessoas: (p: Passo<RegPessoa>) => `${p.reg.nome}${p.reg.documento ? ` · ${p.reg.documento}` : ''}${p.reg.ehFornecedor ? (p.reg.ehCliente ? ' · cliente e fornecedor' : ' · fornecedor') : ''}`,
-    itens: (p: Passo<RegItem>) => `${p.reg.codigo ? `${p.reg.codigo} · ` : ''}${p.reg.descricao} · ${moeda(p.reg.preco)}`,
+    produtos: (p: Passo<RegItem>) => `${p.reg.codigo ? `${p.reg.codigo} · ` : ''}${p.reg.descricao} · ${moeda(p.reg.preco)}`,
     contratos: (p: Plano['contratos'][number]) => `${p.numero ? `Contrato ${p.numero} · ` : ''}${p.reg.cliente.nome} · ${p.reg.descricao} · ${moeda(p.itens.reduce((s, i) => s + Number(i.valorUnitario) * Number(i.quantidade), 0).toFixed(2))}/mês`,
     os: (p: Plano['os'][number]) => `${p.reg.orcamento ? 'Orçamento' : 'OS'} ${p.numero || p.reg.numeroOrigem || ''} · ${p.reg.cliente.nome} · ${p.reg.status.toLowerCase().replace('_', ' ')}`,
     pedidos: (p: Plano['pedidos'][number]) => `Pedido ${p.numero || p.reg.numeroOrigem || ''} · ${p.reg.cliente.nome} · ${p.reg.status.toLowerCase()}`,
     receber: (p: Plano['lancamentos'][number]) => `${p.reg.vencimento ? dataBr(p.reg.vencimento) : '?'} · ${p.reg.pessoa.nome} · ${p.reg.descricao} · ${moeda(p.reg.valor)}${p.reg.status === 'PAGO' ? ' · pago' : p.reg.status === 'CANCELADO' ? ' · cancelado' : ''}`,
   };
   titulos.pagar = titulos.receber;
+  titulos.servicos = titulos.produtos;
   const listas: Record<string, Passo<any>[]> = {
     contas: plano.contas,
     pessoas: plano.pessoas,
-    itens: plano.itens,
+    produtos: plano.itens.filter((p) => p.reg.tipo !== 'SERVICO'),
+    servicos: plano.itens.filter((p) => p.reg.tipo === 'SERVICO'),
     contratos: plano.contratos,
     os: plano.os,
     pedidos: plano.pedidos,
@@ -690,7 +695,8 @@ export function abasConferencia(plano: Plano): { nome: string; linhas: (string |
       return [r.nome, r.nomeFantasia, r.documento, r.tipoPessoa, simNao(r.ehCliente), simNao(r.ehFornecedor), r.email, r.emailCobranca, r.telefone, r.whatsapp, r.inscricaoEstadual, r.inscricaoMunicipal, r.cep, r.logradouro, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.situacao === 'ATIVO' ? 'Ativo' : 'Inativo', r.observacoes];
     },
   );
-  aba('Produtos e serviços', plano.itens, ['Código', 'Descrição', 'Tipo', 'Unidade', 'Preço', 'NCM', 'Código de barras', 'CEST', 'Código do serviço', 'Ativo', 'Observações'], (p) => {
+  for (const [nome, tipo] of [['Produtos', 'PRODUTO'], ['Serviços', 'SERVICO']] as const)
+  aba(nome, plano.itens.filter((p) => p.reg.tipo === tipo), ['Código', 'Descrição', 'Tipo', 'Unidade', 'Preço', 'NCM', 'Código de barras', 'CEST', 'Código do serviço', 'Ativo', 'Observações'], (p) => {
     const r = p.reg;
     return [r.codigo, r.descricao, r.tipo === 'SERVICO' ? 'Serviço' : 'Produto', r.unidade, num(r.preco), r.ncm, r.gtin, r.cest, r.codigoServico, simNao(r.ativo), r.observacoes];
   });

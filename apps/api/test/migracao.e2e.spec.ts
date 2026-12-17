@@ -156,7 +156,8 @@ describe('ERP NEXTAN, migrador de dados', () => {
     // 3 do cadastro (José já existia) + "CLIENTE SEM CADASTRO" que aparece só no financeiro.
     expect(etapa('pessoas')).toMatchObject({ novos: 3, existentes: 1, erros: 0 });
     expect(etapa('pessoas').linhas.find((l: any) => l.titulo.startsWith('JOSÉ')).mensagens.join(' ')).toMatch(/Já existe no ERP/);
-    expect(etapa('itens')).toMatchObject({ novos: 2 });
+    expect(etapa('produtos')).toMatchObject({ novos: 1 });
+    expect(etapa('servicos')).toMatchObject({ novos: 1 });
     expect(etapa('contratos')).toMatchObject({ novos: 1 });
     expect(etapa('os')).toMatchObject({ novos: 2 });
     expect(etapa('receber')).toMatchObject({ novos: 3 });
@@ -185,10 +186,10 @@ describe('ERP NEXTAN, migrador de dados', () => {
     expect(x.status).toBe(200);
     expect(x.headers['content-type']).toContain('spreadsheetml');
     const arquivos = unzipSync(new Uint8Array(x.body));
-    expect(Object.keys(arquivos).filter((k) => k.startsWith('xl/worksheets/'))).toHaveLength(8);
+    expect(Object.keys(arquivos).filter((k) => k.startsWith('xl/worksheets/'))).toHaveLength(9);
     const contas = lerXlsx(arquivos, 'c.xlsx');
     expect(contas.cabecalho.slice(0, 4)).toEqual(['Situação', 'Observações da importação', 'Arquivo e linha', 'Nome']);
-    const pagar = strFromU8(arquivos['xl/worksheets/sheet8.xml']);
+    const pagar = strFromU8(arquivos['xl/worksheets/sheet9.xml']);
     expect(pagar).toContain('Desmarcada');
     expect(pagar).toContain('<v>320.55</v>');
 
