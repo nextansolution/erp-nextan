@@ -258,6 +258,31 @@ describe('ERP NEXTAN, migrador de dados', () => {
     expect((await como(A).post(`/migracao/${importacaoVhsys}/desfazer`)).status).toBe(409);
   });
 
+  it('importa por partes: só os clientes primeiro, depois o resto, sem duplicar', async () => {
+    const etapa = (b: any, id: string) => b.previa.etapas.find((e: any) => e.id === id);
+    const r = await como(A).post('/migracao', { arquivo: 'backup_partes.zip', conteudo: b64(backupVhsys()) });
+    const depois = r.body.previa.etapas.map((e: any) => e.id).filter((id: string) => id !== 'pessoas').map((id: string) => `etapa:${id}`);
+    const p1 = await como(A).patch(`/migracao/${r.body.id}`, { excluir: depois });
+    expect(etapa(p1.body, 'pessoas')).toMatchObject({ depois: false });
+    expect(etapa(p1.body, 'receber')).toMatchObject({ depois: true, novos: 0 });
+    const imp1 = await como(A).post(`/migracao/${r.body.id}/importar`, {});
+    expect(imp1.body.continuacao).toBeTruthy();
+    expect((await owner.query(`select count(*)::int n from lancamentos where status <> 'CANCELADO'`)).rows[0].n).toBe(0);
+
+    const resto = (await como(A).get(`/migracao/${imp1.body.continuacao}`)).body;
+    expect(etapa(resto, 'pessoas')).toMatchObject({ depois: false });
+    expect(etapa(p1.body, 'pessoas').completar).toBeGreaterThan(0); // reativa os inativados
+    expect(etapa(resto, 'receber')).toMatchObject({ novos: 3, depois: false });
+    const imp2 = await como(A).post(`/migracao/${resto.id}/importar`, {});
+    expect(imp2.body).toMatchObject({ continuacao: null });
+    // O cadastro inativado pelo Desfazer anterior volta a ficar ativo, sem duplicar.
+    expect((await owner.query(`select situacao from pessoas where nome like 'PADARIA%'`)).rows).toEqual([{ situacao: 'ATIVO' }]);
+    expect((await owner.query(`select count(*)::int n from contratos where status = 'ATIVO'`)).rows[0].n).toBe(1);
+    // Desfaz as duas partes para os próximos testes.
+    await como(A).post(`/migracao/${resto.id}/desfazer`);
+    await como(A).post(`/migracao/${r.body.id}/desfazer`);
+  });
+
   it('planilha de outro sistema: a IA reconhece as colunas e dá para corrigir', async () => {
     const csv = 'Nome do cliente;Documento;Fone;Mail;Cidade\nMercado Bom Preço ME;11.444.777/0001-61;(11) 3333-2222;compras@bompreco.com;São Paulo\nAna Souza;111.111.111-11;;ana@x.com;Santos\n';
     claude.roteiro = [{ tipo: 'PESSOAS', colunas: [{ indice: 0, campo: 'nome' }, { indice: 1, campo: 'documento' }, { indice: 2, campo: 'telefone' }, { indice: 3, campo: 'email' }, { indice: 4, campo: 'nome' }], tipoItem: null, nota: 'Lista de clientes.' }];

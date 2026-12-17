@@ -46,6 +46,8 @@ export interface EtapaPrevia {
   erros: number;
   avisos: number;
   fora: number;
+  /** Etapa deixada para depois (importar por partes). */
+  depois: boolean;
   linhas: LinhaPrevia[];
 }
 export interface Previa {
@@ -62,6 +64,9 @@ export interface OpcoesImportacao {
 
 /** Chave de uma linha na prévia: etapa + arquivo + linha do arquivo. */
 export const chaveLinha = (etapa: string, o: Pick<Origem, 'arquivo' | 'linha'>) => `${etapa}|${o.arquivo}|${o.linha}`;
+/** Chave de uma etapa inteira deixada para depois. */
+export const chaveEtapa = (etapa: string) => `etapa:${etapa}`;
+const DEPOIS = 'Etapa deixada para depois';
 /** Produtos e serviços aparecem em etapas separadas na prévia e na planilha. */
 const etapaItem = (r: RegItem) => (r.tipo === 'SERVICO' ? 'servicos' : 'produtos');
 const etapaLanc = (r: RegLancamento) => (r.tipo === 'RECEBER' ? 'receber' : 'pagar');
@@ -102,7 +107,7 @@ const CAMPOS_COMPLETAR_ITEM = ['ncm', 'gtin', 'cest', 'codigoServico', 'observac
 const ROTULOS: Record<string, string> = {
   nomeFantasia: 'fantasia', documento: 'CPF/CNPJ', email: 'e-mail', emailCobranca: 'e-mail de cobrança', telefone: 'telefone', whatsapp: 'celular',
   inscricaoEstadual: 'IE', inscricaoMunicipal: 'IM', cep: 'CEP', logradouro: 'endereço', numero: 'número', complemento: 'complemento', bairro: 'bairro',
-  cidade: 'cidade', uf: 'UF', codigoIbge: 'código IBGE', observacoes: 'observações', ncm: 'NCM', gtin: 'código de barras', cest: 'CEST', codigoServico: 'código do serviço',
+  cidade: 'cidade', uf: 'UF', situacao: 'reativa o cadastro', ativo: 'reativa o cadastro', codigoIbge: 'código IBGE', observacoes: 'observações', ncm: 'NCM', gtin: 'código de barras', cest: 'CEST', codigoServico: 'código do serviço',
 };
 
 export class Plano {
@@ -118,14 +123,20 @@ export class Plano {
   /** Campos a completar em cadastros que já existiam. */
   completar = new Map<string, { entidade: 'pessoa' | 'item'; campos: Record<string, unknown> }>();
   ignorados: Pacote['ignorados'] = [];
+  etapasDepois = new Set<string>();
 }
 
 /** Monta o plano (sem gravar nada). Usado na prévia e, de novo, dentro da transação de importar. */
 export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao = {}): Promise<Plano> {
   const plano = new Plano();
   plano.ignorados = pacote.ignorados;
+  for (const k of opcoes.excluidos ?? []) if (k.startsWith('etapa:')) plano.etapasDepois.add(k.slice(6));
   const excluidos = new Set(opcoes.excluidos ?? []);
-  const fora = (etapa: string, o: Origem) => excluidos.has(chaveLinha(etapa, o));
+  /** Etapa deixada para depois (importar por partes). */
+  const etapaFora = (etapa: string) => excluidos.has(chaveEtapa(etapa));
+  const linhaFora = (etapa: string, o: Origem) => excluidos.has(chaveLinha(etapa, o));
+  const fora = (etapa: string, o: Origem) => etapaFora(etapa) || linhaFora(etapa, o);
+  const msgFora = (etapa: string) => (etapaFora(etapa) ? [DEPOIS] : [DESMARCADA]);
   /** Clientes/fornecedores desmarcados: os documentos deles também ficam de fora (não recria pelo nome). */
   const bloqueados = new Set<string>();
 
@@ -149,7 +160,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   };
   for (const reg of pacote.contas) {
     if (fora('contas', reg)) {
-      plano.contas.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.contas.push({ reg, acao: 'FORA', id: null, mensagens: msgFora('contas') });
       continue;
     }
     const ant = reg.chave ? anteriores.get(reg.chave) : undefined;
@@ -190,7 +201,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
 
   for (const reg of pacote.pessoas) {
     const msgs = [...reg.erros, ...reg.avisos];
-    if (fora('pessoas', reg)) {
+    if (linhaFora('pessoas', reg)) {
       bloqueados.add(chave(reg.nome));
       if (reg.nomeFantasia) bloqueados.add(chave(reg.nomeFantasia));
       if (reg.documento) bloqueados.add(reg.documento);
@@ -214,10 +225,16 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
       const db = pessoasDb.find((p) => p.id === achado.id);
       const campos: Record<string, unknown> = {};
       if (opcoes.completar && db) for (const c of CAMPOS_COMPLETAR_PESSOA) if (!db[c] && reg[c] && !(c === 'documento' && porDoc.has(reg[c]!))) campos[c] = reg[c];
+      // Cadastro inativo (por exemplo, de uma importação desfeita) que volta no arquivo como ativo: reativa.
+      if (db && db.situacao === 'INATIVO' && reg.situacao === 'ATIVO') campos.situacao = 'ATIVO';
       if (Object.keys(campos).length) {
         plano.completar.set(achado.id, { entidade: 'pessoa', campos });
         plano.pessoas.push({ reg, acao: 'COMPLETAR', id: achado.id, mensagens: [`Já existe "${db?.nome}". Preenche: ${Object.keys(campos).map((c) => ROTULOS[c]).join(', ')}`] });
       } else plano.pessoas.push({ reg, acao: 'EXISTE', id: achado.id, mensagens: [ant ? 'Já importado antes' : `Já existe no ERP${db ? `: ${db.nome}` : ''}`] });
+      continue;
+    }
+    if (etapaFora('pessoas')) {
+      plano.pessoas.push({ reg, acao: 'FORA', id: null, mensagens: [DEPOIS] });
       continue;
     }
     const id = randomUUID();
@@ -237,6 +254,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
     }
     const quem = papel === 'cliente' ? 'Cliente' : 'Fornecedor';
     if (bloqueados.has(chave(nome)) || (r.documento && bloqueados.has(r.documento))) return { id: null, msg: `${quem} "${nome}" foi desmarcado: fica de fora` };
+    if (etapaFora('pessoas')) return { id: null, msg: `${quem} "${nome}" ainda não está no ERP: importe primeiro a etapa Clientes e fornecedores` };
     const reg: RegPessoa = {
       ...origem(de.arquivo, de.linha),
       nome: nome.slice(0, 200),
@@ -269,7 +287,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   let proximoCodigo = Math.max(0, ...itensDb.map((i) => (/^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0)), ...pacote.itens.map((i) => (i.codigo && /^\d{1,9}$/.test(i.codigo) ? Number(i.codigo) : 0))) + 1;
   for (const reg of pacote.itens) {
     if (fora(etapaItem(reg), reg)) {
-      plano.itens.push({ reg, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.itens.push({ reg, acao: 'FORA', id: null, mensagens: msgFora(etapaItem(reg)) });
       continue;
     }
     if (reg.erros.length) {
@@ -282,6 +300,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
       const db = itensDb.find((i) => i.id === achado);
       const campos: Record<string, unknown> = {};
       if (opcoes.completar && db) for (const c of CAMPOS_COMPLETAR_ITEM) if (!db[c] && reg[c]) campos[c] = reg[c];
+      if (db && !db.ativo && reg.ativo) campos.ativo = true;
       if (Object.keys(campos).length) {
         plano.completar.set(achado, { entidade: 'item', campos });
         plano.itens.push({ reg, acao: 'COMPLETAR', id: achado, mensagens: [`Já existe. Preenche: ${Object.keys(campos).map((c) => ROTULOS[c]).join(', ')}`] });
@@ -322,15 +341,18 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   };
 
   // Contas do financeiro que pertencem a uma OS/pedido do sistema antigo: a OS/pedido está faturada.
-  const faturados = new Set(pacote.lancamentos.filter((l) => l.vinculo && !l.erros.length && !fora(etapaLanc(l), l) && l.status !== 'CANCELADO').map((l) => l.vinculo!.chave));
+  const faturados = new Set(pacote.lancamentos.filter((l) => l.vinculo && !l.erros.length && !linhaFora(etapaLanc(l), l) && l.status !== 'CANCELADO').map((l) => l.vinculo!.chave));
 
   // ---- Contratos
-  const contratosDb = await tx.select({ id: contratos.id, numero: contratos.numero, clienteId: contratos.clienteId, descricao: contratos.descricao }).from(contratos).where(ne(contratos.status, 'ENCERRADO'));
-  const numContrato = numerador(contratosDb.map((c) => c.numero));
+  // Todos os números (também de contratos encerrados, como os de uma importação desfeita) estão ocupados;
+  // para saber se o contrato já existe, só valem os que não foram encerrados.
+  const todosContratos = await tx.select({ id: contratos.id, numero: contratos.numero, clienteId: contratos.clienteId, descricao: contratos.descricao, status: contratos.status }).from(contratos);
+  const contratosDb = todosContratos.filter((c) => c.status !== 'ENCERRADO');
+  const numContrato = numerador(todosContratos.map((c) => c.numero));
   const pendNumContrato: (typeof plano.contratos)[number][] = [];
   for (const reg of pacote.contratos) {
     if (fora('contratos', reg)) {
-      plano.contratos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.contratos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: msgFora('contratos') });
       continue;
     }
     const msgs = [...reg.erros, ...reg.avisos];
@@ -348,7 +370,10 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
       plano.contratos.push(p);
     }
   }
-  for (const p of pendNumContrato) p.numero = numContrato.proximo();
+  for (const p of pendNumContrato) {
+    p.numero = numContrato.proximo();
+    if (p.reg.numeroOrigem) p.mensagens.push(`O número ${p.reg.numeroOrigem} já está em uso no ERP: fica com o ${p.numero}`);
+  }
 
   // ---- Ordens de serviço
   const osDb = await tx.select({ numero: ordensServico.numero }).from(ordensServico);
@@ -356,7 +381,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const pendNumOs: (typeof plano.os)[number][] = [];
   for (const reg of pacote.os) {
     if (fora('os', reg)) {
-      plano.os.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.os.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: msgFora('os') });
       continue;
     }
     const msgs = [...reg.erros, ...reg.avisos];
@@ -389,7 +414,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const pendNumPed: (typeof plano.pedidos)[number][] = [];
   for (const reg of pacote.pedidos) {
     if (fora('pedidos', reg)) {
-      plano.pedidos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.pedidos.push({ reg, clienteId: null, numero: 0, itens: ligarItens(reg.itens), acao: 'FORA', id: null, mensagens: msgFora('pedidos') });
       continue;
     }
     const msgs = [...reg.erros, ...reg.avisos];
@@ -425,7 +450,7 @@ export async function planejar(tx: Tx, pacote: Pacote, opcoes: OpcoesImportacao 
   const existentes = new Set(lancDb.map((l) => chaveLanc(l.tipo, l.pessoaId, l.vencimento, l.valor, l.descricao)));
   for (const reg of pacote.lancamentos) {
     if (fora(etapaLanc(reg), reg)) {
-      plano.lancamentos.push({ reg, pessoaId: null, contaId: null, origemId: null, acao: 'FORA', id: null, mensagens: [DESMARCADA] });
+      plano.lancamentos.push({ reg, pessoaId: null, contaId: null, origemId: null, acao: 'FORA', id: null, mensagens: msgFora(etapaLanc(reg)) });
       continue;
     }
     const msgs = [...reg.erros, ...reg.avisos];
@@ -501,6 +526,7 @@ export function previa(plano: Plano, limite = 3000): Previa {
       erros: conta('ERRO'),
       avisos: lista.filter((p) => p.acao === 'NOVO' && p.mensagens.length).length,
       fora: conta('FORA'),
+      depois: plano.etapasDepois.has(id),
       linhas: ordenada.slice(0, limite).map((p) => ({ chave: chaveLinha(id, p.reg), ref: ref(p.reg), titulo: titulos[id](p), acao: p.acao, mensagens: [...p.mensagens, ...(id === 'pessoas' && p.acao !== 'NOVO' ? papelExtra(p.id) : [])] })),
     });
   }
@@ -680,7 +706,7 @@ const textoItens = (ls: RegLinhaItem[]) => ls.map((i) => `${Number(i.quantidade)
  */
 export function abasConferencia(plano: Plano): { nome: string; linhas: (string | number | null)[][] }[] {
   const comum = ['Situação', 'Observações da importação', 'Arquivo e linha'];
-  const base = (p: Passo<any>) => [SITUACAO_LINHA[p.acao], p.mensagens.join(' | '), ref(p.reg)];
+  const base = (p: Passo<any>) => [p.acao === 'FORA' && p.mensagens[0] === DEPOIS ? 'Para depois' : SITUACAO_LINHA[p.acao], p.mensagens.join(' | '), ref(p.reg)];
   const abas: { nome: string; linhas: (string | number | null)[][] }[] = [];
   const aba = <P extends Passo<any>>(nome: string, lista: P[], titulos: string[], campos: (p: P) => (string | number | null)[]) => {
     if (lista.length) abas.push({ nome, linhas: [[...comum, ...titulos], ...lista.map((p) => [...base(p), ...campos(p)])] });

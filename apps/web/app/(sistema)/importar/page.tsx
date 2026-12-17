@@ -9,7 +9,7 @@ import { api, lerSessao } from '@/lib/api';
 
 type Acao = 'NOVO' | 'EXISTE' | 'COMPLETAR' | 'ERRO' | 'FORA';
 type Linha = { chave: string; ref: string; titulo: string; acao: Acao; mensagens: string[] };
-type Etapa = { id: string; nome: string; novos: number; existentes: number; completar: number; erros: number; avisos: number; fora: number; linhas: Linha[] };
+type Etapa = { id: string; nome: string; novos: number; existentes: number; completar: number; erros: number; avisos: number; fora: number; depois: boolean; linhas: Linha[] };
 type Campo = { id: string; rotulo: string; obrigatorio: boolean; dica: string | null };
 type Resumo = Record<string, { novos: number; existentes: number; erros: number }>;
 type Importacao = {
@@ -57,24 +57,39 @@ function totalResumo(r: Resumo | null) {
 }
 
 /** Uma etapa da prévia: os números e, ao abrir, a lista linha a linha (problemas primeiro). */
-function CartaoEtapa({ e, marcar, ocupado }: { e: Etapa; marcar: (chaves: string[], incluir: boolean) => void; ocupado: boolean }) {
-  const [aberto, setAberto] = useState(e.erros > 0);
+function CartaoEtapa({ e, marcar, ocupado, porPartes }: { e: Etapa; marcar: (chaves: string[], incluir: boolean) => void; ocupado: boolean; porPartes: boolean }) {
+  const [aberto, setAberto] = useState(e.erros > 0 && !e.depois);
   const [so, setSo] = useState<'atencao' | 'todos' | 'fora'>(e.erros + e.avisos > 0 ? 'atencao' : 'todos');
   const linhas =
     so === 'atencao' ? e.linhas.filter((l) => l.acao === 'ERRO' || (l.acao === 'NOVO' && l.mensagens.length) || l.acao === 'COMPLETAR') : so === 'fora' ? e.linhas.filter((l) => l.acao === 'FORA') : e.linhas;
   const [limite, setLimite] = useState(50);
   return (
-    <div className="rounded-xl border border-slate-200 bg-white">
-      <button type="button" onClick={() => setAberto(!aberto)} className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left">
+    <div className={`rounded-xl border bg-white ${e.depois ? 'border-dashed border-slate-300' : 'border-slate-200'}`}>
+      <div className="flex items-stretch">
+      {porPartes && (
+        <label className="flex shrink-0 items-center border-r border-slate-100 px-3" title="Importar esta etapa agora">
+          <input
+            type="checkbox"
+            aria-label={`Importar ${e.nome} agora`}
+            checked={!e.depois}
+            disabled={ocupado}
+            onChange={(ev) => marcar([`etapa:${e.id}`], ev.target.checked)}
+            className="h-5 w-5 accent-marca"
+          />
+        </label>
+      )}
+      <button type="button" onClick={() => setAberto(!aberto)} className={`flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left ${e.depois ? 'opacity-60' : ''}`}>
         {aberto ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
         <span className="mr-auto font-semibold">{e.nome}</span>
+        {e.depois && <Selo texto="fica para depois" />}
         {e.novos > 0 && <Selo cor="verde" texto={`${e.novos} entram`} />}
         {e.completar > 0 && <Selo cor="azul" texto={`${e.completar} completados`} />}
         {e.existentes > 0 && <Selo texto={`${e.existentes} já existem`} />}
         {e.avisos > 0 && <Selo cor="amarelo" texto={`${e.avisos} com aviso`} />}
         {e.erros > 0 && <Selo cor="vermelho" texto={`${e.erros} com erro (ficam de fora)`} />}
-        {e.fora > 0 && <Selo texto={`${e.fora} desmarcadas`} />}
+        {e.fora > 0 && !e.depois && <Selo texto={`${e.fora} desmarcadas`} />}
       </button>
+      </div>
       {aberto && (
         <div className="border-t border-slate-100 px-4 py-3">
           <div className="mb-2 flex gap-2 text-sm">
@@ -206,12 +221,18 @@ export default function Importar() {
 
   const importar = () =>
     executar('importar', async () => {
-      const r = await api<{ total: number }>(`/migracao/${imp!.id}/importar`, { metodo: 'POST', corpo: { completar } });
+      const r = await api<{ total: number; continuacao: string | null }>(`/migracao/${imp!.id}/importar`, { metodo: 'POST', corpo: { completar } });
       setConfirmar(false);
-      setImp(null);
       setArquivo(null);
       if (entrada.current) entrada.current.value = '';
-      setAviso({ tipo: 'ok', texto: `Importação concluída: ${r.total} registro(s) criados. Se algo não ficou como esperado, use Desfazer no histórico.` });
+      if (r.continuacao) {
+        // Importação por partes: já abre o que ficou para depois, para conferir e importar a próxima parte.
+        setImp(await api<Importacao>(`/migracao/${r.continuacao}`));
+        setAviso({ tipo: 'ok', texto: `Parte importada: ${r.total} registro(s) criados. Confira no ERP; abaixo está o que ficou para depois. Se algo não ficou como esperado, use Desfazer no alto da tela.` });
+      } else {
+        setImp(null);
+        setAviso({ tipo: 'ok', texto: `Importação concluída: ${r.total} registro(s) criados. Se algo não ficou como esperado, use o botão Desfazer no alto da tela.` });
+      }
       carregarHistorico();
     });
 
@@ -229,6 +250,7 @@ export default function Importar() {
       carregarHistorico();
     });
 
+  const ultima = historico.find((h) => h.status === 'IMPORTADA') ?? null;
   const etapas = imp?.previa?.etapas ?? [];
   const totalNovos = etapas.reduce((s, e) => s + e.novos + e.completar, 0);
   const totalErros = etapas.reduce((s, e) => s + e.erros, 0);
@@ -238,6 +260,22 @@ export default function Importar() {
     <div className="mx-auto max-w-5xl">
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
       <Cabecalho titulo="Importar dados" />
+
+      {/* A última importação feita fica sempre no alto, com o Desfazer à vista. */}
+      {ultima && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4">
+          <CheckCircle2 className="h-6 w-6 shrink-0 text-green-600" />
+          <div className="mr-auto min-w-0 text-sm">
+            <div className="font-semibold text-green-900">Última importação: {ultima.arquivo}</div>
+            <div className="text-green-800">
+              {dataHora(ultima.importadaEm ?? ultima.criadoEm)} · {totalResumo(ultima.resumo)} registro(s) criados. Não ficou como esperado? Desfaça e importe de novo.
+            </div>
+          </div>
+          <Botao variante="perigo" onClick={() => setDesfazer(ultima)} className="flex w-full items-center justify-center gap-2 md:w-auto">
+            <Undo2 className="h-4 w-4" /> Desfazer esta importação
+          </Botao>
+        </div>
+      )}
 
       {!imp && (
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 md:p-6">
@@ -389,9 +427,15 @@ export default function Importar() {
                   />
                 </div>
               </div>
+              {etapas.length > 1 && (
+                <p className="text-sm text-slate-600">
+                  <b>Importar por partes:</b> tire a marca das etapas que quer deixar para depois (por exemplo, importe só os clientes, confira no ERP e depois os produtos). O que ficar
+                  para depois continua aqui, pronto para a próxima parte. Siga a ordem da lista: clientes antes de contratos, OS e contas.
+                </p>
+              )}
               <div className="space-y-2">
                 {etapas.map((e) => (
-                  <CartaoEtapa key={`${e.id}-${completar}-${imp.tipo}-${p?.mapeamento.join()}`} e={{ ...e, nome: NOMES_ETAPAS[e.id] ?? e.nome }} marcar={marcar} ocupado={!!ocupado} />
+                  <CartaoEtapa key={`${e.id}-${completar}-${imp.tipo}-${p?.mapeamento.join()}`} e={{ ...e, nome: NOMES_ETAPAS[e.id] ?? e.nome }} marcar={marcar} ocupado={!!ocupado} porPartes={etapas.length > 1} />
                 ))}
               </div>
               {imp.previa.ignorados.length > 0 && <p className="text-xs text-slate-500">Arquivos não importados: {imp.previa.ignorados.map((i) => i.arquivo).join(', ')}.</p>}
@@ -443,7 +487,7 @@ export default function Importar() {
         </Dialogo>
       )}
 
-      {!imp && historico.length > 0 && (
+      {historico.length > 0 && (
         <div className="mt-8">
           <h2 className="mb-2 font-semibold">Histórico</h2>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
