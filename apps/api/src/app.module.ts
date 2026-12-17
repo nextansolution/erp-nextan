@@ -74,6 +74,9 @@ import { UsoIaService } from './uso-ia/uso-ia.service';
 import { ModulosController } from './modulos/modulos.controller';
 import { ModuloGuard } from './modulos/modulo.guard';
 import { ModulosService } from './modulos/modulos.service';
+import { MigracaoController } from './migracao/migracao.controller';
+import { MigracaoService } from './migracao/migracao.service';
+import { MapeadorIa } from './migracao/mapeador-ia';
 
 @Module({
   imports: [DbModule, ScheduleModule.forRoot(), JwtModule.register({ secret: config.jwtSegredo, signOptions: { expiresIn: config.jwtExpiracao as any } })],
@@ -89,12 +92,13 @@ import { ModulosService } from './modulos/modulos.service';
     ContasBancariasController,
     ContratosController,
     LancamentosController,
-    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, AgendaController, IaController, UsoIaController, ModulosController],
+    RotinasController, OsController, PedidosController, EmailController, MensagensController, RelatoriosController, AssistenteController, MeiosPagamentoController, PixController, PerfisFiscaisController, FiscalController, NfseController, WhatsappController, WhatsappWebhookController, AgendaController, IaController, UsoIaController, ModulosController, MigracaoController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     // Depois do AuthGuard: bloqueia rotas de módulo que a empresa não tem ligado.
     { provide: APP_GUARD, useClass: ModuloGuard },
     EstornoService,
+    MigracaoService, MapeadorIa,
     ModulosService,
     AuditoriaService, AuthService, UsuariosService, PessoasService, ItensService, BancosRegistro, ContratosService, CobrancaService, RotinaDiaria, IndicesService, ReajusteService, OsService, OsEmailService, PedidosService, RelatoriosService,
     { provide: TransporteEmail, useFactory: () => (config.emailSimulado ? new TransporteSimulado() : new TransporteReal()) },

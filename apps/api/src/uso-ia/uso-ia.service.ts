@@ -6,7 +6,7 @@ import { config } from '../config';
 import { DbService, Tx } from '../db/db.service';
 import { empresas, usoIa, usuarios } from '../db/schema';
 
-export type RecursoIa = 'ASSISTENTE' | 'WHATSAPP' | 'SUGESTAO_FISCAL';
+export type RecursoIa = 'ASSISTENTE' | 'WHATSAPP' | 'SUGESTAO_FISCAL' | 'MIGRACAO';
 
 /** Preço da Anthropic em US$ por milhão de tokens (entrada, saída, leitura de cache). Gravar no cache custa 1,25 x a entrada. */
 const PRECOS: Record<string, { entrada: number; saida: number; cache: number }> = {

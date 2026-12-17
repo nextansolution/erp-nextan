@@ -16,7 +16,7 @@ export class AuditoriaService {
   async registrar(
     tx: Tx,
     usuario: { id: string | null; empresaId: string },
-    acao: 'CRIAR' | 'ALTERAR' | 'INATIVAR' | 'LOGIN' | 'BAIXA' | 'EMITIR' | 'CANCELAR' | 'SUSPENDER' | 'REATIVAR' | 'REAJUSTAR' | 'ENVIAR' | 'RECEBER' | 'REMOVER' | 'ESTORNAR' | 'EXCLUIR' | 'AGRUPAR' | 'DESAGRUPAR' | 'SIMULAR_PAGAMENTO' | 'CADASTRAR_AVISOS',
+    acao: 'CRIAR' | 'ALTERAR' | 'INATIVAR' | 'LOGIN' | 'BAIXA' | 'EMITIR' | 'CANCELAR' | 'SUSPENDER' | 'REATIVAR' | 'REAJUSTAR' | 'ENVIAR' | 'RECEBER' | 'REMOVER' | 'ESTORNAR' | 'EXCLUIR' | 'AGRUPAR' | 'DESAGRUPAR' | 'SIMULAR_PAGAMENTO' | 'CADASTRAR_AVISOS' | 'IMPORTAR' | 'DESFAZER_IMPORTACAO',
     entidade: string,
     entidadeId: string | null,
     antes?: unknown,

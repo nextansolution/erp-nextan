@@ -39,6 +39,7 @@ import {
   Wrench,
   X,
   CreditCard,
+  Upload,
 } from 'lucide-react';
 import { CSSProperties, useEffect, useState } from 'react';
 import { AvisosMensagens } from '@/components/AvisosMensagens';
@@ -94,6 +95,7 @@ const MENU: (Item | Grupo)[] = [
       { href: '/uso-ia', rotulo: 'Uso de IA', icone: Sparkles, admin: true, modulo: 'ia' },
       { href: '/usuarios', rotulo: 'Usuários', icone: UserCog, admin: true },
       { href: '/modulos', rotulo: 'Módulos', icone: Blocks, admin: true },
+      { href: '/importar', rotulo: 'Importar dados', icone: Upload, admin: true },
       { href: '/meios-pagamento', rotulo: 'Meios de pagamento', icone: CreditCard, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
       { href: '/contas-bancarias', rotulo: 'Contas bancárias e Pix', icone: Landmark, admin: true, secao: 'Financeiro', modulo: 'financeiro' },
     ],

@@ -5,7 +5,7 @@ import { Aviso, Botao, Cabecalho, Campo, Selo } from '@/components/ui';
 import { BarraIa, Situacao } from '@/components/BarraIa';
 import { api, ErroApi, formatarMoeda } from '@/lib/api';
 
-const RECURSOS: Record<string, string> = { ASSISTENTE: 'Assistente (tela)', WHATSAPP: 'WhatsApp da equipe', SUGESTAO_FISCAL: 'Sugestão fiscal' };
+const RECURSOS: Record<string, string> = { ASSISTENTE: 'Assistente (tela)', WHATSAPP: 'WhatsApp da equipe', SUGESTAO_FISCAL: 'Sugestão fiscal', MIGRACAO: 'Importar dados' };
 const ORIGENS: Record<string, string> = { FRANQUIA: 'Franquia', EXTRA: 'Pacote extra', LIVRE: 'Sem limite', EXCEDIDO: 'Acima do limite' };
 const numero = (n: number | string) => Number(n).toLocaleString('pt-BR');
 const dolar = (n: number | string) => {

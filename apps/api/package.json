@@ -22,6 +22,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.4",
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.2",
     "node-forge": "^1.4.4",
