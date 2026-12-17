@@ -178,7 +178,20 @@ export class MigracaoService {
         .where(eq(importacoes.id, id))
         .returning({ id: importacoes.id, status: importacoes.status, resumo: importacoes.resumo });
       await this.auditoria.registrar(tx, u, 'IMPORTAR', 'importacao', id, null, { arquivo: imp.arquivo, origem: imp.origem, resumo, total: criados.length });
-      return { ...depois, total: criados.length };
+      // Importação por partes: as etapas deixadas para depois viram uma nova importação, pronta para continuar.
+      // O que entrou agora aparece nela como "já importado antes".
+      let continuacao: string | null = null;
+      if (imp.excluidos.some((k) => k.startsWith('etapa:'))) {
+        const [nova] = await tx
+          .insert(importacoes)
+          .values({
+            empresaId: u.empresaId, usuarioId: u.id, origem: imp.origem, sistema: imp.sistema, tipo: imp.tipo, arquivo: imp.arquivo, tabelas: imp.tabelas,
+            mapeamento: imp.mapeamento, mapeadoPor: imp.mapeadoPor, notaIa: imp.notaIa, tipoItem: imp.tipoItem, excluidos: imp.excluidos.filter((k) => !k.startsWith('etapa:')),
+          })
+          .returning({ id: importacoes.id });
+        continuacao = nova.id;
+      }
+      return { ...depois, total: criados.length, continuacao };
     });
   }
 
